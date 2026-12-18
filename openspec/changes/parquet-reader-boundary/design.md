@@ -126,12 +126,13 @@ Will be: `TessParquetGroup`, made when the scan first reads a group of
 a file and freed by a callback of the file's memory, the callback's
 place made before the object, as for every handle today. Every path
 that leaves a file resets or deletes that memory: the next file, the
-end of the files, a rescan and the scan's end. So the object, its
-readers and their references to the file are gone before the file's
-descriptor is given back, as each reader is today. It is made with the
-file and the file's mapped columns, which live in the same memory, and
-its readers keep their own references to them, as each reader does at
-its making today.
+end of the files of a serial scan, a rescan and the scan's end, which
+is what a participant of a parallel scan that finds no group left waits
+for. So the object, its readers and their references to the file are
+gone before the file's descriptor is given back, as each reader is
+today. It is made with the file and the file's mapped columns, which
+live in the same memory, and its readers keep their own references to
+them, as each reader does at its making today.
 
 `tess_parquet_group_start` aims it at a group: the group's number, and
 either a selection given whole, the sample of `ANALYZE` or the
@@ -239,17 +240,17 @@ Refused:
 Was: the node allocates the selection in the group's memory, fills it
 in the pass and hands it to each reader, which copies it.
 
-Will be: the group allocates the selection at the first step that
-reads a window, so that a group the footer rules out allocates
-nothing. During the pass the selection changes, so a
-later clause column's reader takes a copy of it, one a column, as
-today. When the group is ready the selection is frozen in one shared
-allocation: the readers of the values share it, and the node borrows a
-pointer to its words, never written after, valid until the object is
-aimed at the next group or freed. A selection given at the start is
-the group's copy, frozen from the start. With no clause and no sample
-there is no selection: the pointer is NULL and the node cuts batches
-from every row, its fast path of today.
+Will be: the group allocates the selection at the first step that reads
+a window, so that a group the footer rules out allocates none. During
+the pass the selection changes, so a later clause column's reader takes
+a copy of it, one a column, as today. When the group is ready the
+selection is frozen in one shared allocation: the readers of the values
+share it, and the node borrows a pointer to its words, never written
+after, valid until the object is aimed at the next group, a call of it
+fails, or it is freed. A selection given at the start is the group's
+copy, frozen from the start. With no clause and no sample there is no
+selection: the pointer is NULL and the node cuts batches from every row,
+its fast path of today.
 
 ### A column of a batch's rows
 

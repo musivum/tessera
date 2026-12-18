@@ -102,7 +102,7 @@ contract or a spec names keeps its file and its name.
       bounded calls. Check: `make rust-check`; `make installcheck`;
       `.github/scripts/check-entry-points.sh`;
       `.github/scripts/check-specs.sh`
-- [ ] 3.5 The design of `parquet-fdw`: the pass and the skipping as the
+- [x] 3.5 The design of `parquet-fdw`: the pass and the skipping as the
       group's steps; the forecast. Check:
       `.github/scripts/check-specs.sh`
 - [ ] 3.6 The machine code and the count of stage 2 against the base
