@@ -13,6 +13,8 @@ CREATE FUNCTION parquet_test_write(text, text) RETURNS void
     AS :'parquet_test', 'tessera_parquet_test_write' LANGUAGE C STRICT;
 CREATE FUNCTION parquet_test_rewrite(text, bool, bool, bool, int, int) RETURNS void
     AS :'parquet_test', 'tessera_parquet_test_rewrite' LANGUAGE C STRICT;
+CREATE FUNCTION parquet_test_group_rows(text, bigint) RETURNS void
+    AS :'parquet_test', 'tessera_parquet_test_group_rows' LANGUAGE C STRICT;
 CREATE FUNCTION parquet_test_head_dictionaries(text) RETURNS void
     AS :'parquet_test', 'tessera_parquet_test_head_dictionaries' LANGUAGE C STRICT;
 CREATE FUNCTION parquet_test_replace(text, text, text) RETURNS text
@@ -2106,6 +2108,23 @@ SELECT parallel_lines('SELECT * FROM (SELECT count(*) AS n, sum(i) AS total FROM
                        RIGHT JOIN (VALUES (1), (2), (3)) v(x) ON true',
                       'Nested Loop|Parallel|Row Groups Read|Values Decoded');
 SELECT workers_launched('SELECT count(*), sum(i), max(s) FROM t_eight') > 0 AS workers_read;
+-- Clauses the source checks on both columns, each group's rows chosen by
+-- the steps of the participant that took it: the workers alone, then
+-- with the leader allowed to take part. The rows are those written.
+SELECT checked_by($$SELECT i, s FROM t_eight WHERE i > 100 AND s <> 's3'$$);
+SELECT differ($$SELECT i, s FROM t_eight WHERE i > 100 AND s <> 's3'$$,
+              $$SELECT n, 's' || (n % 13) FROM generate_series(101, 7999) n
+                WHERE n % 13 <> 3$$) AS from_those_written;
+SELECT parallel_lines($$SELECT i, s FROM t_eight WHERE i > 100 AND s <> 's3'$$,
+                      'Workers Planned|Parallel|Row Groups Read');
+SELECT workers_launched($$SELECT i, s FROM t_eight WHERE i > 100 AND s <> 's3'$$) > 0
+    AS workers_read;
+SELECT differ_serial($$SELECT i, s FROM t_eight WHERE i > 100 AND s <> 's3'$$)
+    AS workers_alone;
+SET parallel_leader_participation = on;
+SELECT differ_serial($$SELECT i, s FROM t_eight WHERE i > 100 AND s <> 's3'$$)
+    AS with_the_leader;
+SET parallel_leader_participation = off;
 -- spec: string-bytes/Ordered by bytes
 -- Ordered by a string through an ordered gather: each worker's TessSort
 -- by the words of its bytes, the gather's merge by the string's
@@ -2192,6 +2211,7 @@ RESET enable_material;
 \set rep :dir '/rep*.parquet'
 \set cur :dir '/cur.parquet'
 \set cur_spec '{"group_rows": 10000, "page_rows": 100, "columns": [{"name": "i", "type": "int64", "range": 10000}]}'
+\set cur_groups '{"group_rows": 64, "columns": [{"name": "i", "type": "int64", "range": 10000}]}'
 \set two :dir '/two1.parquet,' :dir '/two2.parquet'
 \set cut :dir '/cut.parquet'
 \set damaged :dir '/damaged.parquet'
@@ -2293,6 +2313,45 @@ SELECT parquet_test_replace(:'dir' || '/cur_copy.parquet', :'dir' || '/cur.parqu
 FETCH ALL FROM c;
 \set VERBOSITY default
 ROLLBACK;
+-- The same under a clause the source checks, a cursor serving the rows
+-- one by one: its file of groups of 64 rows rewritten in place once the
+-- first group's batch is made, before the next group's steps read it.
+-- The query makes no value of the file, so that only the steps read it:
+-- the 58 rows of the first batch are served, the row after them fails.
+SELECT parquet_test_write(:'dir' || '/cur.parquet', :'cur_groups');
+SELECT parquet_test_write(:'dir' || '/cur_copy.parquet', :'cur_groups');
+SELECT scans_of('SELECT 1 AS one FROM t_cur WHERE i > 5') AS through_clauses;
+BEGIN;
+DECLARE c CURSOR FOR SELECT 1 AS one FROM t_cur WHERE i > 5;
+FETCH 2 FROM c;
+SELECT parquet_test_replace(:'dir' || '/cur_copy.parquet', :'dir' || '/cur.parquet', 'in place');
+MOVE 56 FROM c;
+\set VERBOSITY sqlstate
+FETCH 1 FROM c;
+\set VERBOSITY default
+ROLLBACK;
+-- A group of more rows than a selection holds, as its footer says: refused
+-- with the file's name before a page is read, under a clause by the
+-- group's steps and with Tessera off by the wrapper's rows.
+SELECT parquet_test_write(:'dir' || '/vast.parquet',
+    '{"columns": [{"name": "i", "type": "int64", "range": 100}]}');
+SELECT parquet_test_group_rows(:'dir' || '/vast.parquet', 8589934529);
+\set vast :dir '/vast.parquet'
+CREATE FOREIGN TABLE t_vast (i bigint) SERVER pq OPTIONS (files :'vast');
+CREATE FUNCTION error_of(statement text) RETURNS text LANGUAGE plpgsql AS $$
+BEGIN
+    EXECUTE statement;
+    RETURN 'ok';
+EXCEPTION WHEN OTHERS THEN
+    RETURN SQLSTATE || ' ' || regexp_replace(SQLERRM, '"/.*/', '"');
+END $$;
+SELECT checked_by('SELECT count(*) FROM t_vast WHERE i > 5');
+SELECT error_of('SELECT count(*) FROM t_vast WHERE i > 5') AS under_a_clause;
+SET tessera.enable = off;
+SELECT error_of('SELECT count(*) FROM t_vast WHERE i > 5') AS through_the_wrapper;
+RESET tessera.enable;
+DROP FOREIGN TABLE t_vast;
+DROP FUNCTION error_of(text);
 -- A serial scan of two files, the second replaced by a rename with a
 -- file of the same bytes and time while it reads the first.
 BEGIN;
@@ -2323,7 +2382,8 @@ DROP TABLE h_files, h_clickbench, h_mappings, h_windows, h_wide, h_keys, h_asks,
     leaves_queries, delta_queries, h_steps, h_pass;
 DROP COLLATION parquet_ci;
 DROP FUNCTION parquet_test_write(text, text), parquet_test_rewrite(text, bool, bool, bool, int, int),
-    parquet_test_head_dictionaries(text), parquet_test_replace(text, text, text),
+    parquet_test_group_rows(text, bigint), parquet_test_head_dictionaries(text),
+    parquet_test_replace(text, text, text),
     parquet_test_remove(text), parquet_test_cut(text, int), parquet_test_damage(text, int, int),
     sqlstate_of(text), differ(text, text), differ_off(text), scans_of(text),
     explain_lines(text, text, text), parquet_test_asks(text, int, int, bool), differ_serial(text),

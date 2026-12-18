@@ -256,10 +256,11 @@ static TessParquetReader *make_reader(ParquetScan *scan, int c, MemoryContext cx
 /*
  * Refuses a group of more rows than one palloc'd mask holds bits.
  *
- * shortcut: a group's selection is one palloc'd mask, which the reader
- * copies, so a group of more rows than it holds bits is refused; lift it
- * with huge allocations here and a fallible copy in the reader if such
- * groups are met.
+ * shortcut: a group's selection is one mask: palloc'd by ANALYZE, which
+ * the reader copies, and made by the reader for the node's steps, which
+ * refuses a group past the same limit; so a group of more rows than such
+ * a mask holds bits is refused; lift it with huge allocations here and
+ * in the reader if such groups are met.
  */
 void
 parquet_scan_check_rows(const ParquetScan *scan, uint64_t rows)
@@ -286,7 +287,8 @@ parquet_scan_group_rows(const ParquetScan *scan)
 	return scan->group_rows[scan->file_index][scan->group];
 }
 
-/* Starts the current group, the file's group aimed at it when first asked. */
+/* Starts the current group: the file's group is aimed at it by the node's
+ * steps, or when first asked. */
 static void
 start_group(ParquetScan *scan)
 {
@@ -342,11 +344,10 @@ free_group(void *arg)
 /*
  * The reading of the groups of the file read, made at the first ask in the
  * file and freed with the file's memory, the place of its freeing made
- * before it; aimed at the group read at the group's first ask, after the
- * pass over its clauses, for the rows of its selection, or every row.
+ * before it.
  */
-TessParquetGroup *
-parquet_scan_group(ParquetScan *scan)
+static TessParquetGroup *
+reading_of(ParquetScan *scan)
 {
 	TessParquetStatus status;
 
@@ -364,18 +365,52 @@ parquet_scan_group(ParquetScan *scan)
 		MemoryContextRegisterResetCallback(scan->file_cxt, callback);
 		scan->reading = reading;
 	}
+	return scan->reading;
+}
+
+/*
+ * The reading of the groups of the file read, aimed at the group read at
+ * the group's first ask, for the rows of its selection, or every row;
+ * after the steps of its clauses, as they left it.
+ */
+TessParquetGroup *
+parquet_scan_group(ParquetScan *scan)
+{
+	TessParquetGroup *reading = reading_of(scan);
+	TessParquetStatus status;
+
 	if (!scan->aimed)
 	{
 		uint64_t	rows = parquet_scan_group_rows(scan);
 
 		parquet_scan_check_rows(scan, rows);
-		if (!tess_parquet_group_start(scan->reading, scan->group, scan->selection,
+		if (!tess_parquet_group_start(reading, scan->group, scan->selection,
 									  scan->selection != NULL ? words_of(rows) : 0,
 									  NULL, NULL, 0, &status))
 			parquet_raise(&status);
 		scan->aimed = true;
 	}
-	return scan->reading;
+	return reading;
+}
+
+/*
+ * The reading of the groups of the file read, aimed at the group read to
+ * choose its rows by the ntests tests, each made for the scan's column at
+ * its place in columns: its steps, tess_parquet_group_select, choose
+ * them, and the selection they make is lent to the caller.
+ */
+TessParquetGroup *
+parquet_scan_group_by(ParquetScan *scan, const TessParquetTest *const *tests,
+					  const size_t *columns, size_t ntests)
+{
+	TessParquetGroup *reading = reading_of(scan);
+	TessParquetStatus status;
+
+	if (!tess_parquet_group_start(reading, scan->group, NULL, 0, tests, columns, ntests,
+								  &status))
+		parquet_raise(&status);
+	scan->aimed = true;
+	return reading;
 }
 
 /*

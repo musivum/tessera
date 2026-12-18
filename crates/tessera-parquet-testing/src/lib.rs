@@ -433,6 +433,33 @@ pub unsafe extern "C" fn tess_parquet_test_rewrite(
     }
 }
 
+/// Writes `rows` into the file's footer as the rows of its first group,
+/// whose pages stay as they are.
+///
+/// # Safety
+///
+/// `path` must point to `path_len` readable bytes; `status` must be null
+/// or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tess_parquet_test_group_rows(
+    path: *const c_char,
+    path_len: usize,
+    rows: i64,
+    status: *mut Status,
+) -> bool {
+    // SAFETY: as the function's contract says.
+    unsafe {
+        guard(status, || {
+            let rewrite = Rewrite {
+                first_group_rows: Some(rows),
+                ..Rewrite::default()
+            };
+            testing::rewrite_footer(Path::new(text(path, path_len)?), rewrite)
+                .map_err(|e| e.to_string())
+        })
+    }
+}
+
 /// Heads every dictionary page of the file `PLAIN_DICTIONARY`.
 ///
 /// # Safety

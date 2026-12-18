@@ -3,9 +3,10 @@
  * reads every table of the wrapper the scan planner offers it, and checks
  * the clauses on integers, dates and times, IN, the tests of NULL, and
  * the equality, <> '' and LIKE of fixed parts of strings on the files'
- * stored values; the node reads a group in two passes: first the columns
- * of those clauses, every row, into the group's selection, then batches
- * of up to 64 selected rows of one window, making the PostgreSQL values
+ * stored values; the node reads a group in two passes: first the steps
+ * of the reader of groups over the columns of those clauses, which make
+ * the group's selection, then batches of up to 64 selected rows of one
+ * window, making the PostgreSQL values
  * of a column only when a consumer asks for it, for the rows it asks for,
  * keeping them until the next batch, or giving a string column's bytes
  * where the window holds them. Each column is read
@@ -56,7 +57,6 @@ PGDLLEXPORT void _PG_init(void);
 #define DATA_KIND "tessera_parquet.scan"
 #define DATA_VERSION 1
 #define BATCH_ROWS 64
-#define WINDOW_WORDS (PARQUET_WINDOW_ROWS / 64)
 
 typedef struct ParquetNode ParquetNode;
 
@@ -155,7 +155,6 @@ typedef struct NodeClause
 	int			nvalues;
 	char	   *bytes;			/* of a test of strings, its string's bytes */
 	size_t		nbytes;
-	TessParquetTest *test;		/* for the file read, or NULL */
 } NodeClause;
 
 /* Whether a test's kind is one of strings, which takes bytes. */
@@ -182,10 +181,11 @@ struct ParquetNode
 								 * next */
 	BatchHolds *holds;			/* in batch_cxt, NULL after each reset */
 	ParquetBatch batch;
-	/* The clauses checked, their columns' order, and their sides' values. */
+	/* The clauses checked, their tests, and their sides' values. */
 	NodeClause *clauses;
 	int			nclauses;
-	int		   *clause_order;	/* the clauses by their column */
+	TessParquetTest **tests;	/* a clause's for the file read, or NULL */
+	size_t	   *test_columns;	/* a clause's column of the scan */
 	bool		values_ready;
 	MemoryContext values_cxt;	/* the sides' values, reset at a rescan */
 	/* A row-wise parent: the batch served, its next row, its targets. */
@@ -580,7 +580,8 @@ node_begin(CustomScanState *css, EState *estate, int eflags)
 	node->batch.bytes = palloc0_array(BatchBytes, Max(node->batch.ncolumns, 1));
 	node->nclauses = list_length(cscan->custom_exprs);
 	node->clauses = palloc0_array(NodeClause, Max(node->nclauses, 1));
-	node->clause_order = palloc_array(int, Max(node->nclauses, 1));
+	node->tests = palloc0_array(TessParquetTest *, Max(node->nclauses, 1));
+	node->test_columns = palloc0_array(size_t, Max(node->nclauses, 1));
 	node->values_cxt = AllocSetContextCreate(estate->es_query_cxt, "TessParquetScan values",
 											 ALLOCSET_SMALL_SIZES);
 	c = 0;
@@ -594,20 +595,9 @@ node_begin(CustomScanState *css, EState *estate, int eflags)
 		checked->column = node->column_of[checked->shape.attno - 1];
 		if (checked->shape.side != NULL)
 			checked->side = ExecInitExpr(checked->shape.side, &css->ss.ps);
-		node->clause_order[c] = c;
+		node->test_columns[c] = (size_t) checked->column;
 		c++;
 	}
-	/* By column, so that a pass reads each column once a window. */
-	for (int i = 1; i < node->nclauses; i++)
-		for (int j = i; j > 0 &&
-			 node->clauses[node->clause_order[j]].column <
-			 node->clauses[node->clause_order[j - 1]].column; j--)
-		{
-			int			swap = node->clause_order[j];
-
-			node->clause_order[j] = node->clause_order[j - 1];
-			node->clause_order[j - 1] = swap;
-		}
 	if (eflags & EXEC_FLAG_EXPLAIN_ONLY)
 		return;
 	/* A worker reads the leader's list, which it is given after its begin. */
@@ -1046,8 +1036,8 @@ free_tests(void *arg)
 
 	for (int k = 0; k < node->nclauses; k++)
 	{
-		tess_parquet_test_free(node->clauses[k].test);
-		node->clauses[k].test = NULL;
+		tess_parquet_test_free(node->tests[k]);
+		node->tests[k] = NULL;
 	}
 }
 
@@ -1063,7 +1053,7 @@ make_tests(ParquetNode *node)
 	MemoryContextCallback *callback;
 	TessParquetStatus status;
 
-	if (node->nclauses == 0 || node->clauses[0].test != NULL)
+	if (node->nclauses == 0 || node->tests[0] != NULL)
 		return;
 	/* The freeing first, so that no test outlives a failure. */
 	callback = MemoryContextAllocZero(scan->file_cxt, sizeof(MemoryContextCallback));
@@ -1078,11 +1068,11 @@ make_tests(ParquetNode *node)
 		if (STRING_TEST(clause->shape.kind))
 			made = tess_parquet_bytes_test(scan->mapped[clause->column], clause->shape.kind,
 										   (const uint8_t *) clause->bytes, clause->nbytes,
-										   clause->nulls[0], &clause->test, &status);
+										   clause->nulls[0], &node->tests[k], &status);
 		else
 			made = tess_parquet_test(scan->mapped[clause->column], clause->shape.kind,
 									 clause->values, clause->nulls, (size_t) clause->nvalues,
-									 &clause->test, &status);
+									 &node->tests[k], &status);
 		if (!made)
 		{
 			free_tests(node);
@@ -1092,213 +1082,50 @@ make_tests(ParquetNode *node)
 }
 
 /*
- * Whether the footer rules the group started out: a clause the statistics
- * of its column's chunk show no row passes, or else one its dictionary
- * shows it, so that a dictionary is read only where no statistics decide.
- * No data page is read.
- */
-static bool
-group_ruled_out(ParquetNode *node)
-{
-	ParquetScan *scan = node->scan;
-	TessParquetStatus status;
-
-	make_tests(node);
-	for (int round = 0; round < 2; round++)
-	{
-		for (int k = 0; k < node->nclauses; k++)
-		{
-			NodeClause *clause = &node->clauses[k];
-			bool		out;
-
-			if (!tess_parquet_group_ruled_out(scan->file->file, scan->mapped[clause->column],
-											  scan->group, clause->test, round == 1, &out,
-											  &status))
-				parquet_raise(&status);
-			if (out)
-				return true;
-		}
-	}
-	return false;
-}
-
-/*
- * Clears in out, a window's rows, those that held holds whose bit in
- * passed is clear: passed holds a bit for each row held holds, in their
- * order, as a window's test writes it.
- */
-static void
-clear_failed(uint64_t *out, const uint64_t *held, const uint64_t *passed, int words)
-{
-	size_t		j = 0;
-
-	for (int w = 0; w < words; w++)
-	{
-		for (uint64_t bits = held[w]; bits != 0; bits &= bits - 1)
-		{
-			if (((passed[j / 64] >> (j % 64)) & 1) == 0)
-				out[w] &= ~(UINT64CONST(1) << pg_rightmost_one_pos64(bits));
-			j++;
-		}
-	}
-}
-
-/*
- * The runs of a group's selection of rows rows, those selected and those
- * passed over: one more than the places where a row's bit differs from
- * the one before it.
- */
-static uint64_t
-selection_runs(const uint64_t *selection, uint64_t rows)
-{
-	uint64_t	changes = 0;
-	uint64_t	carry = selection[0] & 1;
-
-	if (rows == 0)
-		return 0;
-	for (uint64_t w = 0; w * 64 < rows; w++)
-	{
-		uint64_t	x = selection[w];
-		uint64_t	t = x ^ ((x << 1) | carry);
-
-		if (rows - w * 64 < 64)
-			t &= (UINT64CONST(1) << (rows - w * 64)) - 1;
-		changes += pg_popcount64(t);
-		carry = x >> 63;
-	}
-	return changes + 1;
-}
-
-/*
- * The rows of the windows of a group of rows rows that hold a row of its
- * selection: the rows a column of the first pass reads.
- */
-static uint64_t
-selection_window_rows(const uint64_t *selection, uint64_t rows)
-{
-	uint64_t	live = 0;
-
-	for (uint64_t window = 0; window < rows; window += PARQUET_WINDOW_ROWS)
-	{
-		uint64_t	len = Min((uint64_t) PARQUET_WINDOW_ROWS, rows - window);
-
-		for (uint64_t w = window / 64; w < (window + len + 63) / 64; w++)
-		{
-			if (selection[w] != 0)
-			{
-				live += len;
-				break;
-			}
-		}
-	}
-	return live;
-}
-
-/*
- * The first pass over the group read: the columns of the clauses a column
- * at a time, the clauses of a column checked on the stored values of one
- * read of it, no value made. The first column is read for every row; each
- * later one through a reader for the rows the columns before it left,
- * asked only for the windows that hold such a row, which goes on past
- * the windows that hold none and passes their pages undecompressed. A
- * later column whose rows left run fewer than 32 rows on average,
- * selected and passed over, over the windows it reads, the parquet
- * crate's own threshold for a mask, is read through a reader of every
- * row for the same windows instead: the crate would make and skip such
- * a selection a run at a time. The pass ends at a column that leaves no
- * row. False when no row of the group passes. Out of line: it runs once
- * a group, and inlined into next_batch its loops change the registers of
- * every batch's path.
+ * Chooses the rows of the group started by its clauses, in the steps of
+ * the reading of the group: the footer's statistics, then each clause's
+ * dictionary, then the clauses' columns a window at a time, as
+ * tess_parquet_group_select says. A turn of the loop comes before each
+ * step, so that a cancel stops the pass between two windows, and the
+ * injection points fire after a step as it says. False when no row of
+ * the group passes; a group the footer rules out is counted skipped. Out
+ * of line: it runs once a group, and inlined into next_batch its loop
+ * would change the registers of every batch's path.
  */
 static pg_noinline bool
 select_rows(ParquetNode *node)
 {
 	ParquetScan *scan = node->scan;
-	uint64_t	rows = parquet_scan_group_rows(scan);
-	size_t		nwords = (size_t) Max((rows + 63) / 64, 1);
-	uint64_t   *selection;
+	TessParquetGroup *reading;
+	TessParquetStep step;
 	TessParquetStatus status;
-	bool		any = rows > 0;
 
-	parquet_scan_check_rows(scan, rows);
-	selection = MemoryContextAllocZero(scan->group_cxt, sizeof(uint64_t) * nwords);
 	make_tests(node);
-	for (uint64_t w = 0; w < rows / 64; w++)
-		selection[w] = ~UINT64CONST(0);
-	if (rows % 64 != 0)
-		selection[rows / 64] = (UINT64CONST(1) << (rows % 64)) - 1;
-	for (int first = 0, last; first < node->nclauses && any; first = last)
+	reading = parquet_scan_group_by(scan, (const TessParquetTest *const *) node->tests,
+									node->test_columns, (size_t) node->nclauses);
+	do
 	{
-		int			c = node->clauses[node->clause_order[first]].column;
-		MemoryContext pass = AllocSetContextCreate(scan->group_cxt,
-												   "TessParquetScan clauses",
-												   ALLOCSET_SMALL_SIZES);
-		bool		every = first > 0 &&
-			selection_window_rows(selection, rows) < selection_runs(selection, rows) * 32;
-		TessParquetReader *reader = parquet_scan_pass_reader(scan, c, pass,
-															 every ? NULL : selection);
-
-		if (every)
-			INJECTION_POINT("tessera-parquet-every-row", NULL);
-
-		/* The clauses of the column, next to each other in their order. */
-		for (last = first + 1;
-			 last < node->nclauses && node->clauses[node->clause_order[last]].column == c;
-			 last++)
-			;
-		any = false;
-		for (uint64_t window = 0; window < rows; window += PARQUET_WINDOW_ROWS)
+		tess_loop_turn("pass windows");
+		if (!tess_parquet_group_select(reading, &step, &status))
 		{
-			size_t		len = (size_t) Min((uint64_t) PARQUET_WINDOW_ROWS, rows - window);
-			int			words = (int) ((len + 63) / 64);
-			uint64_t	asked[WINDOW_WORDS];
-			uint64_t	held[WINDOW_WORDS];
-			uint64_t	passed[WINDOW_WORDS];
-			uint64_t   *out = selection + window / 64;
-			size_t		selected = 0;
-			size_t		count;
-
-			tess_loop_turn("pass windows");
-			for (int w = 0; w < words; w++)
-			{
-				asked[w] = every ? (w + 1 < words || len % 64 == 0 ? ~UINT64CONST(0) :
-									(UINT64CONST(1) << (len % 64)) - 1) : out[w];
-				selected += pg_popcount64(out[w]);
-			}
-			if (selected == 0)
-				continue;
-			memset(held, 0, sizeof(held));
-			if (!tess_parquet_read(reader, window, len, asked, words, held, words, &count,
-								   &status))
-				parquet_raise(&status);
-			/* A forward read holds every row of the window the reader selects. */
-			if (count != (every ? len : selected))
-				ereport(ERROR,
-						(errcode(ERRCODE_DATA_CORRUPTED),
-						 errmsg("Parquet column holds fewer rows than its group")));
-			INJECTION_POINT("tessera-parquet-window", NULL);
-			for (int k = first; k < last; k++)
-			{
-				NodeClause *clause = &node->clauses[node->clause_order[k]];
-
-				if (!tess_parquet_window_test(reader, clause->test, passed, words, &status))
-					parquet_raise(&status);
-				/* A window of every row: the bits are the window's own. */
-				if (count == len)
-				{
-					for (int w = 0; w < words; w++)
-						out[w] &= passed[w];
-				}
-				else
-					clear_failed(out, held, passed, words);
-			}
-			for (int w = 0; w < words && !any; w++)
-				any = out[w] != 0;
+			/* The limit of a selection, named with its file; any other
+			 * error of a step as the reader gives it. */
+			if (strcmp(status.sqlstate, "54000") == 0)
+				parquet_scan_check_rows(scan, parquet_scan_group_rows(scan));
+			parquet_raise(&status);
 		}
-		MemoryContextDelete(pass);
-	}
-	parquet_scan_select(scan, selection);
-	return any;
+		if (step.every_row)
+			INJECTION_POINT("tessera-parquet-every-row", NULL);
+		if (step.read)
+			INJECTION_POINT("tessera-parquet-window", NULL);
+	} while (step.ready == TESS_PARQUET_SELECTING);
+	if (step.ready == TESS_PARQUET_RULED_OUT)
+		parquet_scan_skip_group(scan);
+	if (step.ready != TESS_PARQUET_SELECTED)
+		return false;
+	if (!tess_parquet_group_selection(reading, &scan->selection, &status))
+		parquet_raise(&status);
+	return true;
 }
 
 /*
@@ -1372,12 +1199,7 @@ next_batch(ParquetNode *node)
 				node->columns[c].number = 0;
 				node->columns[c].identity = 0;
 			}
-			if (node->nclauses > 0 && group_ruled_out(node))
-			{
-				parquet_scan_skip_group(scan);
-				node->next_row = parquet_scan_group_rows(scan);
-			}
-			else if (node->nclauses > 0 && !select_rows(node))
+			if (node->nclauses > 0 && !select_rows(node))
 				node->next_row = parquet_scan_group_rows(scan);
 			continue;
 		}
