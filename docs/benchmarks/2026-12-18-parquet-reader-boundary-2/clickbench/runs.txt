@@ -1,0 +1,297 @@
+Now drawing from 'AC Power'
+base 1 Q1 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-ZA41VA rc=0
+base 1 Q2 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-sNH5nl rc=0
+base 1 Q3 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-OB4SoO rc=0
+round 1 cut short after base Q3: a window lent to another session
+Now drawing from 'AC Power'
+base 1 Q1 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-RcHh6w rc=0
+base 1 Q2 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-FNz7UD rc=0
+base 1 Q3 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-86xwru rc=0
+base 1 Q4 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-KwfARJ rc=0
+base 1 Q6 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-LPoirF rc=0
+base 1 Q7 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-DunHG7 rc=0
+base 1 Q8 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-y5GJjP rc=0
+base 1 Q11 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-n69sYb rc=0
+base 1 Q12 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-xjbmK9 rc=0
+base 1 Q13 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-2WgJEN rc=0
+base 1 Q20 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-SBZFGQ rc=0
+base 1 Q21 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-9rlTkt rc=0
+base 1 Q22 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-T9VjOR rc=0
+base 1 Q23 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-yDC2ns rc=0
+base 1 Q24 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-Wbpk4W rc=0
+base 1 Q25 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-tlUqdZ rc=0
+base 1 Q26 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-ff0znk rc=0
+base 1 Q27 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-4XJG62 rc=0
+base 1 Q34 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-iwH4wv rc=0
+base 1 Q37 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-UjgFga rc=0
+base 1 Q38 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-idM1m0 rc=0
+base 1 Q39 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-YpYWbS rc=0
+base 1 Q40 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-tWWX1F rc=0
+base 1 Q41 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-NVLRvP rc=0
+base 1 Q42 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-yKr2Dc rc=0
+base 1 Q43 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-EsY496 rc=0
+s1 1 Q1 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-Cm0LXG rc=0
+s1 1 Q2 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-qDYCl2 rc=0
+s1 1 Q3 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-Jo6VhH rc=0
+s1 1 Q4 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-OmOqrZ rc=0
+s1 1 Q6 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-68duRf rc=0
+s1 1 Q7 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-Cgn7tG rc=0
+s1 1 Q8 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-tgiRBv rc=0
+s1 1 Q11 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-14OZKP rc=0
+s1 1 Q12 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-o7KjrZ rc=0
+s1 1 Q13 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-Ls48uZ rc=0
+s1 1 Q20 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-lWSsQa rc=0
+s1 1 Q21 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-znOprc rc=0
+s1 1 Q22 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-xlmvJJ rc=0
+s1 1 Q23 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-tPtQ6t rc=0
+s1 1 Q24 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-uk03Bp rc=0
+s1 1 Q25 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-LyKiDa rc=0
+s1 1 Q26 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-FLEIVm rc=0
+s1 1 Q27 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-6UqVI4 rc=0
+s1 1 Q34 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-oEulE0 rc=0
+s1 1 Q37 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-1Nap0f rc=0
+s1 1 Q38 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-L7hr8y rc=0
+s1 1 Q39 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-6TDaGM rc=0
+s1 1 Q40 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-ysO33S rc=0
+s1 1 Q41 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-OtYxww rc=0
+s1 1 Q42 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-hdWv1c rc=0
+s1 1 Q43 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-chK9bZ rc=0
+s2 1 Q1 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-ADjeUM rc=0
+s2 1 Q2 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-6R9H4z rc=0
+s2 1 Q3 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-jIhyLZ rc=0
+s2 1 Q4 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-l0efGV rc=0
+s2 1 Q6 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-utXl0T rc=0
+s2 1 Q7 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-8yDSMS rc=0
+s2 1 Q8 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-MvlILE rc=0
+s2 1 Q11 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-MSJMgm rc=0
+s2 1 Q12 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-VDlgf5 rc=0
+s2 1 Q13 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-dVz4y4 rc=0
+paused at 15:30:52 for Batch VDBE (lowest priority till 19:00); the run in progress at 15:30:40 may overlap its load
+s2 1 Q20 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-22pYY0 rc=0
+s2 1 Q21 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-Hm59mG rc=0
+s2 1 Q22 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-TJK90b rc=0
+s2 1 Q23 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-MfHZeo rc=0
+s2 1 Q24 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-boN0l6 rc=0
+s2 1 Q25 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-L7Egkb rc=0
+s2 1 Q26 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-xodX4Y rc=0
+s2 1 Q27 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-khKnK2 rc=0
+s2 1 Q34 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-Y2bNcL rc=0
+s2 1 Q37 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-ZAf6C9 rc=0
+s2 1 Q38 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-sFVj3U rc=0
+s2 1 Q39 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-vbWmL6 rc=0
+s2 1 Q40 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-VZ4EmL rc=0
+paused at 18:00:00 for Batch VDBE (about 40 min)
+s2 1 Q41 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-G90ZTZ rc=0
+s2 1 Q42 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-4I5aDf rc=0
+s2 1 Q43 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-llGP0T rc=0
+round 1 done
+Now drawing from 'AC Power'
+base 2 Q1 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-bxxqtJ rc=0
+base 2 Q2 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-DYfgm2 rc=0
+base 2 Q3 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-CUHrB2 rc=0
+base 2 Q4 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-cjHn4q rc=0
+base 2 Q6 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-pcFrMP rc=0
+base 2 Q7 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-0EV4VC rc=0
+base 2 Q8 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-1fe7Cr rc=0
+base 2 Q11 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-8caawG rc=0
+base 2 Q12 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-91RIWA rc=0
+base 2 Q13 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-7qsY7E rc=0
+base 2 Q20 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-ZSofS8 rc=0
+base 2 Q21 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-ATEXOw rc=0
+base 2 Q22 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-Acdocz rc=0
+base 2 Q23 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-IVUXXJ rc=0
+base 2 Q24 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-hKW21d rc=0
+base 2 Q25 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-ULF8Ph rc=0
+base 2 Q26 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-DQ1k8h rc=0
+base 2 Q27 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-JZko7w rc=0
+base 2 Q34 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-pwOjS0 rc=0
+base 2 Q37 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-ppqVM3 rc=0
+base 2 Q38 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-N1Lrol rc=0
+base 2 Q39 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-GaZ9Wx rc=0
+base 2 Q40 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-YpQ0dl rc=0
+base 2 Q41 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-q6hUQx rc=0
+base 2 Q42 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-q2uVho rc=0
+base 2 Q43 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-kQZWY0 rc=0
+s1 2 Q1 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-MrhLGJ rc=0
+s1 2 Q2 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-Rifsmd rc=0
+s1 2 Q3 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-4iutX6 rc=0
+s1 2 Q4 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-PtQX6f rc=0
+s1 2 Q6 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-3nBdRJ rc=0
+s1 2 Q7 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-jdSnj7 rc=0
+s1 2 Q8 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-Nvamkl rc=0
+s1 2 Q11 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-AKR84Z rc=0
+s1 2 Q12 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-SAoHrY rc=0
+s1 2 Q13 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-39fVEh rc=0
+s1 2 Q20 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-ivCeio rc=0
+s1 2 Q21 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-yKU2xh rc=0
+s1 2 Q22 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-gqc7TX rc=0
+s1 2 Q23 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-o54eiM rc=0
+s1 2 Q24 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-pFCWPj rc=0
+s1 2 Q25 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-hI1mh9 rc=0
+s1 2 Q26 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-KSXxzW rc=0
+s1 2 Q27 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-eoTOQD rc=0
+s1 2 Q34 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-4hp0YZ rc=0
+s1 2 Q37 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-oD8Mr2 rc=0
+s1 2 Q38 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-mTeogF rc=0
+s1 2 Q39 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-SGZ5UK rc=0
+s1 2 Q40 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-s7FeaR rc=0
+s1 2 Q41 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-79xLvZ rc=0
+s1 2 Q42 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-dsZVZA rc=0
+s1 2 Q43 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-peadKQ rc=0
+s2 2 Q1 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-ZI4rQG rc=0
+s2 2 Q2 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-IbKl3q rc=0
+s2 2 Q3 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-BbwHXp rc=0
+s2 2 Q4 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-XCvqXg rc=0
+s2 2 Q6 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-ioqTep rc=0
+s2 2 Q7 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-1UaV8O rc=0
+s2 2 Q8 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-fn1ida rc=0
+s2 2 Q11 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-8Ek8v3 rc=0
+s2 2 Q12 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-OXbzg9 rc=0
+s2 2 Q13 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-Ddlj2z rc=0
+s2 2 Q20 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-YMC1Cy rc=0
+s2 2 Q21 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-FNK9u4 rc=0
+s2 2 Q22 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-dDlh9s rc=0
+s2 2 Q23 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-rQIxkV rc=0
+s2 2 Q24 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-W9ekcL rc=0
+s2 2 Q25 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-ycqnu2 rc=0
+s2 2 Q26 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-YZ6XnC rc=0
+s2 2 Q27 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-2ADHPO rc=0
+s2 2 Q34 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-q73LIg rc=0
+s2 2 Q37 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-M7DBuR rc=0
+s2 2 Q38 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-D57HzX rc=0
+s2 2 Q39 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-flVtOD rc=0
+s2 2 Q40 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-aUJXM8 rc=0
+paused at 19:07:05 for Batch VDBE (till evening)
+chain stopped at 19:14:22 on the maintainer word
+rest started at 20:08:35
+Now drawing from 'AC Power'
+s2 2 Q41 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-ZhFmfh rc=0
+s2 2 Q42 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-xa0WbK rc=0
+s2 2 Q43 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-PVH6R0 rc=0
+round 2 done
+Now drawing from 'AC Power'
+base 3 Q27 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-RbUCM8 rc=0
+s1 3 Q27 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-OKQlzI rc=0
+s2 3 Q27 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-0QSXKo rc=0
+round 3 done
+Now drawing from 'AC Power'
+base all Q1 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-qviDdd rc=0
+base all Q2 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-bVQ32A rc=0
+base all Q3 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-3YCS3X rc=0
+base all Q4 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-YD7MYe rc=0
+base all Q5 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-MVGdOi rc=0
+base all Q6 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-jy0Z3Q rc=0
+base all Q7 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-PXAd1o rc=0
+base all Q8 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-H49TSA rc=0
+base all Q9 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-uTssPY rc=0
+base all Q10 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-XdYt7a rc=0
+base all Q11 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-az3e4z rc=0
+base all Q12 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-VWHUuF rc=0
+base all Q13 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-u0lV0N rc=0
+base all Q14 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-STpleA rc=0
+base all Q15 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-GhixMM rc=0
+base all Q16 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-KB4F6m rc=0
+base all Q17 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-ANMiRg rc=0
+base all Q18 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-WElKco rc=0
+base all Q19 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-xfKQ2c rc=0
+base all Q20 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-YXirmJ rc=0
+base all Q21 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-38rrRx rc=0
+base all Q22 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-RS6VnX rc=0
+base all Q23 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-094y7f rc=0
+base all Q24 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-LpGFNQ rc=0
+base all Q25 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-PBuzWw rc=0
+base all Q26 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-EoMCyF rc=0
+base all Q27 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-IJiZdP rc=0
+base all Q28 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-F01SVv rc=0
+base all Q29 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-h6xqc2 rc=0
+base all Q30 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-6WZpfO rc=0
+base all Q31 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-nR3XLx rc=0
+base all Q32 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-B2pTTI rc=0
+base all Q33 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-Vmzjua rc=0
+base all Q34 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-IYKf3y rc=0
+base all Q35 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-GB2LuF rc=0
+base all Q36 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-WnI2pz rc=0
+base all Q37 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-GwXN0O rc=0
+base all Q38 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-ffAOgY rc=0
+base all Q39 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-DcqOCM rc=0
+base all Q40 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-8TK3F3 rc=0
+base all Q41 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-ee2JTo rc=0
+base all Q42 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-OKG845 rc=0
+base all Q43 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-hgmzdg rc=0
+s2 all Q1 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-VVbZC9 rc=0
+s2 all Q2 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-q12O4c rc=0
+s2 all Q3 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-4Okns3 rc=0
+s2 all Q4 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-iVFtCh rc=0
+s2 all Q5 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-IX9jOi rc=0
+s2 all Q6 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-m9S0Bo rc=0
+s2 all Q7 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-E254sS rc=0
+s2 all Q8 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-QcJbik rc=0
+s2 all Q9 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-a6yGCh rc=0
+s2 all Q10 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-h1zlp4 rc=0
+s2 all Q11 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-nGtZRz rc=0
+s2 all Q12 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-VvDcs3 rc=0
+s2 all Q13 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-n6mkZz rc=0
+s2 all Q14 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-IDOqdW rc=0
+s2 all Q15 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-lxuszE rc=0
+s2 all Q16 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-B9CKV4 rc=0
+s2 all Q17 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-kHPNYu rc=0
+s2 all Q18 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-pujGrN rc=0
+s2 all Q19 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-fQvA40 rc=0
+s2 all Q20 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-J7KfxB rc=0
+s2 all Q21 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-Gb1ewV rc=0
+s2 all Q22 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-7QTPzB rc=0
+s2 all Q23 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-MgWPfy rc=0
+s2 all Q24 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-FPnDkD rc=0
+s2 all Q25 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-rkoRXN rc=0
+s2 all Q26 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-9vcvAp rc=0
+s2 all Q27 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-UOvyEE rc=0
+s2 all Q28 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-tGrVbq rc=0
+s2 all Q29 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-CLtOs9 rc=0
+s2 all Q30 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-U1oFyk rc=0
+s2 all Q31 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-AiYBd5 rc=0
+s2 all Q32 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-geI76G rc=0
+s2 all Q33 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-4DgnnM rc=0
+s2 all Q34 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-ONhdwf rc=0
+s2 all Q35 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-UUanP9 rc=0
+s2 all Q36 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-GiSOjE rc=0
+s2 all Q37 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-QdFK7L rc=0
+s2 all Q38 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-9jywgc rc=0
+s2 all Q39 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-lVIb7I rc=0
+s2 all Q40 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-7BOE0o rc=0
+s2 all Q41 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-C0EZYw rc=0
+s2 all Q42 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-9W9yN9 rc=0
+s2 all Q43 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-n5g0x8 rc=0
+round all done
+Now drawing from 'AC Power'
+base off Q3 off w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-RLZmuB rc=0
+base off Q21 off w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-E5QLdY rc=0
+s1 off Q3 off w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-VLZB0D rc=0
+s1 off Q21 off w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-21Tb4D rc=0
+s2 off Q3 off w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-HyfM9i rc=0
+s2 off Q21 off w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-ikVBcb rc=0
+round off done
+Now drawing from 'AC Power'
+base w4 Q3 on w4 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-tfqji2 rc=0
+base w4 Q13 on w4 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-oBqsRr rc=0
+s1 w4 Q3 on w4 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-obSi6Z rc=0
+s1 w4 Q13 on w4 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-Xqg7Zm rc=0
+s2 w4 Q3 on w4 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-3D9lno rc=0
+s2 w4 Q13 on w4 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-8QC2mf rc=0
+round w4 done
+check rc=0
+chain done
+Now drawing from 'AC Power'
+base q27r1 Q27 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-28BoGw rc=0
+s2 q27r1 Q27 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-pE8v7a rc=0
+round q27r1 done
+Now drawing from 'AC Power'
+base q27r2 Q27 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-cCRuMM rc=0
+s2 q27r2 Q27 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-OktqYo rc=0
+round q27r2 done
+Now drawing from 'AC Power'
+base q15 Q15 on w0 0b4eb09c -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-SOWT5X rc=0
+s2 q15 Q15 on w0 da66ac6f -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-4tv52m rc=0
+round q15 done
+Now drawing from 'AC Power'
+s1 q15 Q15 on w0 adce11e7 -> /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-M73L3X rc=0
+round q15 done

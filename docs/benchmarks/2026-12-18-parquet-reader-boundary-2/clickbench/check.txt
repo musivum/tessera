@@ -1,0 +1,50 @@
+    Finished `release` profile [optimized] target(s) in 0.04s
+     Running `target/release/tessera-clickbench check --modes on,off --work-mem 2GB --files /Users/darthunix/git/tessera-reader-boundary-2/target/clickbench-one/hits.parquet`
+Tessera: building the release libraries and installing them (log /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-install.log)
+cluster: /Users/darthunix/git/tessera-rb2-count/target/bench-runs/pgdata-clickbench on port 5439, pg_duckdb not installed
+1 files, 99997496 rows
+tessera-clickbench check, off,on w0 (1 file), modes off,on, timeout 300 s
+Q1    off 5.29 s reference  on 0.04 s same  1 rows
+Q2    off 5.26 s reference  on 0.11 s same  1 rows
+Q3    off 6.37 s reference  on 0.70 s same  1 rows
+Q4    off 5.64 s reference  on 0.40 s same  1 rows
+Q5    off 10.86 s reference  on 2.15 s same  1 rows
+Q6    off 16.29 s reference  on 4.02 s same  1 rows
+Q7    off 5.78 s reference  on 0.29 s same  1 rows
+Q8    off 5.40 s reference  on 0.15 s same  18 rows
+Q9    off 27.32 s reference  on 3.11 s same  10 rows
+Q10   off 29.15 s reference  on 4.74 s same  10 rows
+Q11   off 9.31 s reference  on 0.71 s same  10 rows
+Q12   off 9.98 s reference  on 0.84 s same  10 rows
+Q13   off 10.32 s reference  on 3.49 s same  10 rows
+Q14   off 13.96 s reference  on 4.44 s same  10 rows
+Q15   off 10.89 s reference  on 3.83 s same  10 rows
+Q16   off 12.59 s reference  on 1.83 s same  10 rows
+Q17   off 18.29 s reference  on 5.46 s same  10 rows
+Q18   off 15.81 s reference  on 5.07 s same (cut rows contained)  10 rows
+Q19   off 34.84 s reference  on 12.94 s same  10 rows
+Q20   off 5.38 s reference  on 0.06 s same  4 rows
+Q21   off 16.12 s reference  on 2.53 s same  1 rows
+Q22   off 18.45 s reference  on 3.12 s same  10 rows
+Q23   off 30.65 s reference  on 5.64 s same  10 rows
+Q24   off 89.91 s reference  on 3.71 s same  10 rows
+Q25   off 8.60 s reference  on 1.48 s same (cut rows contained)  10 rows
+Q26   off 7.91 s reference  on 2.24 s same  10 rows
+Q27   off 8.61 s reference  on 2.86 s same  10 rows
+Q28   off 20.72 s reference  on 8.34 s same  25 rows
+Q29   off 166.12 s reference  on 22.98 s same  25 rows
+Q30   off 33.82 s reference  on 0.48 s same  1 rows
+Q31   off 12.46 s reference  on 3.22 s same  10 rows
+Q32   off 14.39 s reference  on 3.84 s same (cut rows contained)  10 rows
+Q33   off 90.47 s reference  on 5.37 s same (cut rows contained)  10 rows
+Q34   off 24.02 s reference  on 12.77 s same  10 rows
+Q35   off 24.40 s reference  on 12.93 s same  10 rows
+Q36   off 14.38 s reference  on 2.92 s same  10 rows
+Q37   off 12.30 s reference  on 0.12 s same  10 rows
+Q38   off 16.88 s reference  on 0.10 s same  10 rows
+Q39   off 11.72 s reference  on 0.05 s same (cut rows contained)  10 rows
+Q40   off 17.48 s reference  on 0.21 s same (cut rows contained)  10 rows
+Q41   off 7.78 s reference  on 0.02 s same (cut rows contained)  10 rows
+Q42   off 7.18 s reference  on 0.03 s same (cut rows contained)  10 rows
+Q43   off 6.46 s reference  on 0.02 s same  10 rows
+results: /Users/darthunix/git/tessera-rb2-count/target/bench-runs/clickbench-cvHtd4
