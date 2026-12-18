@@ -16,6 +16,7 @@ use std::ffi::c_char;
 use std::os::unix::ffi::OsStrExt;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::Path;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use arrow_array::ArrayRef;
@@ -558,8 +559,9 @@ pub unsafe extern "C" fn tess_parquet_read(
     }
 }
 
-/// A clause's test of a column's stored values, as `TessParquetTest`.
-pub struct TestHandle(ClauseTest);
+/// A clause's test of a column's stored values, as `TessParquetTest`: a
+/// shared reference, of which a group keeps its own.
+pub struct TestHandle(Rc<ClauseTest>);
 
 /// The kinds of a test: the comparisons in the order of [`Comparison`],
 /// then `IN`, `IS NULL` and `IS NOT NULL`, then the tests of strings: `=`,
@@ -631,7 +633,7 @@ pub unsafe extern "C" fn tess_parquet_bytes_test(
                 return Err(broken("a null output"));
             }
             let test = ClauseTest::of_bytes(column, *kind, bytes)?;
-            put(out, Box::into_raw(Box::new(TestHandle(test))))
+            put(out, Box::into_raw(Box::new(TestHandle(Rc::new(test)))))
         })
     }
 }
@@ -696,7 +698,7 @@ pub unsafe extern "C" fn tess_parquet_test(
                 return Err(broken("a null output"));
             }
             let test = ClauseTest::new(column, *kind, &given)?;
-            put(out, Box::into_raw(Box::new(TestHandle(test))))
+            put(out, Box::into_raw(Box::new(TestHandle(Rc::new(test)))))
         })
     }
 }

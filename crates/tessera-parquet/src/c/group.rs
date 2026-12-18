@@ -1,9 +1,14 @@
 //! The C entry points of the reading of a file's groups of rows,
 //! `TessParquetGroup`: a [`GroupReader`] behind a handle.
 
-use super::{BytesOut, ColumnHandle, FileHandle, HoldHandle, Status, broken, guard, put, words};
+use std::ptr;
+use std::rc::Rc;
+
+use super::{
+    BytesOut, ColumnHandle, FileHandle, HoldHandle, Status, TestHandle, broken, guard, put, words,
+};
 use crate::error::Result;
-use crate::group::{BytesRows, GroupReader, Places, Rows};
+use crate::group::{BytesRows, GroupReader, Places, Ready, Rows};
 
 /// The reading of a file's groups of rows, as `TessParquetGroup`.
 pub struct GroupHandle(pub(super) GroupReader);
@@ -25,6 +30,19 @@ pub struct CRows {
     pub need: *const u64,
     /// The words of `need`.
     pub need_words: usize,
+}
+
+/// What a step of a group's selection did, as `TessParquetStep`.
+#[repr(C)]
+pub struct CStep {
+    /// Whether the step read a window of a clause column.
+    pub read: bool,
+    /// Whether the step began a clause column through a reader of every
+    /// row.
+    pub every_row: bool,
+    /// What the group holds: 0 while the steps go on; 1 ruled out by its
+    /// footer, 2 no row left, 3 a selection, once it is ready.
+    pub ready: i32,
 }
 
 /// Runs `body` over the group at `group`, writing its error or a caught
@@ -156,31 +174,119 @@ pub unsafe extern "C" fn tess_parquet_group_free(group: *mut GroupHandle) {
     }
 }
 
-/// Aims `group` at the file's group `number`, to read the rows of the
-/// selection of `selection_words` words, copied, or every row where it is
-/// null, as [`GroupReader::start`] does.
+/// Aims `group` at the file's group `number`: with no test, to read the
+/// rows of the selection of `selection_words` words, copied, or every row
+/// where it is null, as [`GroupReader::start`] does; with `ntests` tests
+/// and no selection, to select the rows by them, `tests[i]` made for the
+/// group's column `test_columns[i]`, as [`GroupReader::start_selecting`]
+/// does. The group keeps its own references to the tests.
 ///
 /// # Safety
 ///
 /// `group` must be live; `selection` null or pointing to
-/// `selection_words` readable words.
+/// `selection_words` readable words; `tests` and `test_columns` null with
+/// `ntests` 0, or pointing to `ntests` live tests and columns.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tess_parquet_group_start(
     group: *mut GroupHandle,
     number: usize,
     selection: *const u64,
     selection_words: usize,
+    tests: *const *const TestHandle,
+    test_columns: *const usize,
+    ntests: usize,
     status: *mut Status,
 ) -> bool {
     // SAFETY: as the function's contract says.
     unsafe {
         over(group, status, false, |g| {
-            let selection = if selection.is_null() {
-                None
-            } else {
-                Some(words(selection, selection_words)?)
+            if ntests == 0 {
+                let selection = if selection.is_null() {
+                    None
+                } else {
+                    Some(words(selection, selection_words)?)
+                };
+                return g.start(number, selection);
+            }
+            if !selection.is_null() {
+                return Err(broken("a selection given with tests"));
+            }
+            if tests.is_null() || test_columns.is_null() {
+                return Err(broken("a null pointer with a length"));
+            }
+            let clauses = std::slice::from_raw_parts(tests, ntests)
+                .iter()
+                .zip(std::slice::from_raw_parts(test_columns, ntests))
+                .map(|(&test, &column)| {
+                    let test = test.as_ref().ok_or_else(|| broken("a null test"))?;
+                    Ok((column, Rc::clone(&test.0)))
+                })
+                .collect::<Result<Vec<_>>>()?;
+            g.start_selecting(number, &clauses)
+        })
+    }
+}
+
+/// Runs the next step over the tests of the group `group` was aimed at
+/// with, as [`GroupReader::select`] does, and writes into `out` what it
+/// did.
+///
+/// # Safety
+///
+/// `group` must be live; `out` must be writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tess_parquet_group_select(
+    group: *mut GroupHandle,
+    out: *mut CStep,
+    status: *mut Status,
+) -> bool {
+    // SAFETY: as the function's contract says.
+    unsafe {
+        // The reads of a window and of a dictionary page catch their own
+        // decoders' panics, XX001; any other panic of a step is XX000.
+        over(group, status, false, |g| {
+            if out.is_null() {
+                return Err(broken("a null output"));
+            }
+            let step = g.select()?;
+            let ready = match step.ready {
+                None => 0,
+                Some(Ready::RuledOut) => 1,
+                Some(Ready::NoRow) => 2,
+                Some(Ready::Selected) => 3,
             };
-            g.start(number, selection)
+            put(
+                out,
+                CStep {
+                    read: step.read,
+                    every_row: step.every_row,
+                    ready,
+                },
+            )
+        })
+    }
+}
+
+/// Writes into `out` the selection of the group `group` is aimed at, as
+/// [`GroupReader::selection`] gives it, or null for every row: words the
+/// group owns, never written until it is aimed again, fails or is freed.
+///
+/// # Safety
+///
+/// `group` must be live; `out` must be writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tess_parquet_group_selection(
+    group: *mut GroupHandle,
+    out: *mut *const u64,
+    status: *mut Status,
+) -> bool {
+    // SAFETY: as the function's contract says.
+    unsafe {
+        over(group, status, false, |g| {
+            if out.is_null() {
+                return Err(broken("a null output"));
+            }
+            put(out, g.selection()?.map_or(ptr::null(), <[u64]>::as_ptr))
         })
     }
 }

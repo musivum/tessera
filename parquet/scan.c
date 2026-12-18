@@ -370,7 +370,8 @@ parquet_scan_group(ParquetScan *scan)
 
 		parquet_scan_check_rows(scan, rows);
 		if (!tess_parquet_group_start(scan->reading, scan->group, scan->selection,
-									  scan->selection != NULL ? words_of(rows) : 0, &status))
+									  scan->selection != NULL ? words_of(rows) : 0,
+									  NULL, NULL, 0, &status))
 			parquet_raise(&status);
 		scan->aimed = true;
 	}
