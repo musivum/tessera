@@ -17,17 +17,15 @@ use std::os::unix::ffi::OsStrExt;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::Path;
 use std::rc::Rc;
-use std::sync::Arc;
 
 use arrow_array::ArrayRef;
 
-use datum_arrow::{Comparison, TextBytes, Unit, mask_words};
+use datum_arrow::{Comparison, TextBytes, Unit};
 
 use crate::clause::{ClauseKind, ClauseTest, comparison, like_checked};
 use crate::column::{ColumnRequest, MappedColumn, map_column};
 use crate::error::{DATA_CORRUPTED, Error, INTERNAL_ERROR, Result};
 use crate::file::{Identity, ParquetFile};
-use crate::reader::{ColumnReader, Window};
 
 // The headers of `text` are written as a little-endian machine reads them.
 #[cfg(not(target_endian = "little"))]
@@ -93,13 +91,6 @@ pub struct FileHandle(ParquetFile);
 
 /// A mapped column, as `TessParquetColumn`.
 pub struct ColumnHandle(MappedColumn);
-
-/// A reader of a column of a group and the window it read last, as
-/// `TessParquetReader`.
-pub struct ReaderHandle {
-    reader: ColumnReader,
-    window: Option<Window>,
-}
 
 /// Runs `body`, writing its error or a caught panic into `status`.
 ///
@@ -217,21 +208,6 @@ unsafe fn words<'a>(ptr: *const u64, len: usize) -> Result<&'a [u64]> {
     }
     // SAFETY: the caller gives `len` readable words at `ptr`.
     Ok(unsafe { std::slice::from_raw_parts(ptr, len) })
-}
-
-/// # Safety
-///
-/// `ptr` must be null with `len` 0, or point to `len` writable words.
-unsafe fn words_mut<'a>(ptr: *mut u64, len: usize) -> Result<&'a mut [u64]> {
-    if ptr.is_null() {
-        return if len == 0 {
-            Ok(&mut [])
-        } else {
-            Err(broken("a null pointer with a length"))
-        };
-    }
-    // SAFETY: the caller gives `len` writable words at `ptr`.
-    Ok(unsafe { std::slice::from_raw_parts_mut(ptr, len) })
 }
 
 /// Opens the file at the path of `path_len` bytes and reads its footer,
@@ -464,101 +440,6 @@ pub unsafe extern "C" fn tess_parquet_column_free(column: *mut ColumnHandle) {
     }
 }
 
-/// Makes a reader of `column` in group `group` of `file` for the rows of
-/// the selection of `words` words, a bit for each row of the group; its
-/// arrays hold `batch` selected rows.
-///
-/// # Safety
-///
-/// `file` and `column` must be live and of the same file; `selection`
-/// must point to `words` readable words; `out` to a writable pointer.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tess_parquet_reader(
-    file: *const FileHandle,
-    column: *const ColumnHandle,
-    group: usize,
-    selection: *const u64,
-    selection_words: usize,
-    batch: usize,
-    out: *mut *mut ReaderHandle,
-    status: *mut Status,
-) -> bool {
-    // SAFETY: as the function's contract says.
-    unsafe {
-        guard(status, false, || {
-            let file = &file.as_ref().ok_or_else(|| broken("a null file"))?.0;
-            let column = &column.as_ref().ok_or_else(|| broken("a null column"))?.0;
-            let selection: Arc<[u64]> = words(selection, selection_words)?.into();
-            if out.is_null() {
-                return Err(broken("a null output"));
-            }
-            let reader = ColumnReader::new(file, column, group, selection, batch)?;
-            put(
-                out,
-                Box::into_raw(Box::new(ReaderHandle {
-                    reader,
-                    window: None,
-                })),
-            )
-        })
-    }
-}
-
-/// Frees a reader of [`tess_parquet_reader`].
-///
-/// # Safety
-///
-/// `reader` must be null or a reader not yet freed.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tess_parquet_reader_free(reader: *mut ReaderHandle) {
-    if !reader.is_null() {
-        // SAFETY: a reader of `tess_parquet_reader`, freed once.
-        drop(unsafe { Box::from_raw(reader) });
-    }
-}
-
-/// Reads the window of `len` rows from the group's row `start`, for the
-/// rows of the mask `rows` of `rows_words` words over the window, as
-/// [`ColumnReader::read`] says; writes the mask of the rows the window
-/// holds into `held`, of `held_words` words, and their count into
-/// `count`. The window is the reader's until the next read.
-///
-/// # Safety
-///
-/// `reader` must be live; `rows` must point to `rows_words` readable
-/// words and `held` to `held_words` writable ones, which the caller has
-/// initialized; `count` must be writable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tess_parquet_read(
-    reader: *mut ReaderHandle,
-    start: usize,
-    len: usize,
-    rows: *const u64,
-    rows_words: usize,
-    held: *mut u64,
-    held_words: usize,
-    count: *mut usize,
-    status: *mut Status,
-) -> bool {
-    // SAFETY: as the function's contract says.
-    unsafe {
-        guard(status, true, || {
-            let handle = reader.as_mut().ok_or_else(|| broken("a null reader"))?;
-            let rows = words(rows, rows_words)?;
-            let held = words_mut(held, held_words)?;
-            if held.len() < mask_words(len) || count.is_null() {
-                return Err(broken("a mask of rows held shorter than the window"));
-            }
-            handle.window = None;
-            let window = handle.reader.read(start, len, rows)?;
-            held[..window.rows.len()].copy_from_slice(&window.rows);
-            put(count, window.array.len())?;
-            handle.window = Some(window);
-            Ok(())
-        })
-    }
-}
-
 /// A clause's test of a column's stored values, as `TessParquetTest`: a
 /// shared reference, of which a group keeps its own.
 pub struct TestHandle(Rc<ClauseTest>);
@@ -703,40 +584,6 @@ pub unsafe extern "C" fn tess_parquet_test(
     }
 }
 
-/// Sets `out` where group `group` of `file` holds no row that passes
-/// `test`, by what the footer says of `column`'s chunk: its statistics,
-/// or, with `dictionary`, its dictionary read alone, as
-/// [`ClauseTest::rules_out_group`] says.
-///
-/// # Safety
-///
-/// `file`, `column` and `test` must be live, the column mapped in the file
-/// and the test made for it; `out` must be writable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tess_parquet_group_ruled_out(
-    file: *const FileHandle,
-    column: *const ColumnHandle,
-    group: usize,
-    test: *const TestHandle,
-    dictionary: bool,
-    out: *mut bool,
-    status: *mut Status,
-) -> bool {
-    // SAFETY: as the function's contract says.
-    unsafe {
-        guard(status, false, || {
-            let file = &file.as_ref().ok_or_else(|| broken("a null file"))?.0;
-            let column = &column.as_ref().ok_or_else(|| broken("a null column"))?.0;
-            let test = &test.as_ref().ok_or_else(|| broken("a null test"))?.0;
-            if out.is_null() {
-                return Err(broken("a null output"));
-            }
-            let ruled_out = test.rules_out_group(file, column, group, dictionary)?;
-            put(out, ruled_out)
-        })
-    }
-}
-
 /// Frees a test of [`tess_parquet_test`].
 ///
 /// # Safety
@@ -747,36 +594,6 @@ pub unsafe extern "C" fn tess_parquet_test_free(test: *mut TestHandle) {
     if !test.is_null() {
         // SAFETY: a test of `tess_parquet_test`, freed once.
         drop(unsafe { Box::from_raw(test) });
-    }
-}
-
-/// Writes into `passed`, of `passed_words` words, a bit for each row the
-/// reader's last window holds, in their order, set where the row passes
-/// `test`, as [`ClauseTest::apply`] says.
-///
-/// # Safety
-///
-/// `reader` and `test` must be live; `passed` must point to
-/// `passed_words` writable words.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tess_parquet_window_test(
-    reader: *const ReaderHandle,
-    test: *const TestHandle,
-    passed: *mut u64,
-    passed_words: usize,
-    status: *mut Status,
-) -> bool {
-    // SAFETY: as the function's contract says.
-    unsafe {
-        guard(status, false, || {
-            let handle = reader.as_ref().ok_or_else(|| broken("a null reader"))?;
-            let test = &test.as_ref().ok_or_else(|| broken("a null test"))?.0;
-            let window = handle
-                .window
-                .as_ref()
-                .ok_or_else(|| broken("no window read"))?;
-            test.apply(window.array.as_ref(), words_mut(passed, passed_words)?)
-        })
     }
 }
 

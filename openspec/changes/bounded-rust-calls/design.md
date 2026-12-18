@@ -212,21 +212,21 @@ whole as the code changes.
 - **A2. One unit of a file, sized by the file's writer.** The parse of
   one Parquet file's footer and the mapping of its columns over its row
   groups (`tess_parquet_open`, `tess_parquet_column`), and the sums over
-  its row groups (`tess_parquet_file_info`,
-  `tess_parquet_column_info`); the check of one
-  dictionary page (`crates/tessera-parquet/src/c.rs`) and the index of
-  one source's dictionary (`nodes/agg_keydict.c`); the selection of one
-  row group and its mask (`crates/tessera-parquet/src/reader.rs`,
-  `parquet/scan.c`); the decoding of the pages of one row group's
-  column chunk inside one `tess_parquet_read`, or inside the ask of a
-  group that reads a window (`tess_parquet_group_values`,
-  `tess_parquet_group_text_size`, `tess_parquet_group_bytes`) or a
-  step of its selection, a window or a dictionary page
-  (`tess_parquet_group_select`), in Tessera's code and in the
-  `parquet` crate's; the copy of one file's
-  counts of rows of its row groups into a parallel scan's list and
-  back (`parquet/scan.c`),
-  a word a row group, far less than the parse of the footer that names
+  its row groups (`tess_parquet_file_info`, `tess_parquet_column_info`);
+  the check of one dictionary page
+  (`crates/tessera-parquet/src/dictionary.rs`)
+  and the index of one source's dictionary (`nodes/agg_keydict.c`); the
+  selection of one row group and its mask
+  (`crates/tessera-parquet/src/reader.rs`,
+  `crates/tessera-parquet/src/group.rs`,
+  `crates/tessera-parquet/src/group/pass.rs`); the decoding of the pages
+  of one row group's column chunk inside the ask of a group that reads a
+  window (`tess_parquet_group_values`, `tess_parquet_group_text_size`,
+  `tess_parquet_group_bytes`) or a step of its selection, a window or a
+  dictionary page (`tess_parquet_group_select`), in Tessera's code and
+  in the `parquet` crate's; the copy of one file's counts of rows of its
+  row groups into a parallel scan's list and back (`parquet/scan.c`), a
+  word a row group, far less than the parse of the footer that names
   them. A file written by `COPY`, whose writer is Tessera's
   (`tess_parquet_writer_append`, `tess_parquet_writer_finish`,
   `tess_parquet_writer_free`): the close of a row group, at most two in

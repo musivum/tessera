@@ -690,7 +690,7 @@ fn holds_of_sliced_joined_and_backward_windows() {
 
 /// A test of the integer column `column`, of the header's `kind` with
 /// the one value `value`.
-fn test_of(column: *const ColumnHandle, kind: i32, value: i64) -> *mut TestHandle {
+pub(in crate::c) fn test_of(column: *const ColumnHandle, kind: i32, value: i64) -> *mut TestHandle {
     let mut test = ptr::null_mut();
     let mut st = status();
     assert!(unsafe {
@@ -709,7 +709,7 @@ fn test_of(column: *const ColumnHandle, kind: i32, value: i64) -> *mut TestHandl
 
 /// Aims `group` at its group `number` with `tests` of its columns
 /// `columns`.
-fn aim(
+pub(in crate::c) fn aim(
     group: *mut GroupHandle,
     number: usize,
     tests: &[*mut TestHandle],
@@ -739,7 +739,7 @@ fn aim(
 
 /// The next step of `group`: whether it read, whether it began a column
 /// through a reader of every row, and what the group holds.
-fn select(group: *mut GroupHandle) -> Result<(bool, bool, i32), String> {
+pub(in crate::c) fn select(group: *mut GroupHandle) -> Result<(bool, bool, i32), String> {
     // The step is written whole, none of it read.
     let mut step = MaybeUninit::<CStep>::uninit();
     let mut st = status();
@@ -752,7 +752,7 @@ fn select(group: *mut GroupHandle) -> Result<(bool, bool, i32), String> {
 }
 
 /// The selection `group` lends: its first word, or `None` for every row.
-fn first_word(group: *mut GroupHandle) -> Result<Option<u64>, String> {
+pub(in crate::c) fn first_word(group: *mut GroupHandle) -> Result<Option<u64>, String> {
     let mut out = ptr::null();
     let mut st = status();
     if unsafe { tess_parquet_group_selection(group, &mut out, &mut st) } {

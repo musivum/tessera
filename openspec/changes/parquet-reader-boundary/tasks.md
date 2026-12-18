@@ -95,7 +95,7 @@ contract or a spec names keeps its file and its name.
       selection; the node's pass and skipping rounds removed.
       Each path of the design's risks shown by a test, one added where
       missing. Check: `make installcheck`; `make crosscheck`
-- [ ] 3.4 The entries nothing calls, the reader of a column, its read,
+- [x] 3.4 The entries nothing calls, the reader of a column, its read,
       the window's test, the skipping of a group and the scan's readers,
       removed with their tests, whose cases 3.1 and 3.2 carry, and
       with their lines of `.github/entry-points.txt` and of the map of

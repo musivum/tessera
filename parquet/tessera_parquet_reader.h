@@ -52,7 +52,6 @@ typedef struct TessParquetIdentity
 
 typedef struct TessParquetFile TessParquetFile;
 typedef struct TessParquetColumn TessParquetColumn;
-typedef struct TessParquetReader TessParquetReader;
 typedef struct TessParquetGroup TessParquetGroup;
 
 /* The values of the option unit, and of the option utf8. */
@@ -114,33 +113,6 @@ typedef struct TessParquetColumnInfo
 extern bool tess_parquet_column_info(const TessParquetColumn *column,
 									 TessParquetColumnInfo *info,
 									 TessParquetStatus *status);
-
-/*
- * A reader of a column of one group of rows, for the rows of a selection
- * of selection_words words over the group; its arrays hold batch
- * selected rows.
- */
-extern bool tess_parquet_reader(const TessParquetFile *file,
-								const TessParquetColumn *column,
-								size_t group, const uint64_t *selection,
-								size_t selection_words, size_t batch,
-								TessParquetReader **out,
-								TessParquetStatus *status);
-extern void tess_parquet_reader_free(TessParquetReader *reader);
-
-/*
- * Reads the window of len rows from the group's row start. Where it
- * starts where the last forward window ended or after it, or is the
- * first, every selected row of it is read; otherwise, for a window behind
- * the forward ones, the rows the mask rows asks for.
- * Writes the mask of the rows the window holds, over the window, and
- * their count; the window is the reader's until the next read.
- */
-extern bool tess_parquet_read(TessParquetReader *reader, size_t start,
-							  size_t len, const uint64_t *rows,
-							  size_t rows_words, uint64_t *held,
-							  size_t held_words, size_t *count,
-							  TessParquetStatus *status);
 
 /*
  * A clause's test of a column's stored values, made once from the clause's
@@ -210,27 +182,6 @@ extern bool tess_parquet_like_checked(const uint8_t *pattern, size_t len);
 extern bool tess_parquet_bytes_test(const TessParquetColumn *column, int32_t kind,
 									const uint8_t *value, size_t len, bool isnull,
 									TessParquetTest **out, TessParquetStatus *status);
-
-/*
- * Sets *out where group group of file holds no row that passes test, by
- * what the footer says of column's chunk: its statistics, or, with
- * dictionary, its dictionary page read alone where every data page is
- * encoded through it. The test must be made for the column.
- */
-extern bool tess_parquet_group_ruled_out(const TessParquetFile *file,
-										 const TessParquetColumn *column,
-										 size_t group, const TessParquetTest *test,
-										 bool dictionary, bool *out,
-										 TessParquetStatus *status);
-
-/*
- * Writes a bit for each row the reader's last window holds, in their
- * order, set where the row passes the test; no value is made.
- */
-extern bool tess_parquet_window_test(const TessParquetReader *reader,
-									 const TessParquetTest *test,
-									 uint64_t *passed, size_t passed_words,
-									 TessParquetStatus *status);
 
 /*
  * Where the bytes form of the rows asked of a window goes: arrays of len

@@ -105,7 +105,6 @@ tess_parquet_group                       accepted  A2
 tess_parquet_group_bytes                 accepted  A2 A4 A5 A6
 tess_parquet_group_free                  accepted  A2 A5
 tess_parquet_group_rows                  constant
-tess_parquet_group_ruled_out             accepted  A2 A4 A5
 tess_parquet_group_select                accepted  A2 A4 A5
 tess_parquet_group_selection             constant
 tess_parquet_group_start                 accepted  A2
@@ -120,9 +119,6 @@ tess_parquet_merger_free                 accepted  A2
 tess_parquet_merger_new                  constant
 tess_parquet_merger_take                 accepted  A2
 tess_parquet_open                        accepted  A2 A5
-tess_parquet_read                        accepted  A2 A5
-tess_parquet_reader                      accepted  A2
-tess_parquet_reader_free                 accepted  A2 A5
 tess_parquet_shared_file                 constant
 tess_parquet_shared_init                 constant
 tess_parquet_shared_reserve              accepted  A13
@@ -137,7 +133,6 @@ tess_parquet_test_rewrite                accepted  A7
 tess_parquet_test_schema                 accepted  A7
 tess_parquet_test_write                  accepted  A7
 tess_parquet_test_writers                constant
-tess_parquet_window_test                 batch     A2 A4
 tess_parquet_writer_append               batch     A2 A4
 tess_parquet_writer_finish               accepted  A2
 tess_parquet_writer_free                 accepted  A2

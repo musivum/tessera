@@ -45,20 +45,6 @@ words_of(size_t rows)
 	return (rows + 63) / 64;
 }
 
-/* A mask of `rows` rows, every bit set. */
-static uint64_t *
-every_row(size_t rows)
-{
-	size_t		words = words_of(rows);
-	uint64_t   *mask = palloc_array(uint64_t, Max(words, 1));
-
-	for (size_t w = 0; w < words; w++)
-		mask[w] = ~UINT64CONST(0);
-	if (rows % 64 != 0)
-		mask[words - 1] = (UINT64CONST(1) << (rows % 64)) - 1;
-	return mask;
-}
-
 static void scan_contexts(ParquetScan *scan);
 
 /*
@@ -250,9 +236,6 @@ take_group(ParquetScan *scan)
 	return true;
 }
 
-static TessParquetReader *make_reader(ParquetScan *scan, int c, MemoryContext cxt,
-									  uint64_t *chosen);
-
 /*
  * Refuses a group of more rows than one palloc'd mask holds bits.
  *
@@ -272,12 +255,6 @@ parquet_scan_check_rows(const ParquetScan *scan, uint64_t rows)
 						" rows, more than a scan selects",
 						(char *) list_nth(scan->paths, scan->file_index),
 						(unsigned long long) rows)));
-}
-
-static void
-free_reader(void *arg)
-{
-	tess_parquet_reader_free((TessParquetReader *) arg);
 }
 
 /* The rows of the group read. */
@@ -411,58 +388,6 @@ parquet_scan_group_by(ParquetScan *scan, const TessParquetTest *const *tests,
 		parquet_raise(&status);
 	scan->aimed = true;
 	return reading;
-}
-
-/*
- * A reader of column c of the group read, for the rows of selection, a
- * bit a row of the group, which it copies, or for every row where it is
- * NULL, freed with cxt: the reader of a column of the pass over the
- * clauses the source checks, before the group's selection is known.
- */
-TessParquetReader *
-parquet_scan_pass_reader(ParquetScan *scan, int c, MemoryContext cxt, uint64_t *selection)
-{
-	return make_reader(scan, c, cxt, selection);
-}
-
-/*
- * The group's selection, a bit a row, palloc'd in the group's context: the
- * file's group, aimed at the first ask after it, reads its rows alone.
- */
-void
-parquet_scan_select(ParquetScan *scan, uint64_t *selection)
-{
-	scan->selection = selection;
-}
-
-/*
- * A reader of column c of the group read for the rows of selection, every
- * row where it is NULL, freed when cxt is reset or deleted.
- */
-static TessParquetReader *
-make_reader(ParquetScan *scan, int c, MemoryContext cxt, uint64_t *chosen)
-{
-	uint64_t	rows = parquet_scan_group_rows(scan);
-	MemoryContext outer;
-	uint64_t   *selection;
-	MemoryContextCallback *callback;
-	TessParquetStatus status;
-	TessParquetReader *reader;
-
-	parquet_scan_check_rows(scan, rows);
-	outer = MemoryContextSwitchTo(cxt);
-	selection = chosen != NULL ? chosen : every_row(rows);
-	callback = palloc0_object(MemoryContextCallback);
-	if (!tess_parquet_reader(scan->file->file, scan->mapped[c], scan->group, selection,
-							 words_of(rows), PARQUET_WINDOW_ROWS, &reader, &status))
-		parquet_raise(&status);
-	callback->func = free_reader;
-	callback->arg = reader;
-	MemoryContextRegisterResetCallback(cxt, callback);
-	if (selection != chosen)
-		pfree(selection);
-	MemoryContextSwitchTo(outer);
-	return reader;
 }
 
 /*

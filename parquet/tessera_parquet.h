@@ -80,7 +80,7 @@ typedef struct ParquetScan
 	ParquetColumn *columns;
 	int			file_index;		/* the file read, -1 before the first */
 	MemoryContext file_cxt;		/* the file open and its columns mapped */
-	MemoryContext group_cxt;	/* the pass over the group read */
+	MemoryContext group_cxt;	/* ANALYZE's selection of the group read */
 	MemoryContext window_cxt;	/* the values of the window read */
 	ParquetFileEntry *file;
 	TessParquetColumn **mapped;
@@ -169,10 +169,6 @@ extern bool parquet_scan_next_group(ParquetScan *scan);
 extern uint64_t parquet_scan_group_rows(const ParquetScan *scan);
 extern void parquet_scan_check_rows(const ParquetScan *scan, uint64_t rows);
 extern TessParquetGroup *parquet_scan_group(ParquetScan *scan);
-extern TessParquetReader *parquet_scan_pass_reader(ParquetScan *scan, int c,
-												   MemoryContext cxt,
-												   uint64_t *selection);
-extern void parquet_scan_select(ParquetScan *scan, uint64_t *selection);
 extern TessParquetGroup *parquet_scan_group_by(ParquetScan *scan,
 											   const TessParquetTest *const *tests,
 											   const size_t *columns, size_t ntests);
