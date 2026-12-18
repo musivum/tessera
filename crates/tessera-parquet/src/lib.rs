@@ -13,7 +13,8 @@
 //! - [`ColumnReader`]: a column of a group of rows read window by window
 //!   for a selection of rows, forward.
 //! - [`GroupReader`]: the groups of rows of a file read one at a time,
-//!   each column by its reader, for rows asked of a window in any order.
+//!   their rows chosen in steps over the clauses, each column by its
+//!   reader, for rows asked of a window in any order.
 //! - [`ClauseTest`]: a clause the source checks, made once from the
 //!   clause's values and a column's read plan, applied to the arrays a
 //!   reader gives before any value is made.
@@ -46,6 +47,6 @@ pub use column::{ColumnRequest, FileType, MappedColumn, map_column};
 pub use dictionary::{Dictionary, DictionaryBytes, read_dictionary};
 pub use error::{Error, Result};
 pub use file::{Identity, ParquetFile};
-pub use group::{BytesGiven, BytesRows, GroupReader, MAX_GROUP_ROWS, Places, Rows};
+pub use group::{BytesGiven, BytesRows, GroupReader, MAX_GROUP_ROWS, Places, Ready, Rows, Step};
 pub use reader::{ColumnReader, Window, input_of};
 pub use stats::{Bounds, Empties, GroupStats, group_stats};

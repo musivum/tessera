@@ -9,7 +9,7 @@ use crate::column::{ColumnRequest, map_column};
 use crate::error::Error;
 use crate::testing::{self, Column, Options};
 
-fn request(name: &str, type_oid: u32) -> ColumnRequest<'_> {
+pub(super) fn request(name: &str, type_oid: u32) -> ColumnRequest<'_> {
     ColumnRequest {
         name,
         type_oid,
@@ -21,13 +21,13 @@ fn request(name: &str, type_oid: u32) -> ColumnRequest<'_> {
 }
 
 /// The value of row `row` of the column of numbers, `NULL` every seventh.
-fn number(row: usize) -> Option<i64> {
+pub(super) fn number(row: usize) -> Option<i64> {
     (row % 7 != 3).then(|| row as i64 * 3 - 500)
 }
 
 /// The string of row `row`, `NULL` every fifth, one of a few so that a
 /// dictionary holds them, some past a short header's 126 bytes.
-fn string(row: usize) -> Option<Vec<u8>> {
+pub(super) fn string(row: usize) -> Option<Vec<u8>> {
     (row % 5 != 1).then(|| match row % 4 {
         0 => b"alpha".to_vec(),
         1 => Vec::new(),
@@ -38,7 +38,7 @@ fn string(row: usize) -> Option<Vec<u8>> {
 
 /// A file of `rows` rows in groups of `group_rows`, of a column of
 /// numbers `n` and one of strings `s`, its pages of `page_rows` rows.
-fn file(
+pub(super) fn file(
     dir: &Path,
     rows: usize,
     group_rows: usize,
@@ -712,7 +712,7 @@ fn a_value_of_dense_rows_that_fails_is_named_by_its_place() {
     assert_eq!((error.sqlstate(), error.row()), ("22021", Some(2)));
 }
 
-fn sqlstate(result: Result<impl Sized>) -> String {
+pub(super) fn sqlstate(result: Result<impl Sized>) -> String {
     result.map(|_| ()).unwrap_err().sqlstate().to_owned()
 }
 
