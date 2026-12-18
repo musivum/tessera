@@ -1,0 +1,279 @@
+# Stack frames in bytes of the Parquet module's reading path, by
+# tools/binary-stack-usage over the libraries of disasm/parquet.txt's
+# run, --min 0 --filter '^(parquet_scan|reading_of|tess_parquet|next_batch$|batch_column|batch_bytes|read_window|select_rows|sample_rows|node_begin|create_state)|tessera_parquet::(group|values|c)::'.
+## before, adce11e7
+2832	sample_rows
+1808	tess_parquet_fragments_new
+1552	<tessera_parquet::group::GroupReader>::ask
+1520	tess_parquet_reader
+1456	tess_parquet_writer_new
+1152	select_rows
+1136	tess_parquet_group
+976	<tessera_parquet::values::Making>::bytes
+912	tess_parquet_merger_new
+896	tess_parquet_column
+640	<core::iter::adapters::GenericShunt<core::iter::adapters::map::Map<core::slice::iter::Iter<*const tessera_parquet::c::ColumnHandle>, tessera_parquet::c::group::tess_parquet_group::{closure#0}::{closure#1}>, core::result::Result<core::convert::Infallible, tessera_parquet::error::Error>> as core::iter::traits::iterator::Iterator>::next
+592	read_window
+560	tess_parquet_group_bytes
+544	<tessera_parquet::values::Making>::text_size
+512	<tessera_parquet::values::Making>::values
+512	batch_bytes
+480	tess_parquet_test
+464	<tessera_parquet::group::GroupReader>::new
+448	batch_column
+448	tess_parquet_bytes_test
+432	next_batch
+400	parquet_scan_pass_reader
+400	tess_parquet_group_text_size
+400	tess_parquet_group_values
+368	<tessera_parquet::group::GroupReader>::bytes
+368	tessera_parquet::c::fill
+352	tess_parquet_fragments_append
+352	tess_parquet_group_test_forget
+352	tess_parquet_open
+336	parquet_scan_group
+336	tess_parquet_group_start
+336	tess_parquet_group_text
+336	tess_parquet_like_checked
+336	tess_parquet_read
+336	tess_parquet_writer_append
+320	tess_parquet_merger_finish
+288	tess_parquet_check
+288	tess_parquet_fragment_piece
+288	tess_parquet_fragments_finish
+288	tess_parquet_group_ruled_out
+288	tess_parquet_merger_take
+288	tess_parquet_window_test
+288	tess_parquet_writer_finish
+240	tess_parquet_column_info
+240	tess_parquet_file_info
+240	tess_parquet_group_rows
+240	tess_parquet_shared_init
+224	<tessera_parquet::group::GroupReader>::values
+224	tess_parquet_fragment_body
+224	tess_parquet_shared_file
+224	tess_parquet_shared_reserve
+192	<tessera_parquet::group::GroupReader>::text_size
+192	tessera_parquet::c::guard::<tessera_parquet::c::tess_parquet_test_panic::{closure#0}>
+192	tessera_parquet::c::write::portion_of
+176	<tessera_parquet::group::GroupReader>::text
+176	<tessera_parquet::values::Making>::text
+176	node_begin
+176	tessera_parquet::group::mark::<<tessera_parquet::group::GroupReader>::ask::{closure#5}>
+160	tessera_parquet::c::write::fields_of
+160	tessera_parquet::group::mark::<<tessera_parquet::group::GroupReader>::ask::{closure#6}>
+144	parquet_scan_attach
+128	<tessera_parquet::group::GroupReader>::start
+128	tessera_parquet::group::every_row
+112	<core::option::Option<tessera_parquet::group::Held>>::map_or_else::<alloc::vec::Vec<u32>, <alloc::vec::Vec<u32>>::new, <tessera_parquet::group::GroupReader>::ask::{closure#8}>
+112	parquet_scan_begin
+96	parquet_scan_share
+96	tessera_parquet::values::fill_rows::<<tessera_parquet::values::Making>::bytes::{closure#9}>
+80	<alloc::vec::Vec<u64> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<u64, core::iter::adapters::map::Map<core::ops::range::Range<usize>, tessera_parquet::values::cheaper_check::{closure#2}>>>::from_iter
+64	<core::option::Option<tessera_parquet::group::BytesWork>>::get_or_insert_with::<<tessera_parquet::group::GroupReader>::make_bytes::{closure#0}>
+64	<tessera_parquet::group::GroupReader>::forget
+64	core::ptr::drop_glue::<alloc::vec::Vec<tessera_parquet::group::Slot>>
+64	parquet_scan_pass_reader.cold.1
+48	<tessera_parquet::error::Error as core::convert::From<tessera_parquet::values::FillError>>::from
+48	<tessera_parquet::group::Work>::fill_order
+48	parquet_scan_check_rows.cold.1
+48	parquet_scan_next
+48	parquet_scan_next_group
+48	parquet_scan_reshare
+48	tessera_parquet::values::broken
+48	tessera_parquet::values::fill_rows::<<tessera_parquet::values::Making>::bytes::{closure#10}>
+32	core::ptr::drop_glue::<core::option::Option<tessera_parquet::group::BytesWork>>
+32	core::ptr::drop_glue::<core::option::Option<tessera_parquet::group::Held>>
+32	core::ptr::drop_glue::<core::option::Option<tessera_parquet::group::Work>>
+32	core::ptr::drop_glue::<tessera_parquet::c::ColumnHandle>
+32	core::ptr::drop_glue::<tessera_parquet::c::FileHandle>
+32	core::ptr::drop_glue::<tessera_parquet::c::ReaderHandle>
+32	core::ptr::drop_glue::<tessera_parquet::c::TestHandle>
+32	core::ptr::drop_glue::<tessera_parquet::c::group::GroupHandle>
+32	core::ptr::drop_glue::<tessera_parquet::c::write::MergerHandle>
+32	core::ptr::drop_glue::<tessera_parquet::group::Slot>
+32	core::ptr::drop_glue::<tessera_parquet::values::Making>
+32	parquet_scan_end
+32	parquet_scan_estimate
+32	parquet_scan_rescan
+32	parquet_scan_unshare
+32	tess_parquet_column_free
+32	tess_parquet_file_free
+32	tess_parquet_fragments_free
+32	tess_parquet_group_free
+32	tess_parquet_hold_free
+32	tess_parquet_merger_free
+32	tess_parquet_reader_free
+32	tess_parquet_test_free
+32	tess_parquet_writer_free
+32	tessera_parquet::c::group::rows_of
+32	tessera_parquet::c::put::<*mut tessera_parquet::c::HoldHandle>
+16	<core::ops::range::Range<usize> as core::iter::traits::iterator::Iterator>::try_fold::<(), core::iter::traits::iterator::Iterator::any::check<usize, <tessera_parquet::group::GroupReader>::ask::{closure#10}>::{closure#0}, core::ops::control_flow::ControlFlow<()>>
+16	<tessera_parquet::c::HoldHandle as core::ops::drop::Drop>::drop
+16	<tessera_parquet::c::write::FragmentsHandle as core::ops::drop::Drop>::drop
+16	<tessera_parquet::c::write::MergerHandle as core::ops::drop::Drop>::drop
+16	<tessera_parquet::c::write::WriterHandle as core::ops::drop::Drop>::drop
+16	batch_bytes.cold.1
+16	batch_column.cold.1
+16	create_state
+16	create_state
+16	node_begin.cold.1
+16	node_begin.cold.2
+16	parquet_scan_check_rows
+16	tess_parquet_test_holds
+16	tess_parquet_test_panic
+16	tess_parquet_test_writers
+16	tessera_parquet::bytes::mark_nulls::<tessera_parquet::values::cheaper_check::{closure#3}>
+0	core::ptr::drop_glue::<core::option::Option<tessera_parquet::group::Aimed>>
+0	parquet_scan_counts
+0	parquet_scan_group_rows
+0	parquet_scan_paths
+0	parquet_scan_select
+0	parquet_scan_skip_group
+0	tess_parquet_comparison
+0	tess_parquet_shared_size
+## after, da66ac6f
+4176	core::slice::sort::stable::driftsort_main::<usize, <[usize]>::sort_by_key<usize, <tessera_parquet::group::GroupReader>::start_selecting::{closure#1}>::{closure#0}, alloc::vec::Vec<usize>>
+2832	sample_rows
+1808	tess_parquet_fragments_new
+1600	<tessera_parquet::group::GroupReader>::select
+1552	<tessera_parquet::group::GroupReader>::ask
+1456	tess_parquet_writer_new
+1136	tess_parquet_group
+976	<tessera_parquet::values::Making>::bytes
+912	tess_parquet_merger_new
+896	tess_parquet_column
+832	core::slice::sort::stable::drift::sort::<usize, <[usize]>::sort_by_key<usize, <tessera_parquet::group::GroupReader>::start_selecting::{closure#1}>::{closure#0}>
+640	<core::iter::adapters::GenericShunt<core::iter::adapters::map::Map<core::slice::iter::Iter<*const tessera_parquet::c::ColumnHandle>, tessera_parquet::c::group::tess_parquet_group::{closure#0}::{closure#1}>, core::result::Result<core::convert::Infallible, tessera_parquet::error::Error>> as core::iter::traits::iterator::Iterator>::next
+640	tess_parquet_group_start
+592	read_window
+560	tess_parquet_group_bytes
+544	<tessera_parquet::values::Making>::text_size
+512	<tessera_parquet::values::Making>::values
+512	batch_bytes
+480	tess_parquet_test
+464	<tessera_parquet::group::GroupReader>::new
+464	tess_parquet_bytes_test
+448	batch_column
+400	tess_parquet_group_text_size
+400	tess_parquet_group_values
+368	<tessera_parquet::group::GroupReader>::bytes
+368	tessera_parquet::c::fill
+352	parquet_scan_group_by
+352	select_rows
+352	tess_parquet_fragments_append
+352	tess_parquet_group_test_forget
+352	tess_parquet_open
+336	parquet_scan_group
+336	reading_of
+336	tess_parquet_group_select
+336	tess_parquet_group_text
+336	tess_parquet_like_checked
+336	tess_parquet_writer_append
+320	tess_parquet_merger_finish
+288	tess_parquet_check
+288	tess_parquet_fragment_piece
+288	tess_parquet_fragments_finish
+288	tess_parquet_merger_take
+288	tess_parquet_writer_finish
+240	tess_parquet_column_info
+240	tess_parquet_file_info
+240	tess_parquet_group_rows
+240	tess_parquet_group_selection
+240	tess_parquet_shared_init
+224	<tessera_parquet::group::GroupReader>::values
+224	tess_parquet_fragment_body
+224	tess_parquet_shared_file
+224	tess_parquet_shared_reserve
+192	<tessera_parquet::group::GroupReader>::text_size
+192	tessera_parquet::c::guard::<tessera_parquet::c::tess_parquet_test_panic::{closure#0}>
+192	tessera_parquet::c::write::portion_of
+176	<tessera_parquet::group::GroupReader>::start_selecting
+176	<tessera_parquet::group::GroupReader>::text
+176	<tessera_parquet::values::Making>::text
+176	node_begin
+176	tessera_parquet::group::mark::<<tessera_parquet::group::GroupReader>::ask::{closure#5}>
+160	<tessera_parquet::group::GroupReader>::start
+160	next_batch
+160	tessera_parquet::c::write::fields_of
+160	tessera_parquet::group::mark::<<tessera_parquet::group::GroupReader>::ask::{closure#6}>
+144	parquet_scan_attach
+112	<core::option::Option<tessera_parquet::group::Held>>::map_or_else::<alloc::vec::Vec<u32>, <alloc::vec::Vec<u32>>::new, <tessera_parquet::group::GroupReader>::ask::{closure#8}>
+112	<core::option::Option<tessera_parquet::group::Work>>::get_or_insert_with::<<tessera_parquet::group::GroupReader>::ask::{closure#3}>
+112	<tessera_parquet::group::GroupReader>::aim
+112	core::slice::sort::stable::quicksort::quicksort::<usize, <[usize]>::sort_by_key<usize, <tessera_parquet::group::GroupReader>::start_selecting::{closure#1}>::{closure#0}>
+112	parquet_scan_begin
+112	tessera_parquet::group::every_row
+96	parquet_scan_share
+96	tessera_parquet::values::fill_rows::<<tessera_parquet::values::Making>::bytes::{closure#9}>
+80	<alloc::vec::Vec<u64> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<u64, core::iter::adapters::map::Map<core::ops::range::Range<usize>, tessera_parquet::values::cheaper_check::{closure#2}>>>::from_iter
+80	core::slice::sort::shared::pivot::median3_rec::<usize, <[usize]>::sort_by_key<usize, <tessera_parquet::group::GroupReader>::start_selecting::{closure#1}>::{closure#0}>
+64	<core::option::Option<tessera_parquet::group::BytesWork>>::get_or_insert_with::<<tessera_parquet::group::GroupReader>::make_bytes::{closure#0}>
+64	<tessera_parquet::group::GroupReader>::forget
+64	core::ptr::drop_glue::<alloc::vec::Vec<tessera_parquet::group::Slot>>
+64	parquet_scan_group.cold.1
+48	<core::iter::adapters::GenericShunt<core::iter::adapters::map::Map<core::iter::adapters::zip::Zip<core::slice::iter::Iter<*const tessera_parquet::c::TestHandle>, core::slice::iter::Iter<usize>>, tessera_parquet::c::group::tess_parquet_group_start::{closure#0}::{closure#0}>, core::result::Result<core::convert::Infallible, tessera_parquet::error::Error>> as core::iter::traits::iterator::Iterator>::next
+48	<core::option::Option<alloc::boxed::Box<tessera_parquet::group::pass::Passing>>>::insert
+48	<tessera_parquet::error::Error as core::convert::From<tessera_parquet::values::FillError>>::from
+48	<tessera_parquet::group::GroupReader>::selection
+48	<tessera_parquet::group::Work>::fill_order
+48	core::slice::sort::shared::smallsort::insertion_sort_shift_left::<usize, <[usize]>::sort_by_key<usize, <tessera_parquet::group::GroupReader>::start_selecting::{closure#1}>::{closure#0}>
+48	parquet_scan_check_rows.cold.1
+48	parquet_scan_next
+48	parquet_scan_next_group
+48	parquet_scan_reshare
+48	tessera_parquet::values::broken
+48	tessera_parquet::values::fill_rows::<<tessera_parquet::values::Making>::bytes::{closure#10}>
+32	core::ptr::drop_glue::<core::option::Option<tessera_parquet::group::BytesWork>>
+32	core::ptr::drop_glue::<core::option::Option<tessera_parquet::group::Held>>
+32	core::ptr::drop_glue::<core::option::Option<tessera_parquet::group::Work>>
+32	core::ptr::drop_glue::<tessera_parquet::c::ColumnHandle>
+32	core::ptr::drop_glue::<tessera_parquet::c::FileHandle>
+32	core::ptr::drop_glue::<tessera_parquet::c::group::GroupHandle>
+32	core::ptr::drop_glue::<tessera_parquet::c::write::MergerHandle>
+32	core::ptr::drop_glue::<tessera_parquet::group::Selection>
+32	core::ptr::drop_glue::<tessera_parquet::group::Slot>
+32	core::ptr::drop_glue::<tessera_parquet::group::pass::Next>
+32	core::ptr::drop_glue::<tessera_parquet::group::pass::Pass>
+32	core::ptr::drop_glue::<tessera_parquet::group::pass::Passing>
+32	core::ptr::drop_glue::<tessera_parquet::values::Making>
+32	parquet_scan_end
+32	parquet_scan_estimate
+32	parquet_scan_rescan
+32	parquet_scan_unshare
+32	tess_parquet_column_free
+32	tess_parquet_file_free
+32	tess_parquet_fragments_free
+32	tess_parquet_group_free
+32	tess_parquet_hold_free
+32	tess_parquet_merger_free
+32	tess_parquet_test_free
+32	tess_parquet_writer_free
+32	tessera_parquet::c::group::rows_of
+32	tessera_parquet::c::put::<*mut tessera_parquet::c::HoldHandle>
+16	<core::ops::range::Range<usize> as core::iter::traits::iterator::Iterator>::try_fold::<(), core::iter::traits::iterator::Iterator::any::check<usize, <tessera_parquet::group::GroupReader>::ask::{closure#10}>::{closure#0}, core::ops::control_flow::ControlFlow<()>>
+16	<tessera_parquet::c::HoldHandle as core::ops::drop::Drop>::drop
+16	<tessera_parquet::c::write::FragmentsHandle as core::ops::drop::Drop>::drop
+16	<tessera_parquet::c::write::MergerHandle as core::ops::drop::Drop>::drop
+16	<tessera_parquet::c::write::WriterHandle as core::ops::drop::Drop>::drop
+16	batch_bytes.cold.1
+16	batch_column.cold.1
+16	core::slice::sort::shared::smallsort::bidirectional_merge::<usize, <[usize]>::sort_by_key<usize, <tessera_parquet::group::GroupReader>::start_selecting::{closure#1}>::{closure#0}>
+16	core::slice::sort::shared::smallsort::sort4_stable::<usize, <[usize]>::sort_by_key<usize, <tessera_parquet::group::GroupReader>::start_selecting::{closure#1}>::{closure#0}>
+16	create_state
+16	create_state
+16	node_begin.cold.1
+16	node_begin.cold.2
+16	parquet_scan_check_rows
+16	tess_parquet_test_holds
+16	tess_parquet_test_panic
+16	tess_parquet_test_writers
+16	tessera_parquet::bytes::mark_nulls::<tessera_parquet::values::cheaper_check::{closure#3}>
+16	tessera_parquet::group::pass::column_end
+0	core::ptr::drop_glue::<core::result::Result<tessera_parquet::group::BytesGiven, tessera_parquet::error::Error>>
+0	parquet_scan_counts
+0	parquet_scan_group_rows
+0	parquet_scan_paths
+0	parquet_scan_skip_group
+0	tess_parquet_comparison
+0	tess_parquet_shared_size

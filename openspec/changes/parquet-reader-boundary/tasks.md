@@ -105,7 +105,7 @@ contract or a spec names keeps its file and its name.
 - [x] 3.5 The design of `parquet-fdw`: the pass and the skipping as the
       group's steps; the forecast. Check:
       `.github/scripts/check-specs.sh`
-- [ ] 3.6 The machine code and the count of stage 2 against the base
+- [x] 3.6 The machine code and the count of stage 2 against the base
       and against stage 1, and the 43 queries in one pair, as the
       measurement plan says, after the maintainer's word on the load.
       The report under `docs/benchmarks/`. Check:
