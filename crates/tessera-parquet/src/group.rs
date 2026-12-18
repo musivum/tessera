@@ -1,12 +1,14 @@
 //! The reading of the groups of rows of a file, one group at a time:
 //! [`GroupReader`].
 //!
-//! The caller aims the reader at a group with the rows to read, and asks
-//! it, a column and a window at a time, for some rows of a window in an
-//! order of its own. The reader decides the rest: which of its readers
-//! of a column reads the window, forward, anew after a gap or behind,
-//! which rows a read holds, and where the rows asked lie among them. It
-//! writes the rows' values in the order asked.
+//! The caller aims the reader at a group with the rows to read, or with
+//! the tests of the clauses that choose them, which the reader then
+//! checks in steps, and asks it, a column and a window at a time, for
+//! some rows of a window in an order of its own. The reader decides the
+//! rest: how the clauses rule a group out and select its rows, which of
+//! its readers of a column reads a window, forward, anew after a gap or
+//! behind, which rows a read holds, and where the rows asked lie among
+//! them. It writes the rows' values in the order asked.
 
 use std::ops::Range;
 use std::sync::Arc;
@@ -20,6 +22,10 @@ use crate::error::{DATA_CORRUPTED, Error, INTERNAL_ERROR, PROGRAM_LIMIT_EXCEEDED
 use crate::file::ParquetFile;
 use crate::reader::{ColumnReader, Window};
 use crate::values::Making;
+
+mod pass;
+
+pub use pass::{Ready, Step};
 
 /// The rows of a window that a call asks, in the order the caller wants
 /// their values: the `i`-th row asked is at the place `places.at(i)` of
@@ -105,9 +111,11 @@ pub struct BytesGiven {
 ///
 /// Made with the file and the columns it may read, by the numbers the
 /// calls name them by; [`GroupReader::start`] aims it at a group with the
-/// rows to read. Each column gets its reader at its first ask in a group,
-/// and keeps, across the groups, the arrays of a window that its values
-/// are made in.
+/// rows to read, and [`GroupReader::start_selecting`] with the tests of
+/// clauses, whose steps [`GroupReader::select`] runs until the group's
+/// selection is made. Each column gets its reader at its first ask in a
+/// group, and keeps, across the groups, the arrays of a window that its
+/// values are made in.
 pub struct GroupReader {
     file: ParquetFile,
     columns: Vec<MappedColumn>,
@@ -120,9 +128,22 @@ pub struct GroupReader {
 struct Aimed {
     group: usize,
     rows: usize,
-    /// A bit for each row of the group, set for the rows to read: the
-    /// selection given, copied, or every row, made at the first reader.
-    selection: Option<Arc<[u64]>>,
+    selection: Selection,
+}
+
+/// The rows of a group to read.
+enum Selection {
+    /// Every row: the mask of a bit a row made at the first reader that
+    /// needs it.
+    Every(Option<Arc<[u64]>>),
+    /// The rows a mask sets, a bit for each row of the group: the
+    /// selection given, copied, or the one the pass over the clauses made,
+    /// never written after.
+    Mask(Arc<[u64]>),
+    /// No row: the group ruled out, or the pass left no row.
+    Empty,
+    /// The steps over the clauses, until they make the selection.
+    Selecting(Box<pass::Pass>),
 }
 
 /// What the reader keeps of a column.
@@ -272,26 +293,15 @@ impl GroupReader {
     /// `XX000` for a group past the file's, or a selection of fewer words
     /// than the group's rows need.
     pub fn start(&mut self, group: usize, selection: Option<&[u64]>) -> Result<()> {
-        self.aimed = None;
-        for slot in &mut self.slots {
-            slot.reader = None;
-            slot.held = None;
-            slot.sized = None;
-            slot.making.reset();
-        }
-        let rows = self
-            .file
-            .group_rows(group)
-            .and_then(|r| usize::try_from(r).ok())
-            .ok_or_else(|| broken("a group of rows past the file's"))?;
+        let rows = self.aim(group)?;
         let selection = match selection {
-            Some(given) => Some(
+            Some(given) => Selection::Mask(
                 given
                     .get(..mask_words(rows))
                     .ok_or_else(|| broken("a selection shorter than its group"))?
                     .into(),
             ),
-            None => None,
+            None => Selection::Every(None),
         };
         self.aimed = Some(Aimed {
             group,
@@ -299,6 +309,26 @@ impl GroupReader {
             selection,
         });
         Ok(())
+    }
+
+    /// Drops what the reader read of the group before and leaves it aimed
+    /// at no group; gives the rows of the group `group`.
+    ///
+    /// # Errors
+    ///
+    /// `XX000` for a group past the file's.
+    fn aim(&mut self, group: usize) -> Result<usize> {
+        self.aimed = None;
+        for slot in &mut self.slots {
+            slot.reader = None;
+            slot.held = None;
+            slot.sized = None;
+            slot.making.reset();
+        }
+        self.file
+            .group_rows(group)
+            .and_then(|r| usize::try_from(r).ok())
+            .ok_or_else(|| broken("a group of rows past the file's"))
     }
 
     /// What the column `column` keeps of the values it made, for the tests
@@ -332,8 +362,9 @@ impl GroupReader {
     ///
     /// As [`ColumnReader::read`] and the plan's read say; `XX001` for a
     /// window that holds fewer rows than it selects; `XX000` for a reader
-    /// not aimed at a group, a column it was not made with, rows past the
-    /// window or the selection, or outputs shorter than the rows asked;
+    /// not aimed at a group or whose selection is not made, a column it was
+    /// not made with, rows past the window or the selection, or outputs
+    /// shorter than the rows asked;
     /// `54000` for a group of more than [`MAX_GROUP_ROWS`] rows read with
     /// no selection given, at its first read. The row of a value that
     /// failed is its place among the rows asked.
@@ -718,6 +749,9 @@ impl GroupReader {
             .aimed
             .as_mut()
             .ok_or_else(|| broken("a reader aimed at no group"))?;
+        if let Selection::Selecting(_) = aimed.selection {
+            return Err(broken("rows asked before the group's selection is made"));
+        }
         let mapped = self
             .columns
             .get(column)
@@ -817,8 +851,14 @@ impl GroupReader {
                 Some(reader) => reader,
                 none => {
                     let selection = match &mut aimed.selection {
-                        Some(selection) => Arc::clone(selection),
-                        unmade => Arc::clone(unmade.insert(every_row(aimed.rows)?)),
+                        Selection::Mask(selection) => Arc::clone(selection),
+                        Selection::Every(Some(every)) => Arc::clone(every),
+                        Selection::Every(unmade) => {
+                            Arc::clone(unmade.insert(every_row(aimed.rows)?.into()))
+                        }
+                        Selection::Empty | Selection::Selecting(_) => {
+                            return Err(broken("rows asked of a group with no row selected"));
+                        }
                     };
                     none.insert(ColumnReader::new(
                         &self.file,
@@ -921,7 +961,7 @@ impl GroupReader {
 /// # Errors
 ///
 /// `54000` for more than [`MAX_GROUP_ROWS`] rows.
-fn every_row(rows: usize) -> Result<Arc<[u64]>> {
+fn every_row(rows: usize) -> Result<Vec<u64>> {
     if rows as u64 > MAX_GROUP_ROWS {
         return Err(Error::new(
             PROGRAM_LIMIT_EXCEEDED,

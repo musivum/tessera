@@ -127,6 +127,10 @@ exclude_globs = [
 # answers every call alike, and the tests that call again until every
 # row is finished never end: 32 mutants, a timeout each, never a
 # verdict; the tests of tess_text_regexp_find_from check its masks.
+# tessera-parquet's runs of a selection compare each row's bit with the
+# one before it, the word shifted left with the carry of the word before
+# put in its bit 0, which the shift leaves clear: the | turned to ^ sets
+# the same bits (runs).
 # A varlena's header for tests (short_header, compressed_header) sets
 # bits that the size leaves clear: the low bits of the size shifted left,
 # in the little-endian layout, and the high bits of a size within its
@@ -166,9 +170,10 @@ exclude_re = [
     "tessera-parquet/src/write/merge\\.rs:[0-9]+:[0-9]+: replace \\| with \\^ in Piece::at$",
     "tessera-parquet/src/group\\.rs:[0-9]+:[0-9]+: replace match guard all_set\\(rows\\.need, n\\) with false in GroupReader::ask$",
     "tessera-parquet/src/group\\.rs:[0-9]+:[0-9]+: replace (all_set -> bool with false|\\| with [&^] in all_set)$",
-    "tessera-parquet/src/group\\.rs:1000:29: replace >= with < in mark$",
-    "tessera-parquet/src/group\\.rs:886:48: replace - with \\+ in GroupReader::ask$",
+    "tessera-parquet/src/group\\.rs:1040:29: replace >= with < in mark$",
+    "tessera-parquet/src/group\\.rs:926:48: replace - with \\+ in GroupReader::ask$",
     "tessera-parquet/src/group\\.rs:[0-9]+:[0-9]+: replace > with >= in every_row$",
+    "tessera-parquet/src/group/pass\\.rs:[0-9]+:[0-9]+: replace \\| with \\^ in runs$",
     "tessera-parquet/src/values\\.rs:358:(49: replace match guard .* with true|72: replace && with \\|\\|) in Making::bytes$",
     "tessera-parquet/src/values\\.rs:[0-9]+:[0-9]+: replace recycle -> ",
     "tessera-parquet/src/values\\.rs:(655:47: replace \\* with /|656:19: replace < with >|659:(56|78): replace < with >|659:(64|86): replace \\|\\| with &&) in cheaper_check$",
