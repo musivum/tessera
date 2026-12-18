@@ -274,18 +274,76 @@ extern bool tess_parquet_group(const TessParquetFile *file,
 extern void tess_parquet_group_free(TessParquetGroup *group);
 
 /*
- * Aims the group at the file's group number, to read the rows a selection
- * of selection_words words over the group sets, copied, or every row
- * where selection is NULL. What it read of the group before is dropped.
- * Any call of the group that fails leaves it aimed at no group: every
- * call but this one and the free fails then, XX000. A group read with no
- * selection, past the rows whose mask one allocation of PostgreSQL's
- * holds, fails at the first ask of a column, 54000.
+ * Aims the group at the file's group number. With no test, to read the
+ * rows a selection of selection_words words over the group sets, copied,
+ * or every row where selection is NULL. With ntests tests and no
+ * selection, to select the rows by them: tests[i] made for the group's
+ * column test_columns[i], over windows of a multiple of 64 rows, XX000
+ * otherwise; the group keeps its own references to the
+ * tests, which the caller may free after the call, and its steps,
+ * tess_parquet_group_select, make the selection, before which no rows
+ * can be asked. What it read of the group before is dropped. Any call of
+ * the group that fails leaves it aimed at no group: every call but this
+ * one and the free fails then, XX000. A group past the rows whose mask
+ * one allocation of PostgreSQL's holds fails at the first ask of a column
+ * where no selection was given, and at the first window of its steps,
+ * 54000.
  */
 extern bool tess_parquet_group_start(TessParquetGroup *group, size_t number,
 									 const uint64_t *selection,
 									 size_t selection_words,
+									 const TessParquetTest *const *tests,
+									 const size_t *test_columns,
+									 size_t ntests,
 									 TessParquetStatus *status);
+
+/* What a group holds once its steps end, or not yet. */
+#define TESS_PARQUET_SELECTING 0
+#define TESS_PARQUET_RULED_OUT 1
+#define TESS_PARQUET_NO_ROW 2
+#define TESS_PARQUET_SELECTED 3
+
+/*
+ * What a step of a group's selection did: whether it read a window of a
+ * clause column, whether it began a clause column through a reader of
+ * every row, and what the group holds: TESS_PARQUET_SELECTING while the
+ * steps go on; once they end, TESS_PARQUET_RULED_OUT where the footer's
+ * statistics or a dictionary showed that no row passes, with no data page
+ * read, TESS_PARQUET_NO_ROW where the pass left no row, or
+ * TESS_PARQUET_SELECTED where its selection is made.
+ */
+typedef struct TessParquetStep
+{
+	bool		read;
+	bool		every_row;
+	int32_t		ready;
+} TessParquetStep;
+
+/*
+ * Runs the next step over the tests the group was aimed with: the
+ * skipping by the statistics of every test's column chunk, or by one
+ * test's dictionary, a dictionary page read, or one window of one clause
+ * column, read and checked by the column's tests where it holds a row
+ * left. The first column is read for every row, a later one for the rows
+ * the columns before it left, or through a reader of every row where
+ * those run short; the steps end at a column that leaves no row. A step
+ * reads at most one dictionary page or one window, so that a caller can
+ * check a cancel between steps.
+ */
+extern bool tess_parquet_group_select(TessParquetGroup *group,
+									  TessParquetStep *out,
+									  TessParquetStatus *status);
+
+/*
+ * Lends the group's selection once it is made: a bit for each row of the
+ * group, set for the rows to read, owned by the group and never written
+ * until it is aimed again, fails or is freed; NULL for every row, where
+ * it was aimed with no selection and no test. Fails, XX000, while the
+ * steps go on and for a group its steps ruled out or left with no row.
+ */
+extern bool tess_parquet_group_selection(TessParquetGroup *group,
+										 const uint64_t **selection,
+										 TessParquetStatus *status);
 
 /*
  * The rows a call asks of a window: the window's first row in the group

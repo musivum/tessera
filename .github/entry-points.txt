@@ -106,6 +106,8 @@ tess_parquet_group_bytes                 accepted  A2 A4 A5 A6
 tess_parquet_group_free                  accepted  A2 A5
 tess_parquet_group_rows                  constant
 tess_parquet_group_ruled_out             accepted  A2 A4 A5
+tess_parquet_group_select                accepted  A2 A4 A5
+tess_parquet_group_selection             constant
 tess_parquet_group_start                 accepted  A2
 tess_parquet_group_test_forget           constant
 tess_parquet_group_text                  batch     A4

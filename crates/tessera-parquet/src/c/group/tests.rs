@@ -6,8 +6,8 @@ use datum_arrow::{mask_words, oid};
 use super::*;
 use crate::c::tests::{column, open, status, text};
 use crate::c::{
-    tess_parquet_column_free, tess_parquet_file_free, tess_parquet_hold_free,
-    tess_parquet_test_holds,
+    tess_parquet_column_free, tess_parquet_file_free, tess_parquet_hold_free, tess_parquet_test,
+    tess_parquet_test_free, tess_parquet_test_holds,
 };
 use crate::testing::{self, Column, Values};
 
@@ -59,7 +59,8 @@ pub(in crate::c) fn start(
 ) -> Result<(), String> {
     let mut st = status();
     let (ptr, len) = selection.map_or((ptr::null(), 0), |s| (s.as_ptr(), s.len()));
-    if unsafe { tess_parquet_group_start(group, 0, ptr, len, &mut st) } {
+    if unsafe { tess_parquet_group_start(group, 0, ptr, len, ptr::null(), ptr::null(), 0, &mut st) }
+    {
         Ok(())
     } else {
         Err(text(&st.sqlstate))
@@ -432,7 +433,18 @@ fn null_pointers_are_refused() {
     let all = [u64::MAX];
     let asked = rows(0, 10, Some(&[1]), 0, 0, &all);
     let (mut value, mut isnull, mut read) = (0u64, false, false);
-    assert!(!unsafe { tess_parquet_group_start(ptr::null_mut(), 0, ptr::null(), 0, &mut st) });
+    assert!(!unsafe {
+        tess_parquet_group_start(
+            ptr::null_mut(),
+            0,
+            ptr::null(),
+            0,
+            ptr::null(),
+            ptr::null(),
+            0,
+            &mut st,
+        )
+    });
     assert!(!unsafe {
         tess_parquet_group_values(
             ptr::null_mut(),
@@ -673,5 +685,159 @@ fn holds_of_sliced_joined_and_backward_windows() {
         }
         unsafe { tess_parquet_column_free(s) };
         unsafe { tess_parquet_file_free(file) };
+    }
+}
+
+/// A test of the integer column `column`, of the header's `kind` with
+/// the one value `value`.
+fn test_of(column: *const ColumnHandle, kind: i32, value: i64) -> *mut TestHandle {
+    let mut test = ptr::null_mut();
+    let mut st = status();
+    assert!(unsafe {
+        tess_parquet_test(
+            column,
+            kind,
+            [value].as_ptr(),
+            [false].as_ptr(),
+            1,
+            &mut test,
+            &mut st,
+        )
+    });
+    test
+}
+
+/// Aims `group` at its group `number` with `tests` of its columns
+/// `columns`.
+fn aim(
+    group: *mut GroupHandle,
+    number: usize,
+    tests: &[*mut TestHandle],
+    columns: &[usize],
+    selection: Option<&[u64]>,
+) -> Result<(), String> {
+    let tests: Vec<*const TestHandle> = tests.iter().map(|&t| t.cast_const()).collect();
+    let (ptr, len) = selection.map_or((ptr::null(), 0), |s| (s.as_ptr(), s.len()));
+    let mut st = status();
+    if unsafe {
+        tess_parquet_group_start(
+            group,
+            number,
+            ptr,
+            len,
+            tests.as_ptr(),
+            columns.as_ptr(),
+            tests.len(),
+            &mut st,
+        )
+    } {
+        Ok(())
+    } else {
+        Err(text(&st.sqlstate))
+    }
+}
+
+/// The next step of `group`: whether it read, whether it began a column
+/// through a reader of every row, and what the group holds.
+fn select(group: *mut GroupHandle) -> Result<(bool, bool, i32), String> {
+    // The step is written whole, none of it read.
+    let mut step = MaybeUninit::<CStep>::uninit();
+    let mut st = status();
+    if unsafe { tess_parquet_group_select(group, step.as_mut_ptr(), &mut st) } {
+        let step = unsafe { step.assume_init() };
+        Ok((step.read, step.every_row, step.ready))
+    } else {
+        Err(text(&st.sqlstate))
+    }
+}
+
+/// The selection `group` lends: its first word, or `None` for every row.
+fn first_word(group: *mut GroupHandle) -> Result<Option<u64>, String> {
+    let mut out = ptr::null();
+    let mut st = status();
+    if unsafe { tess_parquet_group_selection(group, &mut out, &mut st) } {
+        Ok((!out.is_null()).then(|| unsafe { *out }))
+    } else {
+        Err(text(&st.sqlstate))
+    }
+}
+
+#[test]
+fn steps_and_the_selection_through_the_c_entries() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = ten_rows(dir.path());
+    let n = column(file, "n", oid::INT8, -1).unwrap();
+    let group = group_of(file, &[n], 64);
+    // n > 30: the rows 5 to 9, as row 4 is NULL.
+    let above = test_of(n, 4, 30);
+    aim(group, 0, &[above], &[0], None).unwrap();
+    // The group keeps its own reference to the test: freed by the caller,
+    // the steps still run it. The statistics, the dictionary the column
+    // has not, the window.
+    unsafe { tess_parquet_test_free(above) };
+    assert_eq!(select(group), Ok((false, false, 0)));
+    assert_eq!(select(group), Ok((false, false, 0)));
+    assert_eq!(select(group), Ok((true, false, 3)));
+    assert_eq!(first_word(group), Ok(Some(0b11_1110_0000)));
+    // The words lent outlive the asks of the group's rows.
+    let (mut lent, mut st) = (ptr::null(), status());
+    assert!(unsafe { tess_parquet_group_selection(group, &mut lent, &mut st) });
+    let asked = rows(0, 10, Some(&[9, 5]), 0, 0, &[u64::MAX]);
+    assert_eq!(
+        values(group, 0, &asked),
+        Ok((vec![Some(90), Some(50)], true))
+    );
+    assert_eq!(unsafe { *lent }, 0b11_1110_0000);
+    assert_eq!(select(group), Err("XX000".to_owned()), "ready");
+    let above = test_of(n, 4, 30);
+    aim(group, 0, &[above], &[0], None).unwrap();
+    assert_eq!(first_word(group), Err("XX000".to_owned()), "not yet made");
+    assert_eq!(select(group), Err("XX000".to_owned()), "failed");
+    // n > 1000: no row, as the statistics show.
+    let past = test_of(n, 4, 1000);
+    aim(group, 0, &[above, past], &[0, 0], None).unwrap();
+    assert_eq!(select(group), Ok((false, false, 1)));
+    assert_eq!(first_word(group), Err("XX000".to_owned()));
+    // n = 35: within the statistics, in no row.
+    let between = test_of(n, 0, 35);
+    aim(group, 0, &[between], &[0], None).unwrap();
+    assert_eq!(select(group), Ok((false, false, 0)));
+    assert_eq!(select(group), Ok((false, false, 0)));
+    assert_eq!(select(group), Ok((true, false, 2)));
+    // With no test, every row or the selection given.
+    aim(group, 0, &[], &[], None).unwrap();
+    assert_eq!(first_word(group), Ok(None));
+    aim(group, 0, &[], &[], Some(&[0b101])).unwrap();
+    assert_eq!(first_word(group), Ok(Some(0b101)));
+    // Refused: a selection with tests, null tests, a column past the
+    // group's, a null output.
+    let refused = Err("XX000".to_owned());
+    assert_eq!(aim(group, 0, &[above], &[0], Some(&[1])), refused);
+    assert_eq!(aim(group, 0, &[ptr::null_mut()], &[0], None), refused);
+    assert_eq!(aim(group, 0, &[above], &[1], None), refused);
+    let mut st = status();
+    assert!(!unsafe {
+        tess_parquet_group_start(
+            group,
+            0,
+            ptr::null(),
+            0,
+            ptr::null(),
+            ptr::null(),
+            1,
+            &mut st,
+        )
+    });
+    aim(group, 0, &[above], &[0], None).unwrap();
+    assert!(!unsafe { tess_parquet_group_select(group, ptr::null_mut(), &mut st) });
+    assert!(!unsafe { tess_parquet_group_select(ptr::null_mut(), ptr::null_mut(), &mut st) });
+    assert!(!unsafe { tess_parquet_group_selection(group, ptr::null_mut(), &mut st) });
+    unsafe {
+        tess_parquet_test_free(above);
+        tess_parquet_test_free(past);
+        tess_parquet_test_free(between);
+        tess_parquet_group_free(group);
+        tess_parquet_column_free(n);
+        tess_parquet_file_free(file);
     }
 }

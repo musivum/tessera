@@ -220,8 +220,10 @@ whole as the code changes.
   `parquet/scan.c`); the decoding of the pages of one row group's
   column chunk inside one `tess_parquet_read`, or inside the ask of a
   group that reads a window (`tess_parquet_group_values`,
-  `tess_parquet_group_text_size`, `tess_parquet_group_bytes`), in
-  Tessera's code and in the `parquet` crate's; the copy of one file's
+  `tess_parquet_group_text_size`, `tess_parquet_group_bytes`) or a
+  step of its selection, a window or a dictionary page
+  (`tess_parquet_group_select`), in Tessera's code and in the
+  `parquet` crate's; the copy of one file's
   counts of rows of its row groups into a parallel scan's list and
   back (`parquet/scan.c`),
   a word a row group, far less than the parse of the footer that names
