@@ -196,6 +196,9 @@ is wanted; several wait for a measured case.
 - `parquet-wrapper-rows`: the wrapper's rows, which set every
   attribute of a row before its columns, and Q3's cycles with Tessera
   off after `parquet-reader-boundary`
+- `parquet-wide-values`: a column of wide strings or `bytea` read
+  without an error past 1 GB a copy, in memory bounded by bytes rather
+  than by a window's rows
 - `spill-rows-writer`: the rows a node writes by partition through
   the one writer of chunks of columns, once it costs no more; the
   maintainer took it out of `spill-crate` on 2026-11-14
@@ -1683,6 +1686,46 @@ not read the table. From the count of stage 1 of
 - **Depends on:** none.
 - **Capabilities:** parquet-fdw
 - **Size:** a few lines, and a count.
+
+### parquet-wide-values
+
+A column of wide values, such as documents of megabytes in `bytea`, in
+a file whose groups of rows are sized by their count of rows, as
+DuckDB and pyarrow write them. From a test of 2026-12-18, after a
+report that pg_duckdb ran out of memory sorting wide rows in parts of a
+fixed count of rows.
+
+- **What:** Read such a column without an error and in memory bounded
+  by bytes. Two parts:
+  - the values of a column asked at once are copied into one arena,
+    which PostgreSQL refuses past 1 GB: split the copy, or allocate
+    past that limit;
+  - the reader holds a window of 1024 rows of each column read, every
+    decompressed page that holds its values, outside PostgreSQL's
+    accounting: read fewer rows at a time where a column's values are
+    wide, judging their width by the column chunk's sizes in the
+    footer.
+- **Why:** A file of one group of 1100 rows of `bytea` of 1 MiB each,
+  and the query `SELECT sum(length(b))`:
+  - with Tessera off, the wrapper's rows fail with `invalid memory
+    alloc request size 1073745920`, an arena of a window's 1024 values;
+    `ANALYZE` fails the same way;
+  - with Tessera on, the query runs, and the backend peaks at 822 MiB;
+    with values of 4 MiB, at 4.3 GiB, under a `work_mem` of 64 MB;
+  - with 70 rows of 17 MiB, Tessera on fails too, at 1140850944
+    bytes: the arena of a batch's 64 values.
+  A column the query does not read costs nothing: `count(*)` over the
+  same files peaks at 15 MiB. A heap table keeps such values without
+  either fault.
+- **Known:** Files written by `COPY TO (FORMAT parquet)` do not show
+  it: their groups close at 64 MiB, so a window never holds more. The
+  arena of the checks under assertions already allocates past 1 GB.
+  The test wrote its files by the `parquet` crate's `ArrowWriter`, one
+  group of rows a file, no dictionary, no compression; it read them on
+  PostgreSQL 19 with one process.
+- **Depends on:** none.
+- **Capabilities:** parquet-fdw
+- **Size:** an OpenSpec change.
 
 ### snappy-on-x86
 
