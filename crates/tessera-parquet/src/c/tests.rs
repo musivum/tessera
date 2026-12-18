@@ -1,11 +1,15 @@
 use std::ffi::c_char;
 use std::ptr;
+use std::sync::Arc;
 
 use datum_arrow::oid;
 
-use super::group::tests::{Failed, bytes, group_of, rows, start, texts, values};
+use super::group::tests::{
+    Failed, aim, bytes, first_word, group_of, rows, select, start, test_of, texts, values,
+};
 use super::group::{GroupHandle, tess_parquet_group_free};
 use super::*;
+use crate::reader::ColumnReader;
 use crate::testing::{self, Column, Values};
 use crate::values::*;
 use crate::write::MAX_COLUMNS;
@@ -69,67 +73,18 @@ pub(super) fn column(
     if ok { Ok(out) } else { Err(text(&st.sqlstate)) }
 }
 
-fn reader(file: *const FileHandle, col: *const ColumnHandle, rows: usize) -> *mut ReaderHandle {
-    let selection = vec![u64::MAX; mask_words(rows)];
-    let mut out = ptr::null_mut();
-    let mut st = status();
-    assert!(unsafe {
-        tess_parquet_reader(
-            file,
-            col,
-            0,
-            selection.as_ptr(),
-            selection.len(),
-            64,
-            &mut out,
-            &mut st,
-        )
-    });
-    out
-}
-
-fn reader_of(
-    file: *const FileHandle,
-    col: *const ColumnHandle,
-    rows: usize,
-    batch: usize,
-) -> *mut ReaderHandle {
-    let selection = vec![u64::MAX; mask_words(rows)];
-    let mut out = ptr::null_mut();
-    let mut st = status();
-    assert!(unsafe {
-        tess_parquet_reader(
-            file,
-            col,
-            0,
-            selection.as_ptr(),
-            selection.len(),
-            batch,
-            &mut out,
-            &mut st,
-        )
-    });
-    out
-}
-
-fn read(r: *mut ReaderHandle, len: usize, asked: &[u64]) -> usize {
-    let mut held = vec![0u64; mask_words(len)];
-    let mut count = 0usize;
-    let mut st = status();
-    assert!(unsafe {
-        tess_parquet_read(
-            r,
-            0,
-            len,
-            asked.as_ptr(),
-            asked.len(),
-            held.as_mut_ptr(),
-            held.len(),
-            &mut count,
-            &mut st,
-        )
-    });
-    count
+/// The first word of the selection the steps of `test`, made for the
+/// column 0 of `group`, make of its group 0: 0 where they rule it out or
+/// leave no row.
+fn selected_by(group: *mut GroupHandle, test: *mut TestHandle) -> u64 {
+    aim(group, 0, &[test], &[0], None).unwrap();
+    loop {
+        match select(group).unwrap() {
+            (_, _, 0) => {}
+            (_, _, 3) => return first_word(group).unwrap().unwrap(),
+            _ => return 0,
+        }
+    }
 }
 
 #[test]
@@ -429,7 +384,6 @@ fn outputs_the_caller_has_not_initialized() {
 #[cfg_attr(miri, ignore)]
 fn bytes_the_decoders_cannot_read_give_a_status() {
     let dir = tempfile::tempdir().unwrap();
-    let mut st = status();
     let path = dir.path().join("bad.parquet");
     testing::write(
         &path,
@@ -441,35 +395,32 @@ fn bytes_the_decoders_cannot_read_give_a_status() {
     testing::head_data_page_rle_dictionary(&path, 0, 0).unwrap();
     let file = open(&path);
     let col = column(file, "a", oid::INT4, -1).unwrap();
-    let r = reader(file, col, 50);
-    let mut held = [0u64; 1];
-    let mut count = 0usize;
-    let asked = [u64::MAX >> 14];
-    assert!(!unsafe {
-        tess_parquet_read(
-            r,
-            0,
-            50,
-            asked.as_ptr(),
-            1,
-            held.as_mut_ptr(),
-            1,
-            &mut count,
-            &mut st,
-        )
-    });
-    assert_eq!(text(&st.sqlstate), "XX001");
+    let group = group_of(file, &[col], 64);
+    // a >= 0: the statistics and the dictionary leave the group, and its
+    // window's step fails.
+    let test = test_of(col, 5, 0);
+    aim(group, 0, &[test], &[0], None).unwrap();
+    let failed = loop {
+        match select(group) {
+            Ok((false, false, 0)) => {}
+            other => break other,
+        }
+    };
+    assert_eq!(failed, Err("XX001".to_owned()));
+    assert_eq!(select(group), Err("XX000".to_owned()), "failed");
     unsafe {
-        tess_parquet_reader_free(r);
+        tess_parquet_test_free(test);
+        tess_parquet_group_free(group);
         tess_parquet_column_free(col);
         tess_parquet_file_free(file);
     }
 }
 
-/// A group ruled out through the C entry, by the statistics and by the
-/// dictionary; broken calls refused.
+/// A group ruled out through the C entries' steps: by the statistics in
+/// the first step, and by the dictionary in the step after them, neither
+/// reading a window.
 #[test]
-fn a_group_ruled_out_through_the_c_entry() {
+fn a_group_ruled_out_through_the_steps() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("t.parquet");
     // Two groups: 1 and 3, then 5 and 6.
@@ -482,42 +433,17 @@ fn a_group_ruled_out_through_the_c_entry() {
     .unwrap();
     let file = open(&path);
     let col = column(file, "a", oid::INT4, -1).unwrap();
-    let mut test = ptr::null_mut();
-    let mut st = status();
+    let group = group_of(file, &[col], 64);
     // a = 2: between the first group's least and greatest, in no row.
-    assert!(unsafe {
-        tess_parquet_test(
-            col,
-            0,
-            [2i64].as_ptr(),
-            [false].as_ptr(),
-            1,
-            &mut test,
-            &mut st,
-        )
-    });
-    let ruled_out = |group: usize, dictionary: bool| {
-        let mut out = false;
-        let mut st = status();
-        assert!(unsafe {
-            tess_parquet_group_ruled_out(file, col, group, test, dictionary, &mut out, &mut st)
-        });
-        out
-    };
-    assert!(!ruled_out(0, false));
-    assert!(ruled_out(0, true));
-    assert!(ruled_out(1, false));
-    let mut out = false;
-    let mut st = status();
-    assert!(!unsafe {
-        tess_parquet_group_ruled_out(file, col, 0, ptr::null(), false, &mut out, &mut st)
-    });
-    assert_eq!(text(&st.sqlstate), "XX000");
-    assert!(!unsafe {
-        tess_parquet_group_ruled_out(file, col, 0, test, false, ptr::null_mut(), &mut st)
-    });
+    let test = test_of(col, 0, 2);
+    aim(group, 0, &[test], &[0], None).unwrap();
+    assert_eq!(select(group), Ok((false, false, 0)));
+    assert_eq!(select(group), Ok((false, false, 1)));
+    aim(group, 1, &[test], &[0], None).unwrap();
+    assert_eq!(select(group), Ok((false, false, 1)));
     unsafe {
         tess_parquet_test_free(test);
+        tess_parquet_group_free(group);
         tess_parquet_column_free(col);
         tess_parquet_file_free(file);
     }
@@ -544,86 +470,11 @@ fn comparisons_by_the_header_s_kinds() {
     );
 }
 
-/// A clause tested on a window that holds some of its rows, as the pass
-/// over the clauses reads a later column through a reader for the rows
-/// the columns before it left: a bit for each row held, in their order,
-/// `NULL` failing, and every word after them clear, whatever was there.
+/// The clauses of integers through the C entries, as the header numbers
+/// their kinds, each selecting the rows of a window that pass it, `NULL`
+/// failing; the values of `IN` checked; broken calls refused.
 #[test]
-fn a_clause_tested_on_a_window_of_some_rows() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("t.parquet");
-    let values: Vec<Option<i32>> = (0..200).map(|i| (i != 130).then_some(i)).collect();
-    testing::write(
-        &path,
-        &[Column::new("a", Values::Int32(values))],
-        200,
-        false,
-    )
-    .unwrap();
-    let file = open(&path);
-    let col = column(file, "a", oid::INT4, -1).unwrap();
-    // Rows 3, 64, 65, 130 (NULL) and 199 of the window of 200.
-    let mut selection = vec![0u64; mask_words(200)];
-    for row in [3usize, 64, 65, 130, 199] {
-        selection[row / 64] |= 1 << (row % 64);
-    }
-    let mut r = ptr::null_mut();
-    let mut st = status();
-    assert!(unsafe {
-        tess_parquet_reader(
-            file,
-            col,
-            0,
-            selection.as_ptr(),
-            selection.len(),
-            64,
-            &mut r,
-            &mut st,
-        )
-    });
-    assert_eq!(read(r, 200, &selection), 5);
-    let mut out = ptr::null_mut();
-    assert!(unsafe {
-        tess_parquet_test(
-            col,
-            5,
-            [65i64].as_ptr(),
-            [false].as_ptr(),
-            1,
-            &mut out,
-            &mut st,
-        )
-    });
-    let mut passed = [u64::MAX; 4];
-    assert!(unsafe { tess_parquet_window_test(r, out, passed.as_mut_ptr(), 4, &mut st) });
-    // a >= 65: rows 65 and 199 pass, the third and fifth held.
-    assert_eq!(passed, [0b10100, 0, 0, 0]);
-    unsafe { tess_parquet_test_free(out) };
-    // a >= 0: every row held but the NULL, the fourth.
-    assert!(unsafe {
-        tess_parquet_test(
-            col,
-            5,
-            [0i64].as_ptr(),
-            [false].as_ptr(),
-            1,
-            &mut out,
-            &mut st,
-        )
-    });
-    let mut passed = [u64::MAX; 4];
-    assert!(unsafe { tess_parquet_window_test(r, out, passed.as_mut_ptr(), 4, &mut st) });
-    assert_eq!(passed, [0b10111, 0, 0, 0]);
-    unsafe {
-        tess_parquet_test_free(out);
-        tess_parquet_reader_free(r);
-        tess_parquet_column_free(col);
-        tess_parquet_file_free(file);
-    }
-}
-
-#[test]
-fn a_clause_tested_on_the_window_read() {
+fn clauses_of_integers_through_the_c_entries() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("t.parquet");
     testing::write(
@@ -638,8 +489,7 @@ fn a_clause_tested_on_the_window_read() {
     .unwrap();
     let file = open(&path);
     let col = column(file, "a", oid::INT4, -1).unwrap();
-    let r = reader(file, col, 5);
-    assert_eq!(read(r, 5, &[0b11111]), 5);
+    let group = group_of(file, &[col], 64);
     let test = |kind: i32, values: &[i64], nulls: &[bool]| {
         let mut out = ptr::null_mut();
         let mut st = status();
@@ -657,21 +507,19 @@ fn a_clause_tested_on_the_window_read() {
         if ok { Ok(out) } else { Err(text(&st.sqlstate)) }
     };
     let apply = |t: *mut TestHandle| {
-        let mut passed = [u64::MAX; 2];
-        let mut st = status();
-        assert!(unsafe { tess_parquet_window_test(r, t, passed.as_mut_ptr(), 2, &mut st) });
+        let selected = selected_by(group, t);
         unsafe { tess_parquet_test_free(t) };
-        passed
+        selected
     };
     // a >= 3; a IN (-1, NULL, 4); a IS NULL; a IS NOT NULL; a = NULL.
-    assert_eq!(apply(test(5, &[3], &[false]).unwrap()), [0b11100, 0]);
+    assert_eq!(apply(test(5, &[3], &[false]).unwrap()), 0b11100);
     assert_eq!(
         apply(test(6, &[-1, 0, 4], &[false, true, false]).unwrap()),
-        [0b01001, 0]
+        0b01001
     );
-    assert_eq!(apply(test(7, &[], &[]).unwrap()), [0b00010, 0]);
-    assert_eq!(apply(test(8, &[], &[]).unwrap()), [0b11101, 0]);
-    assert_eq!(apply(test(0, &[3], &[true]).unwrap()), [0, 0]);
+    assert_eq!(apply(test(7, &[], &[]).unwrap()), 0b00010);
+    assert_eq!(apply(test(8, &[], &[]).unwrap()), 0b11101);
+    assert_eq!(apply(test(0, &[3], &[true]).unwrap()), 0);
     // The values of IN out of order, and repeated past a NULL.
     assert_eq!(test(6, &[4, -1], &[false, false]).unwrap_err(), "22023");
     assert_eq!(
@@ -709,7 +557,7 @@ fn a_clause_tested_on_the_window_read() {
     unsafe {
         tess_parquet_test_free(out);
         tess_parquet_test_free(ptr::null_mut());
-        tess_parquet_reader_free(r);
+        tess_parquet_group_free(group);
         tess_parquet_column_free(col);
         tess_parquet_column_free(s);
         tess_parquet_file_free(file);
@@ -718,9 +566,9 @@ fn a_clause_tested_on_the_window_read() {
 }
 
 /// The tests of strings through the C entries, as the header numbers
-/// their kinds: `=`, `<>`, `LIKE` and `NOT LIKE` on the window's bytes, a
-/// clause with `NULL`, the patterns the reader takes, and broken calls
-/// refused.
+/// their kinds: `=`, `<>`, `LIKE` and `NOT LIKE`, each selecting the rows
+/// of a window that pass it, a clause with `NULL`, the patterns the
+/// reader takes, and broken calls refused.
 #[test]
 fn tests_of_strings_through_the_c_entries() {
     let dir = tempfile::tempdir().unwrap();
@@ -738,8 +586,7 @@ fn tests_of_strings_through_the_c_entries() {
     testing::write(&path, &[Column::new("s", Values::Bytes(strings))], 5, true).unwrap();
     let file = open(&path);
     let col = column(file, "s", oid::TEXT, -1).unwrap();
-    let r = reader(file, col, 5);
-    assert_eq!(read(r, 5, &[0b11111]), 5);
+    let group = group_of(file, &[col], 64);
     let test = |kind: i32, value: Option<&[u8]>| {
         let mut out = ptr::null_mut();
         let mut st = status();
@@ -757,18 +604,16 @@ fn tests_of_strings_through_the_c_entries() {
         if ok { Ok(out) } else { Err(text(&st.sqlstate)) }
     };
     let apply = |t: *mut TestHandle| {
-        let mut passed = [u64::MAX; 2];
-        let mut st = status();
-        assert!(unsafe { tess_parquet_window_test(r, t, passed.as_mut_ptr(), 2, &mut st) });
+        let selected = selected_by(group, t);
         unsafe { tess_parquet_test_free(t) };
-        passed
+        selected
     };
     // s = 'x'; s <> ''; s LIKE 'ab%ba'; s NOT LIKE 'a%'; s = NULL.
-    assert_eq!(apply(test(9, Some(b"x")).unwrap()), [0b10000, 0]);
-    assert_eq!(apply(test(10, Some(b"")).unwrap()), [0b11001, 0]);
-    assert_eq!(apply(test(11, Some(b"ab%ba")).unwrap()), [0b01000, 0]);
-    assert_eq!(apply(test(12, Some(b"a%")).unwrap()), [0b10010, 0]);
-    assert_eq!(apply(test(9, None).unwrap()), [0, 0]);
+    assert_eq!(apply(test(9, Some(b"x")).unwrap()), 0b10000);
+    assert_eq!(apply(test(10, Some(b"")).unwrap()), 0b11001);
+    assert_eq!(apply(test(11, Some(b"ab%ba")).unwrap()), 0b01000);
+    assert_eq!(apply(test(12, Some(b"a%")).unwrap()), 0b10010);
+    assert_eq!(apply(test(9, None).unwrap()), 0);
     // A pattern the reader does not take, a kind not of strings, and
     // null bytes that are not NULL.
     assert_eq!(test(11, Some(b"a_")).unwrap_err(), "XX000");
@@ -793,7 +638,7 @@ fn tests_of_strings_through_the_c_entries() {
     });
     assert_eq!(text(&st.sqlstate), "XX000");
     unsafe {
-        tess_parquet_reader_free(r);
+        tess_parquet_group_free(group);
         tess_parquet_column_free(col);
         tess_parquet_column_free(int_col);
         tess_parquet_file_free(file);
@@ -1129,7 +974,8 @@ fn a_null_value_of_a_dictionary_is_not_taken_as_checked() {
     testing::write(&path, &[Column::new("s", Values::Bytes(strings))], 2, true).unwrap();
     let file = open(&path);
     let col = column(file, "s", oid::TEXT, -1).unwrap();
-    let r = reader_of(file, col, 2, 64);
+    let reader =
+        unsafe { ColumnReader::new(&(*file).0, &(*col).0, 0, Arc::from([0b11u64]), 64).unwrap() };
     let values: Arc<dyn Array> = Arc::new(LargeBinaryArray::new(
         OffsetBuffer::new(ScalarBuffer::from(vec![0i64, 1, 2])),
         Buffer::from(b"a\xff".to_vec()),
@@ -1141,7 +987,7 @@ fn a_null_value_of_a_dictionary_is_not_taken_as_checked() {
     let (mut dictionary_passes, mut window_passes) = (None, None);
     let mut made = [0u64; 1];
     let fast = cheaper_check(
-        unsafe { &(*r).reader },
+        &reader,
         (&mut values_checked, &mut windows_checked),
         &array,
         Some(values.as_ref()),
@@ -1154,7 +1000,6 @@ fn a_null_value_of_a_dictionary_is_not_taken_as_checked() {
     assert!(fast.is_none(), "read row by row");
     assert_eq!(dictionary_passes, Some(false));
     unsafe {
-        tess_parquet_reader_free(r);
         tess_parquet_column_free(col);
         tess_parquet_file_free(file);
     }

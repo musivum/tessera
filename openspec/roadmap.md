@@ -5337,9 +5337,9 @@ becomes an entry, joins one, or is dropped.
 - **An entry of the reader the module does not call** (a finding of the
   close of the change `parquet-fdw`). `tess_parquet_check`, declared in
   `parquet/tessera_parquet_reader.h`, is called by the reader's Rust
-  tests alone: the check of a file after each read is inside
-  `tess_parquet_read`. Dropped, or kept for a caller that checks a file
-  without reading it.
+  tests alone: the check of a file after each read is inside the reads
+  of the reader of groups. Dropped, or kept for a caller that checks a
+  file without reading it.
 - **A distinct aggregate chosen serially over the core's parallel plan**
   (a finding of the change `parquet-fdw`, its stage 1 measured).
   `TessAgg`'s `COUNT(DISTINCT)` has no parallel form, and the costs
