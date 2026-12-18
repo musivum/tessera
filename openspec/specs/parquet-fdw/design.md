@@ -141,12 +141,13 @@ the case the part was built for.
  execution  TessParquetScan          ▼
             ┌────────────────────────────────────────────────────────┐
             │ take a group (in parallel, from a shared counter)      │
-            │ the footer rules it out? skip it                       │
-            │   statistics first, then dictionaries                  │
-            │ pass 1: the clauses' columns, a column at a time, the  │
-            │   first every row, each after it for the rows left     │
-            │   (every row where they run short), checked on stored  │
-            │   values → the selection                               │
+            │ the group's steps, a turn of the loop before each:     │
+            │   the footer rules it out? skip it                     │
+            │     statistics first, then dictionaries                │
+            │   pass 1: the clauses' columns, a window a step, the   │
+            │     first every row, each after it for the rows left   │
+            │     (every row where they run short), checked on       │
+            │     stored values → the selection, lent to the node    │
             │ pass 2: batches of up to 64 selected rows of a window  │
             │   a column asked: the group reads its window for the   │
             │   selection, writes the rows asked into the batch      │
@@ -391,14 +392,18 @@ the groups of rows of one file, one group at a time, for every column
 the scan reads. The scan makes it at its first ask in a file, in the
 file's memory, and frees it with that memory, whose reset or deletion
 also closes the file: the reader of groups is freed first, so it never
-outlives the file's descriptor. The scan aims it at a group at the
-group's first ask, with the group's selection, or with none for every
-row. Aiming drops the readers and the windows of the group before. A
-group the footer or the clauses rule out is never aimed. The scan
-refuses a group of more rows than one allocation of PostgreSQL holds a
-bit for, with the file's path, before it allocates a mask of the group
-or aims the reader of groups; that reader refuses such a group too,
-where it makes a mask of every row itself.
+outlives the file's descriptor. The scan aims it at a group: at
+the group's start with the tests of the node's clauses, whose steps
+make the group's selection (see "Two passes over a group"); otherwise
+at the group's first ask, with a selection, or with none for every
+row. Aiming drops the readers and the windows of the group before. No
+column is asked of a group the footer or the clauses rule out. The
+scan refuses a group of more rows than one allocation of PostgreSQL
+holds a bit for, with the file's path. The reader of groups refuses
+such a group too, where it makes a mask of every row itself: at the
+first ask of a group aimed with no selection, and at the first window
+of a group's steps, where the node raises the scan's error in its
+place, with the path.
 
 The node's batches, the wrapper's rows and `ANALYZE` ask it for rows of
 one column in one window: the window's first row and length, the rows'
@@ -715,30 +720,48 @@ alone, as the heap scan leaves such a query to the core's scan. The
 wrapper's scan then reads it.
 
 The node finds a clause's shape again when it begins, from its plan's
-expressions, and fails as a fault of the plan if it cannot. It orders
-the clauses by their column, so that the pass reads each column once.
+expressions, and fails as a fault of the plan if it cannot.
 
 ### Two passes over a group
 
-The node reads a group in two passes. The first reads the columns of the
-clauses it checks a column at a time, each forward over the group window
-by window, and applies the column's clauses to the stored values of each
-window it reads, a bit a row, dropping the values. The first column is
-read for every row. Each column after it is read through a reader made
-for the rows the columns before it left, and is asked only for the
-windows that hold such a row: past the windows that hold none the reader
-goes on, and a page under no such row is passed without decompressing
-it. A later column whose windows that hold a row left have fewer than 32
-rows for each run of the group's rows left and passed over is read
-through a reader of every row for the same windows instead: the parquet
-crate would make and skip such a selection a run at a time, which costs
-more than decoding the window's every row. Its reader is built anew
-after a gap of windows with no row left. The threshold is the crate's
-own for reading a selection by a mask. A test gives a bit for each row
-the window holds, in their order, which the node puts back at its row's
-place in the window. The pass ends at a column that leaves no row. The
-group's selection is whole before its first batch is published, and a
-group of no selected row is passed over.
+The node reads a group in two passes. The first chooses the group's
+rows, in steps of the reader of groups; the second publishes them in
+batches.
+
+At a group's start the node aims the reader of groups with the tests of
+its clauses, each made once a file for its column, and each call then
+runs one step. The first steps rule the group out by its footer (see
+"Groups of rows skipped by the footer"). The pass follows: the reader
+orders the tests by their column, so that it reads each column once, and
+reads the columns of the clauses a column at a time, each forward over
+the group, a window a step. A step applies the column's clauses to the
+stored values of the window it reads, a bit a row, dropping the values.
+The first column is read for every row. Each column after it is read
+through a reader made for the rows the columns before it left, and is
+asked only for the windows that hold such a row: past the windows that
+hold none the reader goes on, and a page under no such row is passed
+without decompressing it. A later column whose windows that hold a row
+left have fewer than 32 rows for each run of the group's rows left and
+passed over is read through a reader of every row for the same windows
+instead: the parquet crate would make and skip such a selection a run at
+a time, which costs more than decoding the window's every row. Its
+reader is built anew after a gap of windows with no row left. The
+threshold is the crate's own for reading a selection by a mask. A test
+gives a bit for each row the window holds, in their order, which the
+reader of groups puts back at its row's place in the window. The pass
+ends at a column that leaves no row. The group's selection is whole
+before its first batch is published: the reader of groups keeps it,
+never writes it again, and lends it to the node until the group is aimed
+again, a call of it fails, or it is freed. A group of no selected row is
+passed over.
+
+The node runs the steps in a loop of its own, a turn of the loop
+before each, so that a cancel stops the pass between two windows: a
+step reads at most one dictionary page or one window of one column.
+After a step the node fires the injection points the suites count,
+as the step says it began a column through a reader of every row or
+read a window. The reader cannot fire them itself: an injection point
+may raise an error, which must not unwind through a Rust frame.
 
 Refused: the clauses checked window by window, each column through a
 reader of every row, a window where no row is left stopping its clauses.
@@ -757,14 +780,24 @@ span, the pages under it too, and the choice would need a parameter of
 the reader's C entry. Nor is a column's dictionary page kept across the
 readers built anew after gaps: it saves the dictionary and not the page
 under each window, and holds a page of each column across its windows.
+Nor does the node run the pass and the skipping, asking the reader a
+clause and a window at a time: which reader reads a column, the rule
+of short runs and the rows a test fails are the file's to decide, and
+the node would keep a copy of how a group is read. Nor is the pass one
+call, run in pieces: the pieces of a long call run through a driver the
+reader may not link, and the suites count the windows the pass reads
+and cancel it after a given one. Nor are the tests given to each step:
+the pass would rest on the node giving the same tests, in the same
+order, at every step. The reader of groups keeps its own reference to
+each test instead.
 
-Each column's reader of the pass lives in a memory context of its own, a
-child of the group's, deleted when its column is checked, so that the
-pass holds one reader's pages at a time, and an error frees the reader
-with the group's context. The pass is kept out of the function of the
-second pass, which it would otherwise be inlined into: there its loops
-of counted bits made that function save six more registers on the path
-of every batch, a cost no count showed apart.
+The reader of groups keeps one column's reader of the pass at a time
+and drops it when its column is checked, so that the pass holds one
+reader's pages at a time. A step that fails leaves the reader of
+groups aimed at no group, and the error frees it with the file's
+memory. The node's loop over the steps is kept out of the function of
+the second pass, which it would otherwise be inlined into, so that it
+does not change the registers of that function's path of every batch.
 
 The second pass publishes batches of up to 64 selected rows, each from
 one window. A batch keeps each row's place in its window, or only the
@@ -772,8 +805,9 @@ first where its rows follow each other, and gives them to the reader of
 groups with the rows not made yet (see "A group's rows asked"). Every
 other column is read only when a consumer first asks for it in a batch,
 for the window's selected rows. A window that no consumer asks a column
-for is never read for it. A clause's column that a consumer asks for is
-read again, for the selected rows alone.
+for is not read for it, but where the read of a window before decodes
+on past its end. A clause's column that a consumer asks for is read
+again, for the selected rows alone.
 
 A query that reads no column and has no clause, such as `count(*)`,
 publishes the rows the footers count, aims no reader of groups and
@@ -874,12 +908,14 @@ Refused:
 
 ## Groups of rows skipped by the footer
 
-When a group starts, the node asks the reader, for each clause, whether
-the footer rules the group out: first by the statistics of every
-clause's column, which cost no read, and then by the dictionaries, so
-that a dictionary page is read only where no statistics decide. A group
-ruled out is counted as skipped, not read. The reader decides; the node
-only asks. The spec gives the rules; the ideas behind them are these.
+When a group starts, the first steps of the reader of groups ask
+whether the footer rules the group out: one step by the statistics of
+every clause's column, which cost no read, then a step for each
+clause's dictionary, so that a dictionary page is read only where no
+statistics decide. A group ruled out is counted as skipped, not read;
+a group the pass empties was read, and is counted so. The reader
+decides; the node only counts. The spec gives the rules; the ideas
+behind them are these.
 
 - **Counts of `NULL` values** decide `IS NULL` and `IS NOT NULL`. Every
   other clause the source checks passes no `NULL`, so for them a chunk
@@ -1038,22 +1074,22 @@ Every object of the reader that the C side holds is freed by a callback
 of the memory context that owns it, so that an error or a cancel frees
 it too. A scan keeps three contexts, siblings so that a reset of one
 does not delete the others: one for the file open, its columns mapped
-and its reader of groups; one for a group's selection and the readers
-of the pass over the clauses; one for the window's values of the
-wrapper's rows.
-The node keeps a fourth for a batch's arenas of strings, its
-references to windows and the scratch of its checks under assertions,
-reset at the next batch and at a rescan; a batch's arrays are the
-scan's, in the query's memory. A fifth holds the values of the clauses'
-sides that are known only at execution, reset at each rescan. The node
-frees the clauses' tests with the file's context, since a test is made
-for a file. The cache of footers is the one exception, bounded by its
-count of files.
+and its reader of groups; one for the selection `ANALYZE` makes of a
+group; one for the window's values of the wrapper's rows. The node keeps
+a fourth for a batch's arenas of strings, its references to windows and
+the scratch of its checks under assertions, reset at the next batch and
+at a rescan; a batch's arrays are the scan's, in the query's memory. A
+fifth holds the values of the clauses' sides that are known only at
+execution, reset at each rescan. The node frees the clauses' tests with
+the file's context, since a test is made for a file. The reader of
+groups keeps its own references to the tests it was aimed with, so the
+order in which the two are freed does not matter. The cache of footers
+is the one exception, bounded by its count of files.
 
-The node checks for a cancel between windows and between the calls
-that read a window; the wrapper's rows check it between windows. The
-suites stop a scan at a window through an injection point, a named
-place in the code where a test module can act.
+The node checks for a cancel between the steps of the pass and before
+each batch it makes; the wrapper's rows check it between windows. The
+suites stop a scan at a window through an injection point, a named place
+in the code where a test module can act.
 
 ## What the part does not do
 
@@ -1080,8 +1116,8 @@ place in the code where a test module can act.
   and the lines of EXPLAIN of both scans
 - `parquet/scan.c`: the scan of files and groups both paths share, the
   wrapper's rows, the parallel list and its counters
-- `parquet/node.c`: the source, its answers, and its node with its two
-  passes, its batches and the groups it skips
+- `parquet/node.c`: the source, its answers, and its node with its loop
+  over a group's steps, its batches and the groups it counts skipped
 - `parquet/analyze.c`: the sample of ANALYZE
 - `parquet/Makefile`, `rust.mk`: the module and its link with the
   reader
@@ -1092,6 +1128,9 @@ place in the code where a test module can act.
 - `crates/tessera-parquet/src/reader.rs`: windows read for a selection
 - `crates/tessera-parquet/src/group.rs`: the groups of rows of a file
   read one at a time, rows asked of a window in any order
+- `crates/tessera-parquet/src/group/pass.rs`: a group's steps over the
+  clauses: the skipping by the footer and the pass over the clause
+  columns that makes the selection
 - `crates/tessera-parquet/src/clause.rs`: the tests of clauses, and the
   decision of a group ruled out
 - `crates/tessera-parquet/src/stats.rs`: a chunk's statistics under the
@@ -1124,7 +1163,9 @@ place in the code where a test module can act.
   options and their refusals, every mapping of types, text from bytes,
   rows and batches against the same queries over heap tables of the
   same rows, the clauses checked and left, groups skipped and not,
-  files replaced and damaged, parallel plans and their rescans,
+  files replaced and damaged, a cursor's file replaced before a
+  group's steps read it, parallel plans and their rescans, under
+  clauses too with and without the leader,
   estimates, `ANALYZE` and `EXPLAIN`. The module's consumers of a batch
   ask the batches before the one they check, as values and in the
   bytes form, so that a row a batch does not make again shows, and a
@@ -1145,8 +1186,10 @@ place in the code where a test module can act.
   decompress each page once, the reader's dictionary pages against the
   crate's reader of the same chunk, and every strategy of the rule of
   comparisons. A property test asks a group's windows for rows in any
-  order and checks them against a read of every row; another counts
-  the allocations of the asks of a window held. Miri runs the tests of
+  order and checks them against a read of every row; another runs a
+  group's steps under any clauses and checks the selection against each
+  row's check; another counts the allocations of the asks of a window
+  held. Miri runs the tests of
   the C entry points.
 - `crates/tessera-parquet/src/clause/proofs.rs`,
   `crates/tessera-parquet/src/bytes/proofs.rs`,

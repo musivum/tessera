@@ -108,7 +108,8 @@ by its count of files and owned by the module for the backend's life.
 - **Files in an object store.** The reader's input and the option of
   files; not the node, the clauses or the parallel handout.
 - **Page indexes and Bloom filters of a file.** The reader and the
-  skipping of groups and pages; not the wrapper's options.
+  skipping of groups and pages, steps of the reader of groups; not the
+  node or the wrapper's options.
 - **More types, such as decimals into `numeric`.** `datum-arrow`'s
   plans, the mapping of columns and the making of values; not the
   clauses already checked.
@@ -120,11 +121,11 @@ by its count of files and owned by the module for the backend's life.
   wrapper.
 - **When a column's reader is built anew, and what the pass over the
   clauses reads.** Such as a forward reader kept over a gap, or the
-  clauses checked a clause at a time over a group: the reader's windows,
-  the reader of groups, which keeps a column's reader and its window,
-  the node's pass over the clauses and the scan's making of a reader
-  for the pass; not the page reader, the making of values, the node's
-  batches, the wrapper's rows or `ANALYZE`.
+  clauses checked a clause at a time over a group: the reader's windows
+  and the reader of groups, which keeps a column's reader and its
+  window and runs the steps of the pass; not the node's loop over the
+  steps, the page reader, the making of values, the node's batches, the
+  wrapper's rows or `ANALYZE`.
 - **A writer of Parquet files beside the reader.** Such as `COPY` to a
   Parquet file: the module's `_PG_init`, which installs a hook and
   registers the writer's nodes, its Makefile, and the crate's modules
