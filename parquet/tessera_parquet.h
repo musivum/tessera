@@ -90,7 +90,7 @@ typedef struct ParquetScan
 	size_t		group;			/* the group read */
 	uint64_t   *first_group;	/* of each file, its first group in the list */
 	struct ParquetShared *shared;	/* a parallel scan's list, or NULL */
-	uint64_t   *selection;		/* the group's rows to read, or NULL for all */
+	const uint64_t *selection;	/* the group's rows to read, or NULL for all */
 	struct TessSharedStats *stats;	/* the participants' counters */
 	/* This participant's, over every rescan, and in the leader the
 	 * workers' of the scans before the last of a rescanned plan. */
@@ -173,6 +173,9 @@ extern TessParquetReader *parquet_scan_pass_reader(ParquetScan *scan, int c,
 												   MemoryContext cxt,
 												   uint64_t *selection);
 extern void parquet_scan_select(ParquetScan *scan, uint64_t *selection);
+extern TessParquetGroup *parquet_scan_group_by(ParquetScan *scan,
+											   const TessParquetTest *const *tests,
+											   const size_t *columns, size_t ntests);
 extern Size parquet_scan_estimate(const ParquetScan *scan, int nworkers);
 extern void parquet_scan_share(ParquetScan *scan, void *coordinate,
 							   struct ParallelContext *pcxt, MemoryContext cxt);

@@ -129,6 +129,7 @@ tess_parquet_shared_reserve              accepted  A13
 tess_parquet_shared_size                 constant
 tess_parquet_test                        accepted  A11
 tess_parquet_test_free                   constant
+tess_parquet_test_group_rows             accepted  A7
 tess_parquet_test_head_dictionaries      accepted  A7
 tess_parquet_test_holds                  constant
 tess_parquet_test_panic                  constant

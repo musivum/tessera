@@ -50,6 +50,8 @@ extern bool tess_parquet_test_rewrite(const char *path, size_t path_len, bool ol
 									  bool drop_encoding_stats, bool drop_null_counts,
 									  int32 codec_leaf, int32 column_orders,
 									  TessParquetTestStatus *status);
+extern bool tess_parquet_test_group_rows(const char *path, size_t path_len, int64 rows,
+										 TessParquetTestStatus *status);
 extern bool tess_parquet_test_head_dictionaries(const char *path, size_t path_len,
 												TessParquetTestStatus *status);
 extern bool tess_parquet_test_schema(const char *path, size_t path_len, char *out,
@@ -57,6 +59,7 @@ extern bool tess_parquet_test_schema(const char *path, size_t path_len, char *ou
 
 PG_FUNCTION_INFO_V1(tessera_parquet_test_write);
 PG_FUNCTION_INFO_V1(tessera_parquet_test_rewrite);
+PG_FUNCTION_INFO_V1(tessera_parquet_test_group_rows);
 PG_FUNCTION_INFO_V1(tessera_parquet_test_head_dictionaries);
 PG_FUNCTION_INFO_V1(tessera_parquet_test_schema);
 PG_FUNCTION_INFO_V1(tessera_parquet_test_hold);
@@ -172,6 +175,18 @@ tessera_parquet_test_rewrite(PG_FUNCTION_ARGS)
 									PG_GETARG_BOOL(3), PG_GETARG_INT32(4), PG_GETARG_INT32(5),
 									&status),
 		  &status);
+	PG_RETURN_VOID();
+}
+
+/* parquet_test_group_rows(path text, rows bigint): the rows the footer
+ * gives the first group, its pages left as they are. */
+Datum
+tessera_parquet_test_group_rows(PG_FUNCTION_ARGS)
+{
+	char	   *path = path_of(PG_GETARG_TEXT_PP(0));
+	TessParquetTestStatus status;
+
+	check(tess_parquet_test_group_rows(path, strlen(path), PG_GETARG_INT64(1), &status), &status);
 	PG_RETURN_VOID();
 }
 

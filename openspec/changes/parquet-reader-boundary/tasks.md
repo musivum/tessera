@@ -67,14 +67,14 @@ contract or a spec names keeps its file and its name.
       as the measurement plan says, after the maintainer's word on the
       load. The report under `docs/benchmarks/`. Check:
       `.github/scripts/check-specs.sh`
-- [ ] 2.9 The pull request of stage 1, with the proposal, reviewed by
+- [x] 2.9 The pull request of stage 1, with the proposal, reviewed by
       Fable and Codex; the mutants of its whole diff run before it is
       pushed, and the lines `mutants.toml` names moved with their code.
       Check: CI
 
 ## 3. Stage 2: the pass and the selection in the group
 
-- [ ] 3.1 The group's steps in the crate: the tests held as shared
+- [x] 3.1 The group's steps in the crate: the tests held as shared
       references and ordered by column; the skipping by the statistics,
       then each clause's dictionary, then each clause column a window a
       step, read when it holds a row left and passed when it holds
@@ -85,11 +85,11 @@ contract or a spec names keeps its file and its name.
       of the node's pass and skipping today, the bound of a step, what a
       step says, the calls refused after a failure. Check: `make
       rust-check`
-- [ ] 3.2 The C entries of the start with the tests, of the steps and of
+- [x] 3.2 The C entries of the start with the tests, of the steps and of
       the selection borrowed, and their tests; their lines in
       `.github/entry-points.txt`. Check: `make rust-check`; `make`;
       `.github/scripts/check-entry-points.sh`
-- [ ] 3.3 The node's pass over the steps, a turn of the loop `pass
+- [x] 3.3 The node's pass over the steps, a turn of the loop `pass
       windows` before each, the injection points fired as a step says,
       the counters of `EXPLAIN` as now, batches cut from the borrowed
       selection; the node's pass and skipping rounds removed.
