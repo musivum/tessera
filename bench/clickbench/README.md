@@ -267,7 +267,7 @@ times by each decoder, the two in turns, into one buffer. It prints,
 per byte decompressed, the medians of the passes: instructions, cycles,
 branches and branch misses (a kilobyte), and the reader's decoder over
 `snap`'s. The counters are those of the crate
-[pmu](../../tools/pmu/README.md), of the tool's thread in user space;
+[pmu](https://github.com/musivum/pmu), of the tool's thread in user space;
 they need root, so the tool runs through `sudo -n`, built as yourself
 first.
 
