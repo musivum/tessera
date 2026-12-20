@@ -1064,12 +1064,11 @@ checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
 [[package]]
 name = "pmu"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1a4399c37cf44319edaeb889bc2ffe86c0c88bb136ac2f9f08fba619e0e477ce"
 dependencies = [
  "libc",
  "perf-event-open-sys",
- "serde",
- "serde_json",
- "tempfile",
 ]
 
 [[package]]
