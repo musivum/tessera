@@ -280,9 +280,6 @@ is wanted; several wait for a measured case.
   types in the debug build
 - `sturdy-bulk-loops`: Loops over whole words that keep their values
   across the call of a vector kernel
-- `pmu-on-x86-linux`: The counters on x86-64 Linux and on two kinds of
-  cores, on hardware
-- `pmu-on-crates-io`: The crate `pmu` published on crates.io
 - `mutants-of-other-crates`: The mutants that survive in the crates
   beside `relhash`
 - `relhash-on-crates-io`: The crate `relhash` published on crates.io
@@ -2494,7 +2491,8 @@ written; the maintainer decided on 2026-10-08 that it is to be fixed.
 - **Known:** The first stage changed only the crate, by the
   maintainer's decision of 2026-10-24. `pmu` counts on an M5 Pro and on
   an Intel Core i5-1038NG7 as root, and on GitHub's Arm runner in every
-  run of CI; on Linux it needs no root at `kernel.perf_event_paranoid` 2.
+  run of the crate's own CI, in its repository github.com/musivum/pmu;
+  on Linux it needs no root at `kernel.perf_event_paranoid` 2.
   The benchmark runner of `tessera-capi` repeats a block that reads
   zero. `tessera-bench` already runs on the Intel Mac as root: after a
   run of every program against itself there, the maintainer kept the
@@ -2533,8 +2531,10 @@ request 45, 2026-10-05.
   shape"). The tools ask macOS
   only for the description of the machine and of its power (`sysctl`,
   `pmset`) and choose the suffix of a module by platform. The counters,
-  `tools/pmu`, count on Linux, but on x86-64 no machine with a PMU has
-  checked them (`pmu-on-x86-linux`); huge pages are
+  the crate `pmu`, count on Linux; on x86-64 Linux with a PMU they have
+  been checked only on the rare GitHub runners that have one, and on no
+  Intel or AMD machine of our own, which the crate's own roadmap keeps
+  as work; huge pages are
   `parallel-worker-page-faults`. The default of
   `tessera.regexp_call_budget`, 125 506 thousand steps, is half a second
   of the M5 Pro over the most cycles a step of the crate `pg-regex`
@@ -3664,7 +3664,7 @@ lines 794–842; 6.4а step 8, line 5690; 6.4б, lines 5265–5269.
   `docs/costs.md` mentions huge pages in one line.
 - **Depends on:** a Linux stand (`linux-x86-support`). The plan's
   accepted limits said that measurements on Linux were not planned (line
-  7485); since 2026-10-04 they are, and the counters, `tools/pmu`,
+  7485); since 2026-10-04 they are, and the counters, the crate `pmu`,
   count on Linux.
 - **Capabilities:** scan-heap, parallel-gather, cost-model
 - **Size:** small.
@@ -4049,49 +4049,6 @@ build. From the comparison with pg_vexec on 2026-10-09.
 - **Depends on:** nothing.
 - **Capabilities:** batch-format, planner-coverage
 - **Size:** small to medium.
-
-### pmu-on-x86-linux
-
-The counters on x86-64 Linux and on two kinds of cores, on hardware.
-Left by the close of `counters-on-x86-and-linux`, 2026-10-25.
-
-- **What:** Run the tests of `tools/pmu` with `PMU_REQUIRE=hardware` on
-  an x86-64 Linux machine with a PMU, Intel and AMD, and on a processor
-  with two kinds of cores, an Intel of the 12th generation or later or
-  an Arm board with big and little cores, bound and not bound to one
-  kind. Correct what they show.
-- **Why:** The cell perf × AVX2 is not sure to count on hardware: most
-  of GitHub's x86-64 runners give no PMU, and a job cannot ask for one
-  that does. The choice of the core PMU on two kinds of cores is tested
-  only over written sysfs trees.
-- **Known:** CI runs the same code of the group on software events on
-  x86-64, and real counts on GitHub's Arm runner. An x86-64 runner with
-  a PMU, of the image 20261018.96.1, came in 2 of 25 runs read on
-  2026-11-04, and the tests that count passed on it. A Google Cloud C4
-  machine gives a guest a PMU with `--performance-monitoring-unit`;
-  Hyper-V gives one only on Intel and only when asked. The README of
-  the crate asks the first user with such a machine to run the tests.
-- **Depends on:** such a machine; nothing in code.
-- **Capabilities:** tools
-- **Size:** small, unless the machine shows a fault.
-
-### pmu-on-crates-io
-
-The crate `pmu` published on crates.io. Left by the close of
-`counters-on-x86-and-linux`, 2026-10-25.
-
-- **What:** Publish `tools/pmu` at version 0.1.0, once the maintainer
-  decides it: its repository and documentation links, a tag, and the
-  first `cargo publish`.
-- **Why:** No crate on crates.io counts in the four cells with the same
-  meaning in each; the crate was made to stand alone for that.
-- **Known:** CI already packs the crate alone (`cargo publish
-  --dry-run`), watches its public API on five targets, and builds its
-  documentation without warnings. Its license is BSD-2-Clause, its
-  least Rust version the workspace's.
-- **Depends on:** the maintainer's decision.
-- **Capabilities:** tools
-- **Size:** small.
 
 ### mutants-of-other-crates
 
@@ -5436,20 +5393,30 @@ becomes an entry, joins one, or is dropped.
 - **The first VACUUM after COPY on master** (plan 8.1, lines 6334–6337)
   freezes rows but marks no page all-visible: possibly a bug of the
   core, not analysed. Suggested: report upstream, or drop.
-- **`pmu`: findings without a decision** (the close of
-  `counters-on-x86-and-linux`, 2026-10-25).
-  - XNU's `cpc_task_set_owner` (xnu-12377.121.6) finds that another
-    task holds the counters, sets `EACCES` and returns 0, so kpc never
-    refuses a second process. Suggested: report it to Apple, or drop.
-  - OpenSpec 1.14.3 fails `check-specs.sh` on every spec, on its
-    warning that a requirement runs past 500 characters; CI pins
-    1.13.2. Suggested: shorten the requirements before CI moves on, or
-    stay on 1.13.2.
-  - The mutants workflow takes the diff of `crates/` and leaves `tools/`
-    out, so no mutant of `pmu` runs. Its hardware tests would skip on
-    the workflow's Arm runner anyway, at `kernel.perf_event_paranoid`
-    4. Suggested: mutants of `core_pmu.rs` and of the decoding of a
-    read, which need no PMU, or drop.
+- **OpenSpec 1.14.3 fails `check-specs.sh`** (the close of
+  `counters-on-x86-and-linux`, 2026-10-25): on every spec, on its
+  warning that a requirement runs past 500 characters; CI pins 1.13.2.
+  Suggested: shorten the requirements before CI moves on, or stay on
+  1.13.2.
+
+- **Findings of the move of `pmu` to its own repository** (the close of
+  `pmu-own-repository`, 2026-12-20). The move found them in what the
+  crate took from Tessera: its first `cargo audit` and the reviews of
+  its repository.
+  - `Cargo.lock` holds serde, serde_core and serde_derive 1.0.229,
+    which are yanked; serde_json 1.0.151, with the advisories
+    RUSTSEC-2026-0649, -0650 and -0659; and rustix 1.1.4, unsound by
+    RUSTSEC-2026-0486. CI runs no `cargo audit`, so nothing said so.
+    Suggested: move them to 1.0.230, 1.0.157 and 1.1.6, and a weekly
+    `cargo audit`, or drop.
+  - `check-specs.sh` checks a link to a file of the repository only
+    when the path ends the link, so `../../../crates/x/src/gone.rs#L1`
+    passes with no such file. Suggested: allow a fragment after the
+    path and check the path, as the crate's repository does, or drop.
+  - `check-specs.sh` takes as a "Verified by" a bare path, such as
+    `` `crates/x/src/lib.rs` ``, or a path with an empty text after
+    `::`, so a scenario can name no test and pass. Suggested: demand a
+    text after `::` for a file of Rust, or drop.
 
 - **The append of rows by partition reads each row's chunk again** (the
   change `spill-crate`, the counters of task 2.6).

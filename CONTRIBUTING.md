@@ -72,10 +72,11 @@ ask".
 - `crates/`: the Rust kernels of any engine (`relkernels`) and of
   PostgreSQL (`tessera-kernels`), their C entry points (`tessera-capi`),
   the hash table (`relhash`), the spill format, the shared core.
-- `tools/`: measuring and checking tools: the counters of the processor
-  (`pmu`), `tessera-ab`, `tessera-bench`, `tessera-clickbench`,
-  `tessera-crosscheck`, `tessera-tpch`, and the stack frames of a built
-  library (`binary-stack-usage`).
+- `tools/`: measuring and checking tools: `tessera-ab`,
+  `tessera-bench`, `tessera-clickbench`, `tessera-crosscheck`,
+  `tessera-tpch`, and the stack frames of a built library
+  (`binary-stack-usage`). The counters of the processor are the crate
+  `pmu`, which lives in its own repository, github.com/musivum/pmu.
 - `test/`: the SQL suites with their C test modules; `bench/`: the
   benchmark families.
 
