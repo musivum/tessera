@@ -13,8 +13,8 @@ why the four counts mean the same thing everywhere, what it does when
 they cannot be had, and how each part is checked. The rules of the
 API, its errors and its limits are written once, in the crate's
 documentation, which the spec, [spec.md](spec.md) next to this page,
-links to. The rules of the crate's build are its contract,
-[contract.md](contract.md).
+links to. The rules of the crate's build, its contract, are kept with
+the crate in its own repository, https://github.com/musivum/pmu.
 
 ## The problem
 
