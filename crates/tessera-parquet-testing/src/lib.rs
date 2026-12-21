@@ -10,7 +10,7 @@
 //! ```json
 //! {"group_rows": 2, "dictionary": true, "page_rows": 10,
 //!  "dictionary_bytes": 64, "statistics": true, "compression": "snappy",
-//!  "truncate": 4, "no_group": false,
+//!  "truncate": 4, "no_group": false, "encoding": "delta_byte_array",
 //!  "arrow_schema": [{"name": "a", "type": "utf8"}],
 //!  "columns": [{"name": "a", "type": "int32", "logical": "int16",
 //!               "converted": "INT_16", "optional": true,
@@ -27,13 +27,15 @@
 //! `int64`, `uint8`, `uint16`, `uint32`, `uint64`, `timestamp_ms`,
 //! `timestamp_us`, `timestamp_ns` with `_utc` for one adjusted to UTC,
 //! `time_us`, `json`, `uuid` or `decimal:P:S`; its `converted` mark one of
-//! the format's converted types by name.
+//! the format's converted types by name. `encoding`, `plain` or
+//! `delta_byte_array`, is that of the pages of the columns of bytes not
+//! through a dictionary.
 
 use std::ffi::c_char;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::Path;
 
-use parquet::basic::{Compression, ConvertedType, LogicalType, TimeUnit};
+use parquet::basic::{Compression, ConvertedType, Encoding, LogicalType, TimeUnit};
 use serde_json::Value;
 use tessera_parquet::testing::{self, Column, Options, Rewrite, Values};
 
@@ -311,6 +313,12 @@ fn options_of(spec: &Value, rows: usize) -> Result<Options, String> {
         None | Some("none") => Compression::UNCOMPRESSED,
         Some("snappy") => Compression::SNAPPY,
         Some(other) => return Err(format!("an unknown codec {other}")),
+    };
+    options.encoding = match spec.get("encoding").and_then(Value::as_str) {
+        None => None,
+        Some("plain") => Some(Encoding::PLAIN),
+        Some("delta_byte_array") => Some(Encoding::DELTA_BYTE_ARRAY),
+        Some(other) => return Err(format!("an unknown encoding {other}")),
     };
     if let Some(fields) = spec.get("arrow_schema").and_then(Value::as_array) {
         let fields = fields

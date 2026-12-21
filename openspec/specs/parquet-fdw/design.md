@@ -266,7 +266,15 @@ pages among them: each of those is a copy of the dictionary's view, not
 of its bytes. A chunk read through its dictionary is asked for as a
 dictionary of `LargeBinary`, whose offsets are 64-bit: its values are
 copied once a chunk, and its values of one window may pass the 2 GB
-that 32-bit offsets hold even when each value fits PostgreSQL.
+that 32-bit offsets hold even when each value fits PostgreSQL. A chunk
+read plain whose footer lists `DELTA_BYTE_ARRAY` among its encodings is
+asked for as `LargeBinary` too. The crate rebuilds the values of such a
+page from the start each shares with the one before, copied whole into
+one buffer a read, and gives a view a 32-bit offset into that buffer:
+past 4 GiB in one read the offset wraps and names another value. The
+crate copies such values either way; the rows of that chunk read
+through its dictionary are copied too, and its windows' strings are
+made row by row. The column's other chunks keep their views.
 
 Refused:
 
@@ -281,7 +289,8 @@ Refused:
 - **Plain chunks as `LargeBinary`.** The crate copies each value's bytes
   out of its page into the array's buffer, the rows read through the
   dictionary too: a tenth of a query that reads a column of strings in
-  full.
+  full. Only a chunk with pages of `DELTA_BYTE_ARRAY`, whose values the
+  crate copies anyway, is read so.
 - **The reader's own decoding of the pages of `BYTE_ARRAY`.** It would
   give the same places in the pages as the views, but needs the crate's
   decoders behind its feature `experimental` and checks of damaged pages
@@ -333,7 +342,8 @@ A chunk of strings with a dictionary page is read as Arrow's dictionary
 array, the dictionary and each row's index, so that a clause is checked
 once a dictionary value. A chunk whose footer says that some data page
 is encoded otherwise, as a chunk that fell back to plain pages, is read
-plain, as views: read as a dictionary, the crate would build a
+plain, as views, or with 64-bit offsets where it lists
+`DELTA_BYTE_ARRAY`: read as a dictionary, the crate would build a
 dictionary of each array of its plain pages, hashing every value, and
 merge the dictionaries of a window's arrays, hashing again. A chunk
 whose footer does not say how its pages are encoded is read through its

@@ -3,12 +3,12 @@ use std::sync::Arc;
 
 use arrow_array::Array;
 use datum_arrow::{ReadOutput, TextBytes, oid};
-use parquet::basic::LogicalType;
+use parquet::basic::{Encoding, LogicalType};
 use proptest::prelude::*;
 
 use super::*;
 use crate::column::{ColumnRequest, map_column};
-use crate::testing::{self, Column, Options};
+use crate::testing::{self, Column, Options, Values};
 
 fn request(name: &str, type_oid: u32) -> ColumnRequest<'_> {
     ColumnRequest {
@@ -184,6 +184,172 @@ proptest! {
                 prop_assert_eq!(*value, expect(start + row));
             }
         }
+    }
+}
+
+#[test]
+fn delta_byte_array_strings_are_read_by_64_bit_offsets() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("d.parquet");
+    // Values that share their starts, most longer than a view holds.
+    let written: Vec<Vec<u8>> = (0..300u32)
+        .map(|r| {
+            let mut v = b"a start the values share, past twelve bytes ".to_vec();
+            if r % 5 == 0 {
+                v.truncate(3);
+            }
+            v.extend_from_slice(&r.to_le_bytes());
+            v
+        })
+        .collect();
+    let refs: Vec<&[u8]> = written.iter().map(Vec::as_slice).collect();
+    for (encoding, asked) in [
+        (Encoding::DELTA_BYTE_ARRAY, DataType::LargeBinary),
+        (Encoding::PLAIN, DataType::BinaryView),
+    ] {
+        let options = Options {
+            page_rows: Some(64),
+            encoding: Some(encoding),
+            ..Options::new(written.len(), false)
+        };
+        testing::write_with(&path, &[Column::bytes("b", &refs)], options).unwrap();
+        let file = ParquetFile::open(&path).unwrap();
+        let column = map_column(&file, &request("b", oid::BYTEA)).unwrap();
+        let all: Arc<[u64]> = every(written.len()).into();
+        let mut reader = ColumnReader::new(&file, &column, 0, Arc::clone(&all), 1024).unwrap();
+        let window = reader.read(0, written.len(), &all).unwrap();
+        assert_eq!(window.array.data_type(), &asked);
+        let made = strings(&reader, &window).unwrap();
+        assert_eq!(made, written.iter().cloned().map(Some).collect::<Vec<_>>());
+    }
+}
+
+#[test]
+fn delta_byte_array_of_a_fixed_length_keeps_its_reading() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("f.parquet");
+    // A fixed length has no offsets to wrap: its chunk is read as it was.
+    let written: Vec<Vec<u8>> = (0..100u32)
+        .map(|r| format!("sixteen bytes {r:02}").into_bytes()[..16].to_vec())
+        .collect();
+    let column = Column::new(
+        "f",
+        Values::Fixed(16, written.iter().cloned().map(Some).collect()),
+    );
+    let options = Options {
+        encoding: Some(Encoding::DELTA_BYTE_ARRAY),
+        ..Options::new(written.len(), false)
+    };
+    testing::write_with(&path, &[column], options).unwrap();
+    let file = ParquetFile::open(&path).unwrap();
+    let column = map_column(&file, &request("f", oid::BYTEA)).unwrap();
+    let all: Arc<[u64]> = every(written.len()).into();
+    let mut reader = ColumnReader::new(&file, &column, 0, Arc::clone(&all), 1024).unwrap();
+    let window = reader.read(0, written.len(), &all).unwrap();
+    let made = strings(&reader, &window).unwrap();
+    assert_eq!(made, written.into_iter().map(Some).collect::<Vec<_>>());
+}
+
+#[test]
+fn offsets_are_chosen_by_each_chunk() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("d.parquet");
+    // The first group's few values stay in its dictionary; the second
+    // group's many leave it for DELTA_BYTE_ARRAY pages.
+    let written: Vec<Vec<u8>> = (0..400u32)
+        .map(|r| {
+            let n = if r < 200 { r % 3 } else { r };
+            format!("a value longer than twelve bytes, {n}").into_bytes()
+        })
+        .collect();
+    let refs: Vec<&[u8]> = written.iter().map(Vec::as_slice).collect();
+    let options = Options {
+        page_rows: Some(50),
+        dictionary_bytes: Some(512),
+        encoding: Some(Encoding::DELTA_BYTE_ARRAY),
+        ..Options::new(200, true)
+    };
+    testing::write_with(&path, &[Column::bytes("b", &refs)], options).unwrap();
+    let file = ParquetFile::open(&path).unwrap();
+    let column = map_column(&file, &request("b", oid::BYTEA)).unwrap();
+    for (group, dictionary) in [(0, true), (1, false)] {
+        let rows = &written[group * 200..group * 200 + 200];
+        let all: Arc<[u64]> = every(rows.len()).into();
+        let mut reader = ColumnReader::new(&file, &column, group, Arc::clone(&all), 1024).unwrap();
+        let window = reader.read(0, rows.len(), &all).unwrap();
+        assert_eq!(
+            matches!(window.array.data_type(), DataType::Dictionary(..)),
+            dictionary,
+            "group {group}"
+        );
+        if !dictionary {
+            assert_eq!(window.array.data_type(), &DataType::LargeBinary);
+        }
+        let made = strings(&reader, &window).unwrap();
+        assert_eq!(made, rows.iter().cloned().map(Some).collect::<Vec<_>>());
+    }
+}
+
+/// A DELTA_BYTE_ARRAY page whose values make more than 4 GiB in one
+/// read: views of 32-bit offsets name the first values again from the
+/// 513th on.
+#[test]
+#[ignore = "about 5 GB of memory; run in release on request"]
+fn delta_byte_array_values_past_4_gib() {
+    use arrow_array::{BinaryArray, RecordBatch};
+    use parquet::arrow::ArrowWriter;
+    use parquet::file::properties::WriterProperties;
+
+    const ROWS: usize = 520;
+    const WIDTH: usize = 8 << 20;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("d.parquet");
+    let schema = Arc::new(arrow_schema::Schema::new(vec![arrow_schema::Field::new(
+        "b",
+        DataType::Binary,
+        false,
+    )]));
+    // One page of all the rows.
+    let properties = WriterProperties::builder()
+        .set_dictionary_enabled(false)
+        .set_encoding(Encoding::DELTA_BYTE_ARRAY)
+        .set_data_page_size_limit(1 << 30)
+        .set_data_page_row_count_limit(1 << 20)
+        .set_write_batch_size(1 << 20)
+        .build();
+    let out = std::fs::File::create(&path).unwrap();
+    let mut writer = ArrowWriter::try_new(out, Arc::clone(&schema), Some(properties)).unwrap();
+    // Values alike but for their last 8 bytes, the row's number, written
+    // a few a batch.
+    let value = |row: usize| {
+        let mut v = vec![0x5a; WIDTH];
+        v[WIDTH - 8..].copy_from_slice(&(row as u64).to_le_bytes());
+        v
+    };
+    for start in (0..ROWS).step_by(8) {
+        let values: Vec<Vec<u8>> = (start..start + 8).map(value).collect();
+        let column = Arc::new(BinaryArray::from_iter_values(values.iter()));
+        let batch = RecordBatch::try_new(Arc::clone(&schema), vec![column]).unwrap();
+        writer.write(&batch).unwrap();
+    }
+    writer.close().unwrap();
+    let file = ParquetFile::open(&path).unwrap();
+    let column = map_column(&file, &request("b", oid::BYTEA)).unwrap();
+    let all: Arc<[u64]> = every(ROWS).into();
+    let mut reader = ColumnReader::new(&file, &column, 0, Arc::clone(&all), 1024).unwrap();
+    let window = reader.read(0, ROWS, &all).unwrap();
+    // Through the plan, as `strings` reads, the values left in place.
+    let mut buffers = Vec::new();
+    let input = input_of(window.array.as_ref(), &mut buffers).unwrap();
+    let mut values: Vec<&[u8]> = vec![&[]; ROWS];
+    let mut nulls = vec![0u64; mask_words(ROWS)];
+    let mut output = ReadOutput::Bytes {
+        values: &mut values,
+        nulls: &mut nulls,
+    };
+    reader.plan().read(&input, &all, &mut output).unwrap();
+    for (row, value) in values.iter().enumerate() {
+        assert_eq!(value[WIDTH - 8..], (row as u64).to_le_bytes(), "row {row}");
     }
 }
 

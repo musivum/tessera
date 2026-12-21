@@ -24,7 +24,7 @@ use parquet::file::metadata::{
 use parquet::file::properties::{EnabledStatistics, WriterProperties};
 use parquet::file::statistics::{Statistics, ValueStatistics};
 use parquet::file::writer::SerializedFileWriter;
-use parquet::schema::types::Type;
+use parquet::schema::types::{ColumnPath, Type};
 
 use crate::error::{self, Error, INTERNAL_ERROR, Result};
 
@@ -229,6 +229,9 @@ pub struct Options {
     /// Whether a file of no rows holds no group, rather than one group of
     /// no rows.
     pub no_group: bool,
+    /// The encoding of the pages of the columns of bytes, of any length
+    /// or of one, not through a dictionary, where not the writer's own.
+    pub encoding: Option<Encoding>,
 }
 
 impl Options {
@@ -245,6 +248,7 @@ impl Options {
             arrow_schema: None,
             truncate: None,
             no_group: false,
+            encoding: None,
         }
     }
 }
@@ -290,6 +294,15 @@ pub fn write_with(path: &Path, columns: &[Column], options: Options) -> Result<(
         properties = properties
             .set_data_page_row_count_limit(page_rows)
             .set_write_batch_size(page_rows);
+    }
+    if let Some(encoding) = options.encoding {
+        for column in columns
+            .iter()
+            .filter(|c| matches!(c.values, Values::Bytes(_) | Values::Fixed(..)))
+        {
+            let path = ColumnPath::from(column.name.as_str());
+            properties = properties.set_column_encoding(path, encoding);
+        }
     }
     if let Some(bytes) = options.dictionary_bytes {
         properties = properties.set_dictionary_page_size_limit(bytes);
