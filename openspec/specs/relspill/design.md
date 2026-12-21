@@ -902,11 +902,17 @@ unsafe calls, which is why Miri runs it.
 
 ## The forecast, probed
 
-The contract, [contract.md](contract.md), names the changes the crate
-is likely to see and what each would touch. A probe makes such a
-change on a branch that is never merged and counts the parts and the
-interfaces it touched. Where a probe stops short of the whole change,
-what it did not make is counted by reading the code it would reach.
+The contract of `relspill` names the changes the crate is likely to see
+and what each would touch. It is kept with the crate, in
+[relblocks](https://github.com/musivum/relblocks/blob/main/openspec/specs/relspill/contract.md);
+the rules of Tessera's code around the crate, and the halves of the
+forecast that name it, are in the contract of
+[spill-format](../spill-format/contract.md). A probe makes such a change
+on a branch that is never merged and counts the parts and the interfaces
+it touched. Where a probe stops short of the whole change, what it did
+not make is counted by reading the code it would reach. Where a probe
+below went past the forecast of Tessera's side, that forecast names what
+the probe found.
 
 - **A merge join over sorted runs.** No module of the crate. A model
   host sorts a merge join's two inputs through a machine of the runs
