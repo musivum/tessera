@@ -33,7 +33,7 @@ use parquet::arrow::arrow_reader::{ParquetRecordBatchReader, RowSelection, RowSe
 use parquet::errors::ParquetError;
 use parquet::file::reader::{ChunkReader, Length};
 
-use crate::column::MappedColumn;
+use crate::column::{Form, MappedColumn};
 use crate::error::{DATA_CORRUPTED, Error, INTERNAL_ERROR, Result};
 use crate::file::ParquetFile;
 
@@ -223,7 +223,7 @@ pub struct ColumnReader {
     rows: usize,
     selection: Arc<[u64]>,
     batch: usize,
-    dictionary: bool,
+    form: Form,
     forward: Option<Forward>,
     shared: SharedFile,
     /// The reads of the file at its last check.
@@ -263,22 +263,20 @@ impl ColumnReader {
             rows,
             selection,
             batch,
-            // A chunk that falls back to plain pages is read plain: the
-            // crate would build a dictionary of each array of its plain
-            // pages, hashing every value, and a window over two arrays
-            // would merge their dictionaries.
-            dictionary: crate::stats::through_dictionary(chunk) != Some(false),
+            form: column.form(chunk),
             forward: None,
             shared: SharedFile::of(file),
             checked: 0,
         })
     }
 
-    /// The read plan of the arrays the reader gives: of a dictionary array
-    /// for a chunk of bytes that has a dictionary page and no data page
-    /// the footer says is encoded otherwise.
+    /// The read plan of the arrays the reader gives, in the form of its
+    /// chunk: of a dictionary array for a chunk of bytes that has a
+    /// dictionary page and no data page the footer says is encoded
+    /// otherwise; of 64-bit offsets for a plain chunk of bytes that lists
+    /// `DELTA_BYTE_ARRAY`.
     pub fn plan(&self) -> &ReadPlan {
-        self.column.view(self.dictionary).1
+        self.column.view(self.form).1
     }
 
     /// The read plan of a dictionary's values read as a column of their
@@ -456,13 +454,13 @@ impl ColumnReader {
     }
 
     fn build(&self, selection: RowSelection, batch: usize) -> Result<ParquetRecordBatchReader> {
-        let (view, _) = self.column.view(self.dictionary);
+        let (view, _) = self.column.view(self.form);
         crate::pages::rows(&self.shared, view, self.group, selection, batch)
             .map_err(|e| crate::error::damaged(&e))
     }
 
     fn empty(&self) -> Result<ArrayRef> {
-        let (view, _) = self.column.view(self.dictionary);
+        let (view, _) = self.column.view(self.form);
         let field = view
             .schema()
             .fields()

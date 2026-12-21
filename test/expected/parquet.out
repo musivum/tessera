@@ -996,6 +996,79 @@ SELECT differ('SELECT i, bad FROM t_leaves WHERE i <> 5 AND i <> 3500',
                             0
 (1 row)
 
+-- The same strings, their chunks leaving the dictionary for
+-- DELTA_BYTE_ARRAY pages, each value its start shared with the one
+-- before and the rest: read with 64-bit offsets, as views of 32-bit
+-- offsets into the values a read rebuilds would wrap past 4 GiB. With
+-- Tessera off and on, against the heap table.
+SELECT parquet_test_write(:'dir' || '/delta.parquet', json_build_object(
+    'group_rows', 2000, 'page_rows', 100, 'dictionary', true, 'dictionary_bytes', 4096,
+    'encoding', 'delta_byte_array',
+    'columns', json_build_array(
+      json_build_object('name', 'i', 'type', 'int32',
+        'values', (SELECT json_agg(i ORDER BY i) FROM generate_series(0, 3999) i)),
+      json_build_object('name', 's', 'type', 'bytes', 'values',
+        (SELECT json_agg(leaves_json(leaves_value(i, false)) ORDER BY i)
+         FROM generate_series(0, 3999) i)),
+      json_build_object('name', 'bad', 'type', 'bytes', 'values',
+        (SELECT json_agg(leaves_json(leaves_value(i, true)) ORDER BY i)
+         FROM generate_series(0, 3999) i))))::text);
+ parquet_test_write 
+--------------------
+ 
+(1 row)
+
+\set delta :dir '/delta.parquet'
+CREATE FOREIGN TABLE t_delta (i int, s text, bad text) SERVER pq OPTIONS (files :'delta');
+CREATE FOREIGN TABLE t_delta_bytes (i int, s bytea, bad bytea) SERVER pq OPTIONS (files :'delta');
+CREATE TABLE delta_queries (name text, of_file text, of_heap text);
+INSERT INTO delta_queries VALUES
+    ('bytea', 'SELECT i, s, bad FROM t_delta_bytes',
+     $q$SELECT i, convert_to(s, 'UTF8'), bad FROM h_leaves$q$),
+    ('text', 'SELECT i, s FROM t_delta', 'SELECT i, s FROM h_leaves'),
+    ('grouped', 'SELECT s, count(*) FROM t_delta GROUP BY s',
+     'SELECT s, count(*) FROM h_leaves GROUP BY s'),
+    ('under a clause', $q$SELECT i, s FROM t_delta WHERE s LIKE '%0%'$q$,
+     $q$SELECT i, s FROM h_leaves WHERE s LIKE '%0%'$q$);
+SET tessera.enable = off;
+SELECT name, differ(of_file, of_heap) AS rows_differ FROM delta_queries ORDER BY name;
+      name      | rows_differ 
+----------------+-------------
+ bytea          |           0
+ grouped        |           0
+ text           |           0
+ under a clause |           0
+(4 rows)
+
+SELECT sqlstate_of('SELECT bad FROM t_delta') AS bad_bytes;
+ bad_bytes 
+-----------
+ 22021
+(1 row)
+
+RESET tessera.enable;
+SELECT scans_of('SELECT s FROM t_delta') AS through,
+       checked_by($q$SELECT i, s FROM t_delta WHERE s LIKE '%0%'$q$) AS checked_by;
+            through            | checked_by 
+-------------------------------+------------
+ Custom Scan (TessParquetScan) | source
+(1 row)
+
+SELECT name, differ(of_file, of_heap) AS rows_differ FROM delta_queries ORDER BY name;
+      name      | rows_differ 
+----------------+-------------
+ bytea          |           0
+ grouped        |           0
+ text           |           0
+ under a clause |           0
+(4 rows)
+
+SELECT sqlstate_of('SELECT bad FROM t_delta') AS bad_bytes;
+ bad_bytes 
+-----------
+ 22021
+(1 row)
+
 -- spec: parquet-fdw/Options refused
 -- A column compressed by a codec other than Snappy is refused, its
 -- neighbours planned.
@@ -4420,11 +4493,11 @@ DROP FOREIGN TABLE t_files, t_owned, t_plain, t_none, t_gzip, t_types, t_drop, t
     t_one_more, t_clauses, t_far_seconds, t_mixed, t_eight_groups, t_dated_groups, t_odd_values,
     t_headed_groups, t_fallen_back, t_unsaid, t_unsigned_old, t_unsigned_old_ordered,
     t_unsigned_unordered, t_uncounted, t_strings, t_string_groups, t_empty_groups, t_leaves,
-    t_leaves_bytes, t_pass;
+    t_leaves_bytes, t_delta, t_delta_bytes, t_pass;
 DROP TABLE h_files, h_clickbench, h_mappings, h_windows, h_wide, h_keys, h_asks, h_analyzed,
     h_clauses, h_outer, h_mixed, h_eight_groups, h_dated_groups, h_odd_values, h_fallen_back,
     h_unsigned, h_uncounted, h_strings, h_string_groups, h_empty_groups, h_leaves,
-    leaves_queries, h_pass;
+    leaves_queries, delta_queries, h_pass;
 DROP COLLATION parquet_ci;
 DROP FUNCTION parquet_test_write(text, text), parquet_test_rewrite(text, bool, bool, bool, int, int),
     parquet_test_head_dictionaries(text), parquet_test_replace(text, text, text),

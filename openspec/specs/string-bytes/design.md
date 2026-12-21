@@ -171,8 +171,10 @@ characters, so the check can be made for many rows at once:
   a value with a byte at or above 0x80 by the full check of UTF-8.
 - Every other case reads the rows asked one by one through the plan, as
   a `Datum` is made: a dictionary with a value that fails, a window that
-  fails its pass, a value past PostgreSQL's size, an offset or an index
-  that does not hold, `varchar(n)`, trusted text and `bytea`. So a row
+  fails its pass, a plain window of a chunk with pages of
+  `DELTA_BYTE_ARRAY`, read with 64-bit offsets rather than views, a
+  value past PostgreSQL's size, an offset or an index that does not
+  hold, `varchar(n)`, trusted text and `bytea`. So a row
   that fails fails at its row with its `Datum`'s error, and a row not
   asked never fails a query.
 

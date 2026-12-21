@@ -9,9 +9,12 @@ use arrow_schema::{DataType, Field, Schema};
 use datum_arrow::{PgType, ReadOptions, ReadPlan, TextBytes, Unit};
 use parquet::arrow::arrow_reader::{ArrowReaderMetadata, ArrowReaderOptions};
 use parquet::basic::{
-    Compression, ConvertedType, LogicalType, Repetition, TimeUnit as ParquetUnit, Type as Physical,
+    Compression, ConvertedType, Encoding, LogicalType, Repetition, TimeUnit as ParquetUnit,
+    Type as Physical,
 };
-use parquet::file::metadata::{FileMetaData, ParquetMetaData, RowGroupMetaData};
+use parquet::file::metadata::{
+    ColumnChunkMetaData, FileMetaData, ParquetMetaData, RowGroupMetaData,
+};
 use parquet::schema::types::{ColumnDescriptor, SchemaDescriptor, Type};
 
 use crate::error::{
@@ -81,6 +84,21 @@ pub struct MappedColumn {
     /// The view of a chunk read as a dictionary, the plan of its arrays
     /// and the plan of its values, plain `LargeBinary`.
     dictionary_view: Option<(ArrowReaderMetadata, ReadPlan, ReadPlan)>,
+    /// The view of a chunk of bytes read with 64-bit offsets, and the
+    /// plan of its arrays: where a chunk lists `DELTA_BYTE_ARRAY`.
+    offsets_view: Option<(ArrowReaderMetadata, ReadPlan)>,
+}
+
+/// How the reader reads a chunk of a column.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Form {
+    /// As a dictionary array, where the column has a view of one.
+    Dictionary,
+    /// Plain, strings as views into the pages.
+    Plain,
+    /// Plain, strings with 64-bit offsets, where the column has a view of
+    /// them.
+    Offsets,
 }
 
 impl MappedColumn {
@@ -117,12 +135,31 @@ impl MappedColumn {
     }
 
     /// The reader's view of the footer for the column, and the plan of
-    /// what it reads: a chunk of bytes with a dictionary page read as a
-    /// dictionary array where `dictionary` says.
-    pub(crate) fn view(&self, dictionary: bool) -> (&ArrowReaderMetadata, &ReadPlan) {
-        match (&self.dictionary_view, dictionary) {
-            (Some((view, plan, _)), true) => (view, plan),
+    /// what it reads, in `form`; the plain view where the column has no
+    /// view of that form.
+    pub(crate) fn view(&self, form: Form) -> (&ArrowReaderMetadata, &ReadPlan) {
+        match (form, &self.dictionary_view, &self.offsets_view) {
+            (Form::Dictionary, Some((view, plan, _)), _) => (view, plan),
+            (Form::Offsets, _, Some((view, plan))) => (view, plan),
             _ => (&self.view, &self.plan),
+        }
+    }
+
+    /// The form the reader reads `chunk` of the column in. A chunk that
+    /// falls back to plain pages is read plain: the crate would build a
+    /// dictionary of each array of its plain pages, hashing every value,
+    /// and a window over two arrays would merge their dictionaries. A
+    /// plain chunk that lists `DELTA_BYTE_ARRAY` is read with 64-bit
+    /// offsets: the crate rebuilds such values into one buffer a read,
+    /// and a view's 32-bit offset into it wraps past 4 GiB, naming
+    /// another value.
+    pub(crate) fn form(&self, chunk: &ColumnChunkMetaData) -> Form {
+        if crate::stats::through_dictionary(chunk) != Some(false) {
+            Form::Dictionary
+        } else if lists_delta(chunk) {
+            Form::Offsets
+        } else {
+            Form::Plain
         }
     }
 
@@ -202,6 +239,23 @@ pub fn map_column(file: &ParquetFile, request: &ColumnRequest<'_>) -> Result<Map
     } else {
         None
     };
+    let delta = file_type == FileType::Bytes
+        && metadata
+            .row_groups()
+            .iter()
+            .any(|group| lists_delta(group.column(leaf)));
+    let offsets_view = if delta {
+        let view = view_of(
+            metadata,
+            leaf,
+            &descr,
+            file_type,
+            Some(DataType::LargeBinary),
+        )?;
+        Some((view, ReadPlan::new(&DataType::LargeBinary, pg, options)?))
+    } else {
+        None
+    };
     Ok(MappedColumn {
         leaf,
         file_type,
@@ -209,7 +263,13 @@ pub fn map_column(file: &ParquetFile, request: &ColumnRequest<'_>) -> Result<Map
         plan,
         view,
         dictionary_view,
+        offsets_view,
     })
+}
+
+/// Whether `chunk` lists `DELTA_BYTE_ARRAY` among its encodings.
+fn lists_delta(chunk: &ColumnChunkMetaData) -> bool {
+    chunk.encodings_mask().is_set(Encoding::DELTA_BYTE_ARRAY)
 }
 
 /// The leaf and the top-level field of the column named `name`.
