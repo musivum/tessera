@@ -1,6 +1,5 @@
 [workspace]
 members = [
-    "crates/alloc-count",
     "crates/datum-arrow",
     "crates/pg-regex",
     "crates/tessera-parquet",
@@ -11,7 +10,6 @@ members = [
     "crates/tessera-core",
     "crates/tessera-capi",
     "crates/tessera-kernels",
-    "crates/tessera-testing",
     "tools/tessera-ab",
     "tools/tessera-bench",
     "tools/tessera-crosscheck",
@@ -80,8 +78,13 @@ relkernels = { path = "crates/relkernels", version = "0.1.0" }
 relspill = { path = "crates/relspill" }
 tessera-core = { path = "crates/tessera-core" }
 tessera-kernels = { path = "crates/tessera-kernels" }
-tessera-testing = { path = "crates/tessera-testing" }
 tessera-pgtool = { path = "tools/tessera-pgtool" }
+# Test helpers shared by the repositories of musivum, never published.
+# The lock is their one pin, so no `rev`: `cargo update -p edgecases`
+# moves both. Not submodules, which would pin a second time and make
+# every clone and every job of CI fetch them.
+alloc-count = { git = "https://github.com/musivum/testkit" }
+edgecases = { git = "https://github.com/musivum/testkit" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

@@ -195,8 +195,9 @@ jobs:
   # examples, a dry run of its publishing with relhash, the crates of the
   # workspace it links, as its contract asks ("Free of Tessera"), and its
   # public API against the snapshot beside its spec. Its tests take their
-  # values from tessera-testing, which packing leaves out, so they run
-  # here and not from the packed files. It is not published.
+  # values from edgecases, a git dependency of the tests that packing
+  # leaves out, so they run here and not from the packed files. It is
+  # not published.
   relkernels:
     name: relkernels alone (ubuntu-24.04)
     needs: changes

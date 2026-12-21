@@ -28,7 +28,7 @@ proptest.workspace = true
 # allocates; without it, as in the crate's package alone, it runs the
 # same calls uncounted.
 [target.'cfg(count_allocations)'.dev-dependencies]
-alloc-count = { path = "../alloc-count" }
+alloc-count.workspace = true
 
 [lints]
 workspace = true

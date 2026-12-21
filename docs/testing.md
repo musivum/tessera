@@ -82,10 +82,10 @@ make rust-check    # formatting, Clippy, debug and release tests
 cargo doc --workspace --no-deps --open
 ```
 
-Property tests (proptest, with the strategies of
-`crates/tessera-testing`) draw new cases on every run;
-`PROPTEST_CASES=10000` runs more of them and `PROPTEST_RNG_SEED=<n>`
-repeats one run. A failing case shrinks to a small one and is kept,
-committed so that every later run replays it first: in `<test
-file>.proptest-regressions` beside the test, or under the crate's
-`proptest-regressions/`.
+Property tests (proptest, with the strategies of `edgecases` from
+[musivum/testkit](https://github.com/musivum/testkit)) draw new cases
+on every run; `PROPTEST_CASES=10000` runs more of them and
+`PROPTEST_RNG_SEED=<n>` repeats one run. A failing case shrinks to a
+small one and is kept, committed so that every later run replays it
+first: in `<test file>.proptest-regressions` beside the test, or under
+the crate's `proptest-regressions/`.

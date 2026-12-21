@@ -656,9 +656,9 @@ mod proofs;
 
 #[cfg(test)]
 mod tests {
+    use edgecases::property;
     use proptest::collection::vec;
     use proptest::prelude::*;
-    use tessera_testing::property;
 
     use super::*;
 

@@ -25,13 +25,13 @@ pmu.workspace = true
 proptest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tessera-testing.workspace = true
+edgecases.workspace = true
 
 # With --cfg count_allocations the test of allocations of the entry points
 # of regular expressions (tests/regexp_alloc.rs) counts each thread's
 # allocations through it; without it, the same calls run uncounted.
 [target.'cfg(count_allocations)'.dev-dependencies]
-alloc-count = { path = "../alloc-count" }
+alloc-count.workspace = true
 
 [lints]
 workspace = true

@@ -26,31 +26,31 @@ commits.
 
 One pull request into `main`, CI green on it.
 
-- [ ] 3.1 The workspace: the root `Cargo.toml`, `rust-toolchain.toml`,
+- [x] 3.1 The workspace: the root `Cargo.toml`, `rust-toolchain.toml`,
       `clippy.toml`, `Cargo.lock`, `.gitignore`, `LICENSE`; the crates'
       manifests inherit from it. Check: `cargo test --locked`; `cargo
       clippy --locked --all-targets -- -D warnings`;
       `RUSTDOCFLAGS=-Dwarnings cargo doc --locked --no-deps`; `cargo fmt
       --check`
-- [ ] 3.2 The rename of `tessera-testing` to `edgecases`: the folder,
+- [x] 3.2 The rename of `tessera-testing` to `edgecases`: the folder,
       the package's name, its documentation. Check: as 3.1
-- [ ] 3.3 `README.md`, `CONTRIBUTING.md`, `AGENTS.md`. Check: lines of
+- [x] 3.3 `README.md`, `CONTRIBUTING.md`, `AGENTS.md`. Check: lines of
       72 columns
-- [ ] 3.4 CI: one job on `ubuntu-24.04` with the checks of 3.1, actions
+- [x] 3.4 CI: one job on `ubuntu-24.04` with the checks of 3.1, actions
       pinned by commit. Check: CI on the pull request
-- [ ] 3.5 Maintainer: the pull request merged; then the ruleset of
+- [x] 3.5 Maintainer: the pull request merged; then the ruleset of
       `main`: a pull request, the CI job required, a linear history, no
       deletion, no force push.
 
 ## 4. Tessera
 
-- [ ] 4.1 PR A: the rule "Free of Tessera and of PostgreSQL" of
+- [x] 4.1 PR A: the rule "Free of Tessera and of PostgreSQL" of
       `openspec/specs/pg-regex/contract.md` says `alloc-count` in place
       of "the workspace's `alloc-count`"; nothing else. Check:
       `SPECS_BASE=origin/main .github/scripts/check-specs.sh`, which
       warns of the changed rule; CI
-- [ ] 4.2 Maintainer: PR A merged.
-- [ ] 4.3 PR B, the switch, after 3.5 and 4.2: `alloc-count` and
+- [x] 4.2 Maintainer: PR A merged.
+- [x] 4.3 PR B, the switch, after 3.5 and 4.2: `alloc-count` and
       `edgecases` in `workspace.dependencies` as git dependencies on
       `musivum/testkit`; the seven manifests with `.workspace = true`;
       `tessera_testing` to `edgecases` in the 29 files, then `cargo

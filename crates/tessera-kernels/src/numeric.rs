@@ -215,8 +215,8 @@ pub fn special(data: &[u8]) -> Option<Special> {
 #[cfg(test)]
 mod tests {
     use anyhow::Result;
+    use edgecases::{decimal_parts, property};
     use proptest::prelude::*;
-    use tessera_testing::{decimal_parts, property};
 
     use crate::decimal::MAX_SCALE;
 
