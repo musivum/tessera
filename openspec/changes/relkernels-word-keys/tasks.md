@@ -9,7 +9,7 @@ the check named in a task comes on top.
 
 ## 2. The constant
 
-- [ ] 2.1 `#[doc(hidden)]` on `SetValue::WORD_KEYS`, with the reason
+- [x] 2.1 `#[doc(hidden)]` on `SetValue::WORD_KEYS`, with the reason
       in its documentation; the module `set` describes the bound
       without a link to it, and when a word is compared whole, in its
       documentation and in that of `in_set`; the listing of the public
