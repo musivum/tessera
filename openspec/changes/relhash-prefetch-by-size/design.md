@@ -236,8 +236,8 @@ rules: the sizes, the bound, the choice and the close.
   `crates/relhash/src/table/writer.rs`: the choice once a call.
 - `crates/tessera-capi/benches/support/tabling_large.rs`: the sizes,
   the creating find or insert and the gather.
-- `openspec/specs/relhash/design.md`,
-  `openspec/specs/relhash/contract.md`: the hint and the forecast.
+- `openspec/specs/relhash/design.md`: the hint; the forecast is in the
+  contract of `relhash`, kept with the crate in `musivum/relblocks`.
 
 ## Tests
 

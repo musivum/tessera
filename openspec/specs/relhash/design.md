@@ -1543,10 +1543,15 @@ it, and when a module of the list holds none. The paths are under
 
 ## The forecast, probed
 
-The contract of `relhash`, [contract.md](contract.md), names the changes
-the crate is likely to see and what each would touch. A probe makes such
-a change on a branch that is never merged and counts the parts and the
-interfaces it touched.
+The contract of `relhash` names the changes the crate is likely to see
+and what each would touch. It is kept with the crate, in
+[relblocks](https://github.com/musivum/relblocks/blob/main/openspec/specs/relhash/contract.md);
+the rules of Tessera's code around the crate, and the halves of the
+forecast that name it, are in the contract of
+[hash-table](../hash-table/contract.md). A probe makes such a change on
+a branch that is never merged and counts the parts and the interfaces it
+touched. Where a probe below went past the forecast of Tessera's side,
+that forecast names what the probe found.
 
 - **A prefetch hint for x86-64.** One module of the crate, the vertical
   probe's; no interface; no code of Tessera. As the forecast says.
