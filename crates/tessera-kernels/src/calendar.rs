@@ -1073,9 +1073,9 @@ mod proofs;
 #[cfg(test)]
 mod tests {
     use anyhow::Result;
+    use edgecases::property;
     use proptest::prelude::*;
     use proptest::sample::select;
-    use tessera_testing::property;
 
     use super::*;
 

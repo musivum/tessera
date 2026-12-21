@@ -1284,14 +1284,14 @@ mod tests {
         let column = (0..=130_usize).prop_flat_map(|nrows| {
             (
                 proptest::collection::vec(
-                    proptest::option::weighted(0.9, tessera_testing::int8_digits()),
+                    proptest::option::weighted(0.9, edgecases::int8_digits()),
                     nrows,
                 ),
                 proptest::collection::vec(any::<u64>(), nrows.div_ceil(64)),
                 any::<bool>(),
             )
         });
-        tessera_testing::property(column, |(values, asked, wide)| -> anyhow::Result<()> {
+        edgecases::property(column, |(values, asked, wide)| -> anyhow::Result<()> {
             let nrows = values.len();
             let words: Vec<u64> = values
                 .iter()

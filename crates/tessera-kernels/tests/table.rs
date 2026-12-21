@@ -11,6 +11,7 @@
 #![deny(unsafe_code)]
 
 use anyhow::{Result, ensure};
+use edgecases::{flags, int8_digits, integer, nrows, property, values, words};
 use proptest::prelude::*;
 use tessera_core::{ColumnReader, ColumnView, RowMask, RowMaskView};
 use tessera_kernels::accumulate::{self, ExtremeSlot, Fold, Slot, SumSlot};
@@ -24,7 +25,6 @@ use tessera_kernels::ops::ArithmeticError;
 use tessera_kernels::table::{
     CHUNK_HEADER, Cursor, KeySource, Matches, MatchesView, OwnedTable, Table, TableConfig,
 };
-use tessera_testing::{flags, int8_digits, integer, nrows, property, values, words};
 
 /// Chunks of the tests: small, so that most tables span several.
 const CHUNK: usize = 4096;

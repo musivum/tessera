@@ -19,6 +19,7 @@
 use std::alloc::{Layout, alloc, dealloc};
 use std::ptr::{self, NonNull};
 
+use edgecases::{property, words};
 use pg_regex::{CallError, Captures, Cases, Class, Classes, Options, Regex, Replacement};
 use proptest::prelude::*;
 use tessera_capi::c::{
@@ -31,7 +32,6 @@ use tessera_capi::c::{
     tess_text_starts_with,
 };
 use tessera_kernels::varlena;
-use tessera_testing::{property, words};
 
 mod support;
 use support::{unset, unset2};

@@ -14,11 +14,11 @@ mod support;
 use std::mem::MaybeUninit;
 
 use anyhow::Result;
+use edgecases::{integer, property};
 use tessera_capi::{DatumIntColumn, DenseIntColumn};
 use tessera_core::{ColumnReader, RowMaskView};
 use tessera_kernels::count::count;
 use tessera_kernels::{int32, int64};
-use tessera_testing::{integer, property};
 
 use support::{Storage, Width, batches};
 

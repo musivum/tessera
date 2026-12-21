@@ -12,10 +12,10 @@
 
 use std::mem::MaybeUninit;
 
+use edgecases::{Int, flags, nrows, values, words};
 use proptest::prelude::*;
 use tessera_capi::{DatumIntColumn, DenseIntColumn, FromDatum};
 use tessera_core::RowMaskView;
-use tessera_testing::{Int, flags, nrows, values, words};
 
 /// An integer width of the representations.
 pub trait Width: Int + FromDatum + Ord {

@@ -9,13 +9,13 @@
 )]
 
 use anyhow::{Result, ensure};
+use edgecases::{bounded_sum, decimal_parts, flags, nrows, property};
 use proptest::prelude::*;
 use tessera_core::{RowMask, RowMaskView};
 use tessera_kernels::decimal::{
     self, Decimal, ExtremeState, ExtremeValue, MAX_READ_SCALE, Offer, Partial, Partials, SUM_BOUND,
     Special, Sum, SumState, Term,
 };
-use tessera_testing::{bounded_sum, decimal_parts, flags, nrows, property};
 
 fn selection(selected: &[bool]) -> Vec<u64> {
     words(selected.len(), |row| selected[row])

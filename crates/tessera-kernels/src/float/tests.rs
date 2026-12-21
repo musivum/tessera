@@ -1,7 +1,7 @@
 use anyhow::Result;
+use edgecases::{flags, nrows, property, words};
 use proptest::prelude::*;
 use proptest::sample::select;
-use tessera_testing::{flags, nrows, property, words};
 
 use super::*;
 

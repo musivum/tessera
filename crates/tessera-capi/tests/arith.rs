@@ -15,12 +15,12 @@ mod support;
 use std::mem::MaybeUninit;
 
 use anyhow::Result;
+use edgecases::{integer, property, small, words};
 use proptest::prelude::*;
 use tessera_capi::{DatumIntColumn, DenseIntColumn};
 use tessera_core::{ColumnReader, RowMask, RowMaskView};
 use tessera_kernels::ops::{ArithOp, ArithmeticError};
 use tessera_kernels::{int32, int64};
-use tessera_testing::{integer, property, small, words};
 
 use support::{Batch, Storage, Width, batches};
 

@@ -9,6 +9,7 @@
 use std::cmp::Ordering;
 
 use anyhow::Result;
+use edgecases::{flags, integer, nrows, property, words};
 use proptest::collection::vec;
 use proptest::prelude::*;
 use proptest::sample::select;
@@ -17,7 +18,6 @@ use tessera_kernels::order;
 use tessera_kernels::sort::KeyKind;
 use tessera_kernels::sort::{MAX_ITEM_WORDS, SortKey, item_words, run_words, sort_items};
 use tessera_kernels::table::{Batch, KeySource, OwnedTable, TableConfig};
-use tessera_testing::{flags, integer, nrows, property, words};
 
 /// Chunks of the tests: small, so that most row sets span several.
 const CHUNK: usize = 4096;

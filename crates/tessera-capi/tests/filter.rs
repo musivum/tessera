@@ -12,11 +12,11 @@
 mod support;
 
 use anyhow::Result;
+use edgecases::{edge, integer, property, words};
 use proptest::prelude::*;
 use tessera_core::{ColumnReader, RowMask};
 use tessera_kernels::ops::CompareOp;
 use tessera_kernels::{int32, int64};
-use tessera_testing::{edge, integer, property, words};
 
 use support::{Batch, Storage, Width, batches};
 
