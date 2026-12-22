@@ -367,6 +367,16 @@ blocks, the second after `crosscheck-limit-ties`.
 - `parquet-dynamic-filters`: Groups of rows of a Parquet file skipped
   by a hash join's keys and a top-N's bound
 
+From the comparison with gg_duckdb on 2026-12-22, an extension that
+runs parts of Greengage's plans in DuckDB, embedded in each backend.
+The maintainer has not placed them. The comparison also named
+`parquet-codecs` above.
+
+- `greengage-segment-faults`: Faults on one segment, held by
+  isolation tests
+- `bench-tpcds-redset`: TPC-DS and Redset as tools beside
+  `tessera-tpch`
+
 ## Entries
 
 ### regexp-class-sets-cache
@@ -941,7 +951,12 @@ takes only the codecs the reader decodes.
   files are smaller than Snappy's; the reader refuses such a file now.
 - **Known:** zstd needs a crate with a library in C, which the policy
   of external crates weighs; the reader's own decoder of Snappy is
-  proved by Kani, a second decoder would want the same.
+  proved by Kani, a second decoder would want the same. Greengage 7
+  links libzstd for its append-only tables (`USE_ZSTD` in its
+  `pg_config.h`), so there the library is in the process already; a
+  PostgreSQL configured `--with-zstd` links it too. The comparison
+  with gg_duckdb on 2026-12-22 named this gap again: gg_duckdb reads
+  zstd, GZIP and the other codecs through DuckDB.
 - **Depends on:** nothing.
 - **Capabilities:** parquet-fdw, parquet-copy
 - **Size:** one pull request a codec.
@@ -4767,6 +4782,84 @@ top-N's bound. From the comparison with pg_vexec on 2026-12-06.
 - **Capabilities:** parquet-fdw, key-filter, join-hash, sort
 - **Size:** an OpenSpec change: behavior seen in `EXPLAIN`, the C API
   of the key filter, and a measurement plan.
+
+### greengage-segment-faults
+
+Faults on one segment, held by isolation tests. From the comparison
+with gg_duckdb on 2026-12-22.
+
+- **What:** On Greengage, Tessera's injection points become points of
+  the core's fault injector, which `gp_inject_fault` drives on a chosen
+  segment. A suite of isolation2, Greengage's tests of several sessions
+  at once, holds one segment at a point and checks each way a query
+  ends there:
+  - a cancel while one segment is held inside a node;
+  - an ERROR raised at the third batch of one segment alone;
+  - a LIMIT that the other segments satisfy while one is held, so that
+    the held node is squelched, also with a Motion between it and the
+    LIMIT;
+  - a `statement_timeout` that ends the held query;
+  - a node's expression that calls a function whose own query runs
+    Tessera's nodes.
+
+  After each case the next query of the same session gives the core's
+  answer.
+- **Why:** On Greengage `INJECTION_POINT` compiles to nothing
+  (`include/compat/pg17/utils/injection_point.h`), so the points the
+  PostgreSQL suites hold are absent there. Greengage's suite ends a
+  query early only by `statement_timeout`, in `memory.sql`, for the
+  workfiles. The squelch of TessAgg, TessHashJoin and TessSort runs on
+  the segments, and no test holds a segment while the others finish.
+  gg_duckdb keeps such a suite, `isolation2/` of its repository: six
+  cases on one point before each batch of a leaf.
+- **Known:** Greengage compiles its fault injector by default
+  (`--enable-debug-extensions`), and an extension's point is
+  `SIMPLE_FAULT_INJECTOR(name)` under `#ifdef FAULT_INJECTOR`. A fault
+  of Greengage has a name and no argument, where Tessera's points share
+  the name `tessera-batch` and differ by the argument, so the name on
+  Greengage joins the two. isolation2 builds in the core's source tree;
+  gg_duckdb points its makefile at the tree by a variable.
+  `phase-injection-points` is the PostgreSQL side of the same idea.
+- **Depends on:** nothing.
+- **Capabilities:** greengage, ci
+- **Size:** one pull request: the points on Greengage and the suite.
+
+### bench-tpcds-redset
+
+TPC-DS and Redset as tools beside `tessera-tpch`. From the comparison
+with gg_duckdb on 2026-12-22.
+
+- **What:** Two workloads beside TPC-H and ClickBench, each a tool of
+  `tools/` with its loader and its queries, run with Tessera on and off
+  as `tessera-tpch` runs, and checked by their answers:
+  - TPC-DS: the 99 queries of the kit at SF1, on PostgreSQL and on
+    Greengage, there on the schema of the Greengage kit
+    (`dimoffon/TPC-DS`): column tables compressed with zstd, the facts
+    partitioned by date.
+  - Redset: the 19 queries gg_duckdb wrote over Amazon Redshift's
+    published statistics of statements (van Renen et al., VLDB 2024),
+    one wide fact table of integers, times, flags and strings.
+
+  The report gives each query's share of time in the core's nodes.
+- **Why:** TPC-H and ClickBench have no window function, no `ROLLUP`
+  and no ordered-set aggregate. `window-functions` and `merge-join`
+  wait for measured facts to choose between them, and
+  `remaining-expression-forms` has no measured case; TPC-DS and Redset
+  give them some. Redset mixes short selective statements with full
+  scans, as a warehouse does, and calls `date_trunc` and
+  `count(DISTINCT)`, which Tessera leaves to the core in some forms.
+- **Known:** gg_duckdb's repository has both: `bench/tpcds` loads the
+  Greengage kit's flat files through gpfdist, and `bench/redset` loads
+  50 provisioned clusters and the serverless tier, 74.7 M and 8.2 M
+  rows, in about 25 minutes. Its loader reads Redset's Parquet files
+  through gg_duckdb's own wrapper; whether Tessera's wrapper reads
+  their codec is not checked. A pass of Redset's queries with DuckDB
+  off took 224 s on one laptop, so a run within the five minutes of
+  `docs/measuring.md` takes a part of the queries, or fewer clusters.
+  The licences of the kit and of Redset's data are not checked.
+- **Depends on:** nothing.
+- **Capabilities:** bench, tools
+- **Size:** a pull request a workload.
 
 ## Not placed: the maintainer decides
 
