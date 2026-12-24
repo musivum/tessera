@@ -598,6 +598,8 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 [[package]]
 name = "relhash"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "76a57689cab0f98a7a9cb1d2a944f2b7008b9efb4c7fe13c2182b41c70476d13"
 dependencies = [
  "loom",
 ]
@@ -605,6 +607,8 @@ dependencies = [
 [[package]]
 name = "relkernels"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5c342daca631e4edac634bd126a16fa40ba43567c251c1ce3658683ec9b013f6"
 dependencies = [
  "anyhow",
  "memchr",

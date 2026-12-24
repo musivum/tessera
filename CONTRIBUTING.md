@@ -69,9 +69,12 @@ ask".
   settings.
 - `kernels/`: `tessera_kernels`, batch functions, linked with the Rust
   kernels.
-- `crates/`: the Rust kernels of any engine (`relkernels`) and of
-  PostgreSQL (`tessera-kernels`), their C entry points (`tessera-capi`),
-  the hash table (`relhash`), the spill format, the shared core.
+- `crates/`: the Rust kernels of PostgreSQL (`tessera-kernels`), the C
+  entry points (`tessera-capi`), the shared core, the reader of Parquet
+  files and the regular expressions. The kernels of any engine
+  (`relkernels`), the hash table (`relhash`) and the spill (`relspill`)
+  live in their own repository, github.com/musivum/relblocks, and come
+  from crates.io: see "Work on a crate of relblocks".
 - `tools/`: measuring and checking tools: `tessera-ab`,
   `tessera-bench`, `tessera-clickbench`, `tessera-crosscheck`,
   `tessera-tpch`, and the stack frames of a built library
@@ -104,13 +107,13 @@ On Greengage, `make installcheck` runs its own suites on a running
 cluster, without a temporary instance:
 [docs/greengage.md](docs/greengage.md#testing).
 
-`make rust-loom` runs the model of the shared hash table, `make
-crosscheck` random queries with Tessera on and off. CI runs all of these
-and more ([ci.yml](.github/workflows/ci.yml)), the fuzz targets of
-`relhash` ([fuzz.yml](.github/workflows/fuzz.yml)), and the mutants of a
-pull request's changed lines ([mutants.yml](.github/workflows/mutants.yml)):
-only Rust tests judge a mutant, so an entry point needs a Rust test of
-its own.
+`make rust-loom` runs the model of the ranges of a file that processes
+reserve, `make crosscheck` random queries with Tessera on and off. CI
+runs all of these and more ([ci.yml](.github/workflows/ci.yml)), the
+fuzz targets of the crates ([fuzz.yml](.github/workflows/fuzz.yml)), and
+the mutants of a pull request's changed lines
+([mutants.yml](.github/workflows/mutants.yml)): only Rust tests judge a
+mutant, so an entry point needs a Rust test of its own.
 Every night CI also runs the random queries with a new seed, under the
 sanitizers too, the suites against PostgreSQL's master of that night,
 and each fuzz target for twenty minutes
@@ -124,6 +127,52 @@ operation, a `Result` in place of a scan or, under `ANALYZE`, a
 Function Scan goes through `explain_neutral`
 (`test/sql/include/core_neutral.sql`): the cores name or print these
 parts apart, and one expected file serves them all.
+
+## Work on a crate of relblocks
+
+`relhash`, `relspill` and `relkernels` are released from
+[musivum/relblocks](https://github.com/musivum/relblocks), by its own
+CONTRIBUTING.md, and `main` here takes them from crates.io alone: it
+names no branch, no path and no revision of that repository. A change
+that needs both repositories, such as a kernel and its caller here, goes
+so:
+
+1. A branch of `relblocks` holds the crate's half.
+2. A branch here builds over it by a patch in `Cargo.toml` and in
+   `crates/tessera-parquet/fuzz/Cargo.toml`, a workspace of its own,
+   each with the crates it uses:
+
+   ```toml
+   [patch.crates-io]
+   relhash = { path = "../relblocks/crates/relhash" }
+   ```
+
+   Cargo reads a path from the folder of its `Cargo.toml`, so the fuzz
+   workspace names `../../../../relblocks/crates/relhash`.
+
+   For CI the patch names the commit instead of the path, `git =
+   "https://github.com/musivum/relblocks", rev = "..."`, so that the
+   suites, the sanitizers and the random queries run over the crate's
+   half before it is released. `cargo update -p relhash` in each
+   workspace moves the lock, and `cargo metadata` shows where a crate
+   comes from: Cargo only warns of a patch it does not use, as for a
+   version the manifest does not accept. For a break the branch names
+   the new version in the manifests first. The patch is never merged.
+3. The crate's half is reviewed, merged and released.
+4. The branch here drops the patch, takes the release by `cargo update
+   -p <crate>` in each workspace that uses it, and is merged against it.
+
+A measurement of a change of a crate names the two checkouts of
+`relblocks` over one revision of Tessera:
+[docs/measuring.md](docs/measuring.md).
+
+A link to a file of `relblocks` names a tag or a whole commit, never a
+branch. `check-specs.sh` follows these links when `RELBLOCKS` names a
+checkout of it, as in CI:
+
+```sh
+RELBLOCKS=../relblocks .github/scripts/check-specs.sh
+```
 
 ## When work needs an OpenSpec change
 

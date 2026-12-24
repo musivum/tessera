@@ -16,9 +16,9 @@ root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
 failures=0
 
-mkdir -p "$root/.github" "$root/crates/relhash"
+mkdir -p "$root/.github" "$root/crates/tessera-core"
 cp .github/entry-points.txt "$root/.github/"
-printf 'name = "relhash"\n' > "$root/crates/relhash/Cargo.toml"
+printf 'name = "tessera-core"\n' > "$root/crates/tessera-core/Cargo.toml"
 awk '!/^#/ && NF { print "void " $1 "(void);\nvoid " $1 "(void) {}" }' \
     .github/entry-points.txt > "$root/entry_points.c"
 "${CC:-cc}" -c -o "$root/entry_points.o" "$root/entry_points.c"
@@ -65,35 +65,39 @@ fault "a class misspelled" 's/^(tess_table_probe\s+)batch\b/$1bach/' \
 fault "the line of an entry point a macro makes" 's/^tess_int4_filter .*\n//' \
     "tess_int4_filter: defined by a library, not in"
 
-# A C function of a crate of the workspace under another name, in an
-# object named as rustc names a crate's: the list's names do not show it.
+# A C function of a crate under another name, in an object named as rustc
+# names a crate's: the list's names do not show it. The crate is one of
+# the workspace, or relhash, which has no folder here.
 printf 'void other_entry(void);\nvoid other_entry(void) {}\n' > "$root/other.c"
-"${CC:-cc}" -c -o "$root/relhash-0.relhash.0-cgu.0.rcgu.o" "$root/other.c"
-cp "$root/libentry_points.a" "$root/libwith_other.a"
-ar rcs "$root/libwith_other.a" "$root/relhash-0.relhash.0-cgu.0.rcgu.o"
-if (cd "$root" && sh "$script" libwith_other.a > out 2>&1); then
-    echo "test-check-entry-points: a function not named tess_: the check passed"
-    failures=$((failures + 1))
-elif ! grep -q "other_entry: a C function of the crate relhash, not named tess_" "$root/out"; then
-    echo "test-check-entry-points: a function not named tess_: no message in:"
-    cat "$root/out"
-    failures=$((failures + 1))
-fi
+for crate in tessera_core relhash; do
+    object="$root/$crate-0.$crate.0-cgu.0.rcgu.o"
+    "${CC:-cc}" -c -o "$object" "$root/other.c"
+    cp "$root/libentry_points.a" "$root/libwith_other.a"
+    ar rcs "$root/libwith_other.a" "$object"
+    if (cd "$root" && sh "$script" libwith_other.a > out 2>&1); then
+        echo "test-check-entry-points: a function of $crate not named tess_: the check passed"
+        failures=$((failures + 1))
+    elif ! grep -q "other_entry: a C function of the crate $crate, not named tess_" "$root/out"; then
+        echo "test-check-entry-points: a function of $crate not named tess_: no message in:"
+        cat "$root/out"
+        failures=$((failures + 1))
+    fi
+done
 
 # A volatile read in a crate's file fails the check, and passes in the
 # file of tessera-capi that reads the flag of a pending interrupt.
-mkdir -p "$root/crates/relhash/src" "$root/crates/tessera-capi/src/c"
+mkdir -p "$root/crates/tessera-core/src" "$root/crates/tessera-capi/src/c"
 read='    unsafe { core::ptr::read_volatile(pending) }'
-printf '%s\n' "$read" > "$root/crates/relhash/src/lib.rs"
+printf '%s\n' "$read" > "$root/crates/tessera-core/src/lib.rs"
 if check; then
     echo "test-check-entry-points: a volatile read elsewhere: the check passed"
     failures=$((failures + 1))
-elif ! grep -q "crates/relhash/src/lib.rs:1: a volatile read outside" "$root/out"; then
+elif ! grep -q "crates/tessera-core/src/lib.rs:1: a volatile read outside" "$root/out"; then
     echo "test-check-entry-points: a volatile read elsewhere: no message in:"
     cat "$root/out"
     failures=$((failures + 1))
 fi
-mv "$root/crates/relhash/src/lib.rs" "$root/crates/tessera-capi/src/c/pieces.rs"
+mv "$root/crates/tessera-core/src/lib.rs" "$root/crates/tessera-capi/src/c/pieces.rs"
 if ! check; then
     echo "test-check-entry-points: a volatile read in the file of the flag fails:"
     cat "$root/out"

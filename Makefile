@@ -58,8 +58,6 @@ rust-check:
 	$(CARGO) clippy --workspace --all-targets --locked -- -D warnings
 	$(CARGO) test --workspace --locked
 	$(CARGO) test --workspace --locked --release
-	$(CARGO) test --locked -p relhash --no-default-features
-	RUSTDOCFLAGS="-D warnings" $(CARGO) doc --locked -p relhash --no-default-features --no-deps
 	$(CARGO) clippy --locked -p pg-regex-check --all-targets --features steps -- -D warnings
 	$(CARGO) test --locked -p pg-regex-check --features steps
 
@@ -68,13 +66,14 @@ rust-check:
 rust-mutants:
 	$(CARGO) mutants --workspace --jobs 4
 
-# The loom models of the hash table's concurrent protocol, in relhash, of
-# the phases, rounds and words of a spill over it, in relspill, and of the
-# ranges of a Parquet file that processes reserve, in tessera-parquet; a
-# target directory of its own, since --cfg loom rebuilds every crate.
+# The loom model of the ranges of a Parquet file that processes reserve,
+# in tessera-parquet; a target directory of its own, since --cfg loom
+# rebuilds every crate. The models of the hash table's concurrent protocol
+# and of a spill over it run in the crates' own repository,
+# github.com/musivum/relblocks.
 rust-loom:
 	RUSTFLAGS="--cfg loom" LOOM_MAX_PREEMPTIONS=3 CARGO_TARGET_DIR=target/loom \
-		$(CARGO) test -p relhash -p relspill -p tessera-parquet --lib --release --locked loom::
+		$(CARGO) test -p tessera-parquet --lib --release --locked loom::
 
 rust-clean:
 	$(CARGO) clean

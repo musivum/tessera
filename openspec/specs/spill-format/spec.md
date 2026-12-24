@@ -295,7 +295,8 @@ bytes, SHALL refuse one.
 #### Scenario: An expanded value refused by the append of columns
 - **WHEN** `tess_spill_columns_append` is given an expanded value,
   read-only or read-write, after a plain one in the same row
-- **THEN** it refuses the call and copies nothing
+- **THEN** it refuses the call with the host's own reason in its
+  status, not the rule of the spill that met it, and copies nothing
 - **Verified by:**
   `crates/tessera-capi/tests/spill.rs::rows_of_datums_append_to_a_chunk_of_columns`
 
@@ -337,6 +338,16 @@ load or show.
   reads into the reader's own buffers; the buffers handed over keep
   their values after the next load, and a reader freed holds none
 - **Verified by:** `test/sql/spill.sql::tessera_test_spill_columns`
+
+#### Scenario: A chunk the host cannot give
+- **WHEN** a row that `tess_spill_columns_append_partitioned` appends
+  asks for a chunk of columns by a number that fits in a reference,
+  and the host cannot give that chunk: one that is gone, or one past
+  the chunks it was given
+- **THEN** it refuses the call with the host's own reason in its
+  status, not the rule of the spill that met it
+- **Verified by:**
+  `crates/tessera-capi/tests/table.rs::rows_of_70_words_append_by_partition`
 
 ### Requirement: A set writes one temporary file
 A set of spilled blocks (`TessSpill`) SHALL write one temporary file,
@@ -407,6 +418,11 @@ A file set that is used again, by a node that runs anew in the same
 query, MUST be reset first: `tess_spill_shared_reset` SHALL delete every
 participant's file, so that nothing of the earlier use is read.
 
+A partition on disk that one participant takes alone SHALL be joined
+by that participant alone, as the actions of the crate's machine say:
+split, or read in pieces when it does not fit the participant's room,
+no record read apart from the values it refers to.
+
 The format has no mark of a finished file. The caller ensures that a
 participant's file is opened only after that participant finished its
 set, and that the opener finished its own.
@@ -448,6 +464,14 @@ serial set, MUST be refused as a misuse.
   `test/sql/spill.sql::tessera_test_spill_sqlstate(46)`;
   `test/sql/spill.sql::tessera_test_spill_sqlstate(47)`;
   `test/sql/join.sql::spec: spill-format/Bounds agreed by the participants`
+
+#### Scenario: A partition joined alone
+- **WHEN** a shared join spills a partition whose values are larger
+  than a participant's room, and one participant takes it alone
+- **THEN** that participant alone joins it, split or in pieces, and the
+  join gives the rows it gives without Tessera
+- **Verified by:**
+  `test/sql/join.sql::spec: spill-format/A partition joined alone`
 
 #### Scenario: A file without its lists
 - **WHEN** a participant's file ends without a trailer, the trailer's
@@ -522,6 +546,14 @@ set closes its open readers, which the caller MUST NOT use afterwards.
   `test/sql/spill.sql::tessera_test_spill_sqlstate(15)`;
   `test/sql/spill.sql::tessera_test_spill_sqlstate(19)`
 
+#### Scenario: Values longer than a chunk read back
+- **WHEN** a join that spills alone keeps values longer than any of its
+  chunks
+- **THEN** the values read back under the bounds their set gives, and
+  the join gives the rows it gives without Tessera
+- **Verified by:**
+  `test/sql/join.sql::spec: spill-format/Values longer than a chunk read back`
+
 ### Requirement: The memory of a set
 `tess_spill_memory` SHALL give the bytes of the regions a set holds now:
 until the set is finished, its write buffer, the buffer through which a
@@ -539,3 +571,21 @@ holds none.
   reader is open and is 0 again when it is closed; the chunk reads back
   as it was written
 - **Verified by:** `test/sql/spill.sql::tessera_test_spill_memory`
+
+### Requirement: Every layout of the spill's header checked at load
+Beyond the sizes and offsets that "The C API over the crate" names,
+the kernels' module SHALL compare with the library, when it loads,
+every constant of `tessera/spill.h` that mirrors one of `relspill`,
+such as `TESS_SPILL_COLUMNS_PLACE_BITS` and
+`TESS_SPILL_COLUMNS_MAX_WORDS`, the alignment of every type of it
+that mirrors one of the crate, the opaque buffers of a machine's state
+among them, and the offset of each field of `TessSpillEntry`. It
+SHALL refuse a library that differs in any of them.
+
+#### Scenario: A layout of the spill's header that differs
+- **WHEN** the library gives, for one of these constants or types,
+  another value or alignment than the header, or another size or
+  offset of a field of `TessSpillEntry`
+- **THEN** the kernels' module refuses to load
+- **Verified by:**
+  `test/sql/kernels.sql::tessera_test_kernels_layout_refuses`

@@ -45,7 +45,8 @@ named here says, and SHALL return the crate's error as a status, as
   records";
 - `tess_table_probe`, `tess_table_next_match`, `tess_table_gather`,
   `tess_table_gather_scattered`, `tess_table_gather_words`,
-  `tess_table_gather_key` and `tess_table_payloads`: "Looking rows up";
+  `tess_table_gather_key`: "Looking rows up"; `tess_table_payloads`:
+  "The payloads of a batch";
 - `tess_table_link_grouped` and `tess_table_next_in_group`: "Linking
   records";
 - `tess_table_find_or_insert`, `tess_table_regrow`, `tess_table_scan`
@@ -514,3 +515,23 @@ results whole with the rows it keeps.
   its status
 - **Verified by:**
   `crates/tessera-capi/tests/counts.rs::the_count_filter_entry_points_size_fill_and_probe`
+
+### Requirement: Every layout of the table's header checked at load
+Beyond the constants that "The C API over the crate" names, the
+kernels' module SHALL compare with the library, when it loads, every
+constant of `tessera/table.h` that mirrors one of `relhash` or
+`relspill`, such as `TESS_TABLE_MAX_CHUNKS` and
+`TESS_TABLE_MAX_CHUNK_LEN` of the first and `TESS_BUILD_COUNTER_WORDS`
+of the second, the size and the alignment
+of every struct of it that mirrors a type of a crate, and the offset
+of each field of such a struct, all of which `tess_table_layout`
+gives. A struct that C keeps opaque, such as
+`TessBuildParticipant`, is compared by its size and alignment alone.
+It SHALL refuse a library that differs in any of them.
+
+#### Scenario: A layout of the table's header that differs
+- **WHEN** the library gives, for one of these constants or structs,
+  another value, size, alignment or offset of a field than the header
+- **THEN** the kernels' module refuses to load
+- **Verified by:**
+  `test/sql/kernels.sql::tessera_test_kernels_layout_refuses`

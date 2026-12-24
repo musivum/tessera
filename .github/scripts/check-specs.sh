@@ -21,9 +21,8 @@
 #    of a pull request when SPECS_BASE names it.
 # 8. The checks of contracts' rules that are scripts of their own:
 #    check-masks.sh, no crate but relhash defines a mask of rows;
-#    check-trust.sh, every read of a table's blocks in relhash is marked
-#    as a trust point of its design; check-greengage.sh, no code names
-#    Greengage and none builds a Motion.
+#    check-greengage.sh, no code names Greengage and none builds a
+#    Motion.
 # 9. Every link to a requirement, `spec.md#requirement-` and the
 #    requirement's anchor, in any file of the repository, names a
 #    requirement of that spec, in openspec/specs/ or in an open change.
@@ -349,7 +348,6 @@ fi
 
 .github/scripts/check-contracts.sh ${SPECS_BASE:+"$SPECS_BASE"} || fail=1
 .github/scripts/check-masks.sh || fail=1
-.github/scripts/check-trust.sh || fail=1
 .github/scripts/check-greengage.sh || fail=1
 
 echo "check-specs: $total scenarios, $review review only, $pending pending"

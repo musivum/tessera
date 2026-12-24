@@ -3013,7 +3013,6 @@ SELECT join_same($$SELECT jsp.s, jsb.t, jsb.n FROM jsp JOIN jsb ON jsp.k = jsb.k
  17107 rows, hash a15b33f6ce1da529228e12fecd74b017
 (1 row)
 
--- spec: relspill/Values longer than a chunk
 -- spec: spill-format/Values longer than a chunk read back
 -- Values of up to 130 kB, longer than any chunk of the join: each goes
 -- to disk in a chunk of values of its own, and reads back by the longest
@@ -4891,7 +4890,6 @@ SELECT join_same($$SELECT jsp.s, jsskew.w FROM jsp JOIN jsskew ON jsp.k = jsskew
  180000 rows, hash ed669e9f0bc82792f00f220274071704
 (1 row)
 
--- spec: relspill/A partition taken alone
 -- spec: spill-format/A partition joined alone
 -- One key held by 2000 inner rows of 1 kB of text, among 2000 rows of
 -- other keys: its partition has few records but some 2 MB of values,
