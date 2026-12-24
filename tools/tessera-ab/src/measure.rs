@@ -27,6 +27,15 @@ pub struct Options {
     /// they are.
     #[arg(long, value_name = "REF", default_value = "WORKTREE")]
     pub candidate: String,
+    /// A checkout of the repository relblocks to build the base over: its
+    /// tracked files as they are, in the place of the published relhash,
+    /// relspill and relkernels.
+    #[arg(long, value_name = "DIR", requires = "candidate_relblocks")]
+    pub base_relblocks: Option<PathBuf>,
+    /// The candidate's checkout of relblocks, of the same versions as the
+    /// base's.
+    #[arg(long, value_name = "DIR", requires = "base_relblocks")]
+    pub candidate_relblocks: Option<PathBuf>,
     /// A family of bench/pg (anyagg, join, sort, ...); several are measured
     /// one after the other.
     #[arg(long, value_name = "FAMILY", required = true)]
@@ -152,20 +161,30 @@ pub fn run(repo: &Path, options: &Options) -> Result<u8> {
         std::env::var("PG_SYSROOT").ok().as_deref(),
     );
     let builds = runs.join("ab-builds");
-    let base = cached(
-        Snapshot::capture(repo, &options.base, root.join("base"))?,
-        &builds,
-        &variables,
+    let checkouts = options
+        .base_relblocks
+        .as_deref()
+        .zip(options.candidate_relblocks.as_deref());
+    let [base, candidate] = Snapshot::sides(
+        repo,
+        [&options.base, &options.candidate],
+        [root.join("base"), root.join("candidate")],
+        checkouts,
     )?;
-    let candidate = if options.base == options.candidate {
-        base.duplicate(root.join("candidate"))?
+    // One source against itself keeps a build of its own on each side.
+    let one_source = base.source_sha256 == candidate.source_sha256;
+    let base = cached(base, &builds, &variables)?;
+    let candidate = if one_source {
+        candidate
     } else {
-        cached(
-            Snapshot::capture(repo, &options.candidate, root.join("candidate"))?,
-            &builds,
-            &variables,
-        )?
+        cached(candidate, &builds, &variables)?
     };
+    // A configuration of Cargo above the kept builds could patch the crates
+    // there, though none did where the sides were taken.
+    if checkouts.is_some() {
+        base.check_relblocks()?;
+        candidate.check_relblocks()?;
+    }
     for (side, snapshot) in [("base", &base), ("candidate", &candidate)] {
         println!(
             "{side}: {} in {}",
@@ -588,6 +607,23 @@ mod tests {
             ),
         )?;
         Ok((repo, run.with_extension("sh.calls")))
+    }
+
+    #[test]
+    fn both_sides_name_a_checkout_of_relblocks_or_neither() -> Result<()> {
+        let parse = |args: &[&str]| {
+            Cli::try_parse_from(
+                ["ab", "--base", "HEAD", "--family", "win"]
+                    .iter()
+                    .chain(args),
+            )
+        };
+        assert!(parse(&["--base-relblocks", "a"]).is_err());
+        assert!(parse(&["--candidate-relblocks", "b"]).is_err());
+        let options = parse(&["--base-relblocks", "a", "--candidate-relblocks", "b"])?.options;
+        assert_eq!(options.base_relblocks.as_deref(), Some(Path::new("a")));
+        assert_eq!(options.candidate_relblocks.as_deref(), Some(Path::new("b")));
+        Ok(())
     }
 
     #[test]

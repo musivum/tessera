@@ -262,7 +262,7 @@ Tessera's PR B, after 6.2, from the `main` that holds PR A.
       `make installcheck`; on a branch never merged, each new probe with
       its value changed, and one type with its alignment alone changed,
       built and installed, fails the load
-- [ ] 7.6 `--base-relblocks DIR --candidate-relblocks DIR`, both or
+- [x] 7.6 `--base-relblocks DIR --candidate-relblocks DIR`, both or
       neither, in `tessera-pgtool`'s snapshot, given by `tessera-bench`
       for its programs, counts, `--disasm` and `--module`, and by
       `tessera-ab`: after a side's snapshot, or its duplicate for one

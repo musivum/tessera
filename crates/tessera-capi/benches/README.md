@@ -342,6 +342,47 @@ Several processes give several states, and the minimum over all their
 blocks is the operation's cost in the best state seen. The full set runs
 in about a hundred seconds.
 
+### A change of relblocks
+
+The crates `relhash`, `relspill` and `relkernels` live in the repository
+[relblocks](https://github.com/musivum/relblocks), and Tessera takes them
+from crates.io. A change of a crate is measured before it is released:
+each side names a checkout of relblocks, and is built over its files in
+the place of the published crates. The two options go together, with the
+counts, with `--disasm` and with `--module`:
+
+```sh
+# One revision of Tessera, two checkouts: the change is the crate's.
+git -C ../relblocks worktree add --detach ../relblocks-base origin/main
+cargo run --locked -p tessera-bench -- --base WORKTREE \
+  --base-relblocks ../relblocks-base --candidate-relblocks ../relblocks
+```
+
+To measure a change of Tessera's own code over an unreleased crate, both
+options name one checkout, and `--base` the other revision of Tessera.
+
+A side takes the checkout's tracked files as they are, committed or not:
+a new file is left out until `git add`. They go under `relblocks/` of the
+side's snapshot, whose manifest patches the three crates with them and
+whose lock Cargo updates for the three alone. The report gives the
+commit of each checkout beside Tessera's, with `-dirty` when its files
+differ from it.
+
+A measured change raises no version. The two checkouts hold one version
+of each crate, and the release that raises it is a commit of its own
+after the measured ones. The run fails before it builds when
+
+- the checkouts hold different versions of a crate;
+- a crate comes from another place than its side's checkout: from
+  crates.io, as when Tessera's manifest does not accept the checkout's
+  version, from a path in Tessera, or from a patch in the `.cargo` of a
+  folder above;
+- a checkout changes the lock beyond the three crates, as a new
+  dependency does;
+- the manifests or the locks of the checkouts differ, in a comparison of
+  the benchmark programs without `--same-crate`, as for two revisions of
+  Tessera.
+
 ### Machine code instead of counters
 
 A change meant to leave the hot loops alone (a refactoring, a panic path
