@@ -6,6 +6,10 @@ CREATE FUNCTION tessera_test_kernels_layout()
 RETURNS boolean
 AS :'kernels_test', 'tessera_test_kernels_layout'
 LANGUAGE C STRICT;
+CREATE FUNCTION tessera_test_kernels_layout_refuses()
+RETURNS integer
+AS :'kernels_test', 'tessera_test_kernels_layout_refuses'
+LANGUAGE C STRICT;
 CREATE FUNCTION tessera_test_kernels_filter()
 RETURNS boolean
 AS :'kernels_test', 'tessera_test_kernels_filter'
@@ -53,6 +57,9 @@ LANGUAGE C STRICT;
 SELECT tessera_test_kernels_layout() AS layout \gset
 \echo :layout
 t
+SELECT tessera_test_kernels_layout_refuses() AS layout_refuses \gset
+\echo :layout_refuses
+114
 SELECT tessera_test_kernels_filter() AS filter \gset
 \echo :filter
 t
@@ -86,6 +93,7 @@ t
 SELECT tessera_test_kernels_report();
 ERROR:  injected panic
 DROP FUNCTION tessera_test_kernels_layout();
+DROP FUNCTION tessera_test_kernels_layout_refuses();
 DROP FUNCTION tessera_test_kernels_filter();
 DROP FUNCTION tessera_test_kernels_filter_int8();
 DROP FUNCTION tessera_test_kernels_errors();
