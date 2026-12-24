@@ -15,15 +15,15 @@ use tessera_capi::c::{
     GROUP_BELOW_SIZE, GROUP_DONE, GROUP_EMIT, GROUP_EVENT_ROWS_OFFSET, GROUP_EVENT_SIZE,
     GROUP_FLUSH, GROUP_FULL, GROUP_GROWN, GROUP_HOST_NDISK_OFFSET, GROUP_HOST_SIZE, GROUP_INNER,
     GROUP_INPUT_END, GROUP_LEVEL_DONE, GROUP_MACHINE_SIZE, GROUP_MADE, GROUP_MERGE, GROUP_NEXT,
-    GROUP_PARAMS_SIZE, GROUP_PARAMS_SPLIT_ROOM_OFFSET, GROUP_PARTIAL, GROUP_SENT, GROUP_SPILL,
-    GROUP_SPLIT, GROUP_START, GROUP_WEIGH, GROUP_WEIGHED, GROUP_WRITE, GroupAction, GroupBelow,
-    GroupEvent, GroupHost, GroupParams, ROWS_ACTION_SIZE, ROWS_ACTION_TABLE_OFFSET, ROWS_DONE,
-    ROWS_EVENT_SIZE, ROWS_FREEZE, ROWS_GROWN, ROWS_HOST_SIZE, ROWS_LEVEL_DONE, ROWS_MACHINE_SIZE,
-    ROWS_NEXT, ROWS_PARAMS_LEAST_OFFSET, ROWS_PARAMS_SIZE, ROWS_READ, ROWS_WRITTEN, RowsAction,
-    RowsEvent, RowsHost, RowsParams, RowsTable, SpillLevel, SpillPlan, SpillShape, Status,
-    tess_group_below, tess_group_init, tess_group_layout, tess_group_step, tess_rows_init,
-    tess_rows_layout, tess_rows_read, tess_rows_step, tess_spill_expected, tess_spill_plan,
-    tess_table_spill_add_bytes,
+    GROUP_PARAMS_SIZE, GROUP_PARAMS_SPLIT_ROOM_OFFSET, GROUP_PARTIAL, GROUP_REST, GROUP_SENT,
+    GROUP_SPILL, GROUP_SPLIT, GROUP_START, GROUP_WEIGH, GROUP_WEIGHED, GROUP_WRITE, GroupAction,
+    GroupBelow, GroupEvent, GroupHost, GroupParams, ROWS_ACTION_SIZE, ROWS_ACTION_TABLE_OFFSET,
+    ROWS_DONE, ROWS_EVENT_SIZE, ROWS_FREEZE, ROWS_GROWN, ROWS_HOST_SIZE, ROWS_LEVEL_DONE,
+    ROWS_MACHINE_SIZE, ROWS_NEXT, ROWS_PARAMS_LEAST_OFFSET, ROWS_PARAMS_SIZE, ROWS_READ, ROWS_REST,
+    ROWS_WRITTEN, RowsAction, RowsEvent, RowsHost, RowsParams, RowsTable, SpillLevel, SpillPlan,
+    SpillShape, Status, tess_group_below, tess_group_init, tess_group_layout, tess_group_step,
+    tess_rows_init, tess_rows_layout, tess_rows_read, tess_rows_step, tess_spill_expected,
+    tess_spill_plan, tess_table_spill_add_bytes,
 };
 
 /// The words of a machine.
@@ -455,6 +455,19 @@ fn the_group_layout_is_its_types() {
     for (what, size) in sizes {
         assert_eq!(tess_group_layout(what), size, "{what}");
     }
+    // Each type's size, alignment and fields' offsets.
+    let rest: [&[usize]; 6] = [
+        &[160, 8],
+        &[104, 8, 0, 8, 56, 64, 72, 80, 88, 96],
+        &[48, 8, 0, 8, 16, 24, 32, 40],
+        &[72, 8, 0, 4, 8, 12, 16, 24, 32, 40, 48, 56, 64],
+        &[32, 8, 0, 4, 8, 16, 24, 28],
+        &[72, 8, 0, 4, 8, 40],
+    ];
+    let rest = rest.concat().into_iter().chain([0]);
+    for (what, value) in (GROUP_REST..).zip(rest) {
+        assert_eq!(tess_group_layout(what), value, "{what}");
+    }
 }
 
 #[test]
@@ -722,6 +735,19 @@ fn the_rows_layout_is_its_types() {
     ];
     for (what, size) in sizes {
         assert_eq!(tess_rows_layout(what), size, "{what}");
+    }
+    // Each type's size, alignment and fields' offsets.
+    let rest: [&[usize]; 6] = [
+        &[104, 8],
+        &[72, 8, 0, 8, 56, 64],
+        &[16, 8, 0, 8],
+        &[24, 8, 0, 4, 8, 16],
+        &[16, 4, 0, 4, 8, 12],
+        &[56, 8, 0, 4, 8, 40],
+    ];
+    let rest = rest.concat().into_iter().chain([0]);
+    for (what, value) in (ROWS_REST..).zip(rest) {
+        assert_eq!(tess_rows_layout(what), value, "{what}");
     }
 }
 

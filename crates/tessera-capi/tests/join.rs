@@ -18,11 +18,11 @@ use tessera_capi::c::{
     JOIN_FLUSH, JOIN_FULL, JOIN_GROWN, JOIN_HOLD, JOIN_HOST_NROUTES_OFFSET, JOIN_HOST_SIZE,
     JOIN_INNER, JOIN_LEVEL_DONE, JOIN_LOAD, JOIN_MACHINE_SIZE, JOIN_MADE, JOIN_NEXT,
     JOIN_NEXT_PIECE, JOIN_OPEN, JOIN_OUTER_END, JOIN_PARAMS_SIZE, JOIN_PARAMS_TAIL_OFFSET,
-    JOIN_PASS_END, JOIN_PIECE, JOIN_RELEASE, JOIN_SENT, JOIN_SPLIT, JOIN_START, JOIN_TABLE_END,
-    JOIN_TAIL, JOIN_TAIL_END, JOIN_TAKE, JoinAction, JoinBelow, JoinEvent, JoinHost, JoinParams,
-    SpillLevel, SpillPlan, SpillShape, Status, tess_join_below, tess_join_given, tess_join_init,
-    tess_join_layout, tess_join_step, tess_spill_expected, tess_spill_plan,
-    tess_table_spill_add_bytes,
+    JOIN_PASS_END, JOIN_PIECE, JOIN_RELEASE, JOIN_REST, JOIN_SENT, JOIN_SPLIT, JOIN_START,
+    JOIN_TABLE_END, JOIN_TAIL, JOIN_TAIL_END, JOIN_TAKE, JoinAction, JoinBelow, JoinEvent,
+    JoinHost, JoinParams, SpillLevel, SpillPlan, SpillShape, Status, tess_join_below,
+    tess_join_given, tess_join_init, tess_join_layout, tess_join_step, tess_spill_expected,
+    tess_spill_plan, tess_table_spill_add_bytes,
 };
 
 /// The words of a machine.
@@ -765,6 +765,23 @@ fn the_join_layout_is_its_types() {
     ];
     for (what, size) in sizes {
         assert_eq!(tess_join_layout(what), size, "{what}");
+    }
+    // The codes of a route; then each type's size, alignment and fields'
+    // offsets.
+    let rest: [&[usize]; 7] = [
+        &[0, 1, 2],
+        &[248, 8],
+        &[
+            144, 8, 0, 8, 56, 64, 68, 72, 76, 80, 88, 96, 104, 112, 120, 128, 136,
+        ],
+        &[88, 8, 0, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80],
+        &[56, 8, 0, 4, 8, 12, 16, 24, 32, 40, 48],
+        &[32, 8, 0, 4, 8, 16, 24, 28],
+        &[88, 8, 0, 4, 8, 12, 16, 24, 56],
+    ];
+    let rest = rest.concat().into_iter().chain([0]);
+    for (what, value) in (JOIN_REST..).zip(rest) {
+        assert_eq!(tess_join_layout(what), value, "{what}");
     }
     assert_eq!(size_of::<JoinParams>(), 8 * 18);
 }

@@ -12,6 +12,7 @@ use relspill::set::{
 };
 use relspill::{BlockKind, Bounds};
 
+use super::layout::{layout_of, value_of};
 use super::spill::{SpillHeader, SpillLevel, SpillPlan, SpillShape};
 use super::status::{Code, Status, guard};
 use super::table::{output, slots, values};
@@ -422,9 +423,12 @@ pub const SET_LEVEL_SIZE: c_int = 12;
 pub const SET_LEVEL_PARTITIONS_OFFSET: c_int = 13;
 pub const SET_PLAN_SIZE: c_int = 14;
 pub const SET_PLAN_DEEPER_OFFSET: c_int = 15;
+/// From here on the codes of `TessSpillKind`, then the layout of each type
+/// in turn.
+pub const SET_REST: c_int = 16;
 
-/// `tess_spill_set_layout`: the size or offset of a `TessSpillSetLayout`
-/// for the C side's mirrors to check; 0 for another code.
+/// `tess_spill_set_layout`: the value of a `TessSpillSetLayout` for the C
+/// side's mirrors to check; 0 for another code.
 #[unsafe(no_mangle)]
 pub extern "C" fn tess_spill_set_layout(what: c_int) -> usize {
     match what {
@@ -444,7 +448,31 @@ pub extern "C" fn tess_spill_set_layout(what: c_int) -> usize {
         SET_LEVEL_PARTITIONS_OFFSET => offset_of!(SpillLevel, partitions),
         SET_PLAN_SIZE => size_of::<SpillPlan>(),
         SET_PLAN_DEEPER_OFFSET => offset_of!(SpillPlan, deeper),
-        _ => 0,
+        _ => value_of(
+            what,
+            SET_REST,
+            &[
+                &[
+                    BlockKind::Records as usize,
+                    BlockKind::Values as usize,
+                    BlockKind::Columns as usize,
+                ],
+                layout_of!(SpillHeader: kind, number, partition, level, fingerprint, len, packed),
+                layout_of!(
+                    SpillShape: reserve, share, min_chunk, max_chunk, record, min_partitions,
+                    max_partitions
+                ),
+                layout_of!(SpillLevel: expected, limit, shift, at_least, partitions),
+                layout_of!(SpillPlan: chunk_len, words, partitions, shift, below, deeper),
+                layout_of!(Writer),
+                layout_of!(Entry: offset, stored),
+                layout_of!(SpillList: entries, count, slots),
+                layout_of!(SpillRange: region, partition, start, len, at),
+                layout_of!(SpillStep: kind, nranges, need, offset, stored, ranges),
+                layout_of!(Reader),
+                layout_of!(SpillReadStep: kind, pad, at, len, largest, header),
+            ],
+        ),
     }
 }
 

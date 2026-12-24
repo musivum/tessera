@@ -217,10 +217,17 @@ pub const COLUMNS_ROWS_OFFSET: c_int = 1;
 pub const COLUMNS_CAPACITY_OFFSET: c_int = 2;
 /// Where its count of stored words lies.
 pub const COLUMNS_WORDS_OFFSET: c_int = 3;
+/// The bits of a row's place in a reference to it, and the most words
+/// stored for a row.
+pub const COLUMNS_PLACE_BITS: c_int = 4;
+pub const COLUMNS_MAX_WORDS: c_int = 5;
+/// The bits of a value's byte in a reference to it.
+pub const COLUMNS_VALUE_BYTE_BITS: c_int = 6;
 
 /// `tess_spill_columns_layout`: the size or offset of a
-/// `TessSpillColumnsField` of a chunk of columns' header, for the C
-/// side's inline readers to check; 0 for another code.
+/// `TessSpillColumnsField` of a chunk of columns' header, or a constant of
+/// such chunks, for the C side's inline readers to check; 0 for another
+/// code.
 #[unsafe(no_mangle)]
 pub extern "C" fn tess_spill_columns_layout(what: c_int) -> usize {
     match what {
@@ -228,6 +235,9 @@ pub extern "C" fn tess_spill_columns_layout(what: c_int) -> usize {
         COLUMNS_ROWS_OFFSET => columns::ROWS_AT,
         COLUMNS_CAPACITY_OFFSET => columns::CAPACITY_AT,
         COLUMNS_WORDS_OFFSET => columns::WORDS_AT,
+        COLUMNS_PLACE_BITS => spill_columns::PLACE_BITS as usize,
+        COLUMNS_MAX_WORDS => columns::MAX_WORDS,
+        COLUMNS_VALUE_BYTE_BITS => columns::VALUE_BYTE_BITS as usize,
         _ => 0,
     }
 }

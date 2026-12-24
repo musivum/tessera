@@ -9,6 +9,7 @@ use std::mem::{offset_of, size_of};
 use anyhow::{Context, Result, bail, ensure};
 use relspill::sort::{Action, Blocks, Event, Params, Place, Runs};
 
+use super::layout::{layout_of, value_of};
 use super::status::{Code, Status, guard};
 use super::table::output;
 
@@ -238,9 +239,11 @@ pub const RUNS_EVENT_SIZE: c_int = 5;
 pub const RUNS_ACTION_SIZE: c_int = 6;
 pub const RUNS_ACTION_PLACE_OFFSET: c_int = 7;
 pub const RUNS_EVENT_LIMIT_OFFSET: c_int = 8;
+/// From here on the layout of each type in turn.
+pub const RUNS_REST: c_int = 9;
 
-/// `tess_runs_layout`: the size or offset of a `TessRunsLayout` for the
-/// C side's mirrors to check; 0 for another code.
+/// `tess_runs_layout`: the value of a `TessRunsLayout` for the C side's
+/// mirrors to check; 0 for another code.
 #[unsafe(no_mangle)]
 pub extern "C" fn tess_runs_layout(what: c_int) -> usize {
     match what {
@@ -252,6 +255,19 @@ pub extern "C" fn tess_runs_layout(what: c_int) -> usize {
         RUNS_ACTION_SIZE => size_of::<RunsAction>(),
         RUNS_ACTION_PLACE_OFFSET => offset_of!(RunsAction, place),
         RUNS_EVENT_LIMIT_OFFSET => offset_of!(RunsEvent, limit),
-        _ => 0,
+        _ => value_of(
+            what,
+            RUNS_REST,
+            &[
+                layout_of!(Runs),
+                layout_of!(
+                    RunsParams: limit, row, item, chunk, set_runs, max_merge, batch_rows, backward
+                ),
+                layout_of!(RunsBlocks: rows, fan_in, values),
+                layout_of!(RunsEvent: kind, spare, memory, rows, limit),
+                layout_of!(RunsPlace: create, partition),
+                layout_of!(RunsAction: kind, first, count, runs, place),
+            ],
+        ),
     }
 }

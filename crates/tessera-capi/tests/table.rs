@@ -573,7 +573,30 @@ fn the_layout_probes_match_the_types() {
     for (kind, bytes) in (13..).zip(record) {
         assert_eq!(tess_table_layout(kind), bytes, "kind {kind}");
     }
-    assert_eq!(tess_table_layout(20), 0);
+    // The most chunks, their most bytes, the most keys, the words of a
+    // pass's state and those of a build's counters.
+    let constants = [32768, 1 << 20, 16, 5, 4];
+    for (kind, value) in (20..).zip(constants) {
+        assert_eq!(tess_table_layout(kind), value, "kind {kind}");
+    }
+    // The phases of a build, its actions and the phases of a round; then
+    // each type's size, alignment and fields' offsets.
+    let rest: [&[usize]; 10] = [
+        &[0, 1, 2, 3, 4, 5, 6],
+        &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+        &[0, 1, 2, 3, 4],
+        &[24, 8, 0, 8, 16],
+        &[40, 8, 0, 8, 16, 24, 32],
+        &[40, 8, 0, 8, 16, 24, 32],
+        &[40, 8, 0, 8, 12, 16, 24, 32],
+        &[32, 8, 0, 8, 16, 24],
+        &[12, 4],
+        &[48, 8, 0, 8, 16, 24, 32, 40],
+    ];
+    let rest = rest.concat().into_iter().chain([0]);
+    for (kind, value) in (25_u32..).zip(rest) {
+        assert_eq!(tess_table_layout(kind), value, "{kind}");
+    }
 }
 
 #[test]
@@ -3349,7 +3372,12 @@ fn chunks_of_columns_round_trip_through_the_entry_points() -> Result<()> {
     assert_eq!(tess_spill_columns_layout(1), 0);
     assert_eq!(tess_spill_columns_layout(2), 4);
     assert_eq!(tess_spill_columns_layout(3), 8);
-    assert_eq!(tess_spill_columns_layout(99), 0);
+    // The bits of a place, the most words, and the bits of a value's byte.
+    assert_eq!(tess_spill_columns_layout(4), 17);
+    assert_eq!(tess_spill_columns_layout(5), 4096);
+    assert_eq!(tess_spill_columns_layout(6), 32);
+    assert_eq!(tess_spill_columns_layout(7), 0);
+    assert_eq!(tess_spill_columns_layout(-1), 0);
     // A lane of NULL bits at least, one per 64 words; the packed slack a
     // count word and a descriptor per lane.
     assert_eq!(tess_spill_columns_shape(0, 0), 1);

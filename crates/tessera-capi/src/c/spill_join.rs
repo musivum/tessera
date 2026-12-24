@@ -8,9 +8,10 @@ use std::ffi::c_int;
 use std::mem::{offset_of, size_of};
 
 use anyhow::{Context, Result, bail, ensure};
-use relspill::join::{Action, Below, Event, Host, Join, Params, Side, Start};
+use relspill::join::{Action, Below, Event, Host, Join, Params, Route, Side, Start};
 use relspill::plan::Shape;
 
+use super::layout::{layout_of, value_of};
 use super::shared_spill::check_spill_words;
 use super::spill::{SpillPlan, SpillShape};
 use super::status::{Code, Status, guard};
@@ -478,9 +479,12 @@ pub const JOIN_BELOW_SIZE: c_int = 11;
 pub const JOIN_BELOW_SHIFT_OFFSET: c_int = 12;
 pub const JOIN_EVENT_LEN_OFFSET: c_int = 13;
 pub const JOIN_ACTION_OUTER_LEN_OFFSET: c_int = 14;
+/// From here on the codes of `TessJoinRoute`, then the layout of each type
+/// in turn.
+pub const JOIN_REST: c_int = 15;
 
-/// `tess_join_layout`: the size or offset of a `TessJoinLayout` for the C
-/// side's mirrors to check; 0 for another code.
+/// `tess_join_layout`: the value of a `TessJoinLayout` for the C side's
+/// mirrors to check; 0 for another code.
 #[unsafe(no_mangle)]
 pub extern "C" fn tess_join_layout(what: c_int) -> usize {
     match what {
@@ -498,6 +502,31 @@ pub extern "C" fn tess_join_layout(what: c_int) -> usize {
         JOIN_BELOW_SHIFT_OFFSET => offset_of!(JoinBelow, shift),
         JOIN_EVENT_LEN_OFFSET => offset_of!(JoinEvent, len),
         JOIN_ACTION_OUTER_LEN_OFFSET => offset_of!(JoinAction, outer_len),
-        _ => 0,
+        _ => value_of(
+            what,
+            JOIN_REST,
+            &[
+                &[
+                    Route::Probe as usize,
+                    Route::Write as usize,
+                    Route::Answer as usize,
+                ],
+                layout_of!(Join),
+                layout_of!(
+                    JoinParams: limit, shape, outer_words, outer_values, preserve_inner,
+                    unmatched_outer, spare, page, start, target, spilled, resident, tail,
+                    split_room, split_key
+                ),
+                layout_of!(
+                    JoinHost: words, nwords, rows, nrows, total, outer, nouter, disk, ndisk, routes,
+                    nroutes
+                ),
+                layout_of!(
+                    JoinEvent: kind, side, partition, flag, held, rows, estimate, memory, len
+                ),
+                layout_of!(JoinBelow: partition, level, expected, limit, shift, spare),
+                layout_of!(JoinAction: kind, partition, pieces, spare, outer_len, plan, below),
+            ],
+        ),
     }
 }

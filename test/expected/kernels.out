@@ -59,7 +59,7 @@ SELECT tessera_test_kernels_layout() AS layout \gset
 t
 SELECT tessera_test_kernels_layout_refuses() AS layout_refuses \gset
 \echo :layout_refuses
-114
+471
 SELECT tessera_test_kernels_filter() AS filter \gset
 \echo :filter
 t

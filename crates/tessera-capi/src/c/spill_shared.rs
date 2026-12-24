@@ -11,6 +11,7 @@ use anyhow::{Context, Result, bail, ensure};
 use relspill::phases::COUNTER_WORDS;
 use relspill::shared::{Action, Build, Event, Host, Params};
 
+use super::layout::{layout_of, value_of};
 use super::shared_spill::{check_aligned, check_spill_words};
 use super::status::{Code, Status, guard};
 use super::table::{output, stop_word};
@@ -325,10 +326,11 @@ pub const SHARED_HOST_NRESIDENT_OFFSET: c_int = 5;
 pub const SHARED_EVENT_SIZE: c_int = 6;
 pub const SHARED_ACTION_SIZE: c_int = 7;
 pub const SHARED_EVENT_BYTES_OFFSET: c_int = 8;
+/// From here on the layout of each type in turn.
+pub const SHARED_REST: c_int = 9;
 
-/// `tess_shared_build_layout`: the size or offset of a
-/// `TessSharedBuildLayout` for the C side's mirrors to check; 0 for
-/// another code.
+/// `tess_shared_build_layout`: the value of a `TessSharedBuildLayout` for
+/// the C side's mirrors to check; 0 for another code.
 #[unsafe(no_mangle)]
 pub extern "C" fn tess_shared_build_layout(what: c_int) -> usize {
     match what {
@@ -340,6 +342,19 @@ pub extern "C" fn tess_shared_build_layout(what: c_int) -> usize {
         SHARED_EVENT_SIZE => size_of::<SharedBuildEvent>(),
         SHARED_ACTION_SIZE => size_of::<SharedBuildAction>(),
         SHARED_EVENT_BYTES_OFFSET => offset_of!(SharedBuildEvent, bytes),
-        _ => 0,
+        _ => value_of(
+            what,
+            SHARED_REST,
+            &[
+                layout_of!(Build),
+                layout_of!(
+                    SharedBuildParams: start, target, spilled, limit, max_chunks, per_check,
+                    preserve
+                ),
+                layout_of!(SharedBuildHost: counters, spill, nspill, resident, nresident),
+                layout_of!(SharedBuildEvent: kind, flag, value, spare, bytes, blocks, index),
+                layout_of!(SharedBuildAction: kind, partition, flag, spare),
+            ],
+        ),
     }
 }
