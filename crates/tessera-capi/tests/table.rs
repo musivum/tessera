@@ -4076,6 +4076,149 @@ fn a_merge_that_cannot_be_done_fails() -> Result<()> {
     Ok(())
 }
 
+/// A merge through its entry point stops where the chunk for new groups is
+/// full, then where the table holds a record for every two buckets, with
+/// its cursor on the first group not merged, and goes on from there with a
+/// new chunk and a larger index, as the grouping node does.
+#[test]
+fn a_merge_stops_for_a_chunk_then_for_a_larger_index() {
+    const RECORD: usize = 40;
+    const GROUPS: usize = 600;
+    let values: Vec<u64> = (0..GROUPS as u64).collect();
+    let isnull = [false; GROUPS];
+    let column = DatumColumn {
+        struct_size: size_of::<DatumColumn>(),
+        values: values.as_ptr(),
+        isnull: isnull.as_ptr(),
+        nrows: GROUPS as i32,
+        ..DatumColumn::EMPTY
+    };
+    let key = TableKey {
+        kind: 1,
+        column: &raw const column,
+        prepared: ptr::null(),
+    };
+    let hashes: Vec<u32> = (0..GROUPS as u32).map(int32::murmurhash32).collect();
+    // Each row a group of a count of 1: its word of flags, then its state.
+    let payload = [1_u64; 2 * GROUPS];
+    let mut offsets = [0; GROUPS];
+    let mut status = Status::new();
+    // SAFETY: local buffers of the declared sizes, aliased by nothing else,
+    // throughout this test.
+    unsafe {
+        // The first 10 groups in the table, all 600 in the source.
+        let mut table = CTable::new(16, 16);
+        let mut first = [0_u64; GROUPS.div_ceil(64)];
+        first[0] = (1 << 10) - 1;
+        let mut pending = Mask {
+            nrows: GROUPS as i32,
+            bits: first.as_mut_ptr(),
+        };
+        table.insert(
+            CHUNK_HEADER + 16 * RECORD,
+            hashes.as_ptr(),
+            &raw const key,
+            payload.as_ptr().cast(),
+            &raw mut pending,
+            offsets.as_mut_ptr(),
+            true,
+        );
+        table.add_chunk(CHUNK_HEADER + GROUPS * RECORD);
+        let source = table.chunks.len() - 1;
+        let mut every = [u64::MAX; GROUPS.div_ceil(64)];
+        every[GROUPS / 64] = (1 << (GROUPS % 64)) - 1;
+        let mut pending = Mask {
+            nrows: GROUPS as i32,
+            bits: every.as_mut_ptr(),
+        };
+        let code = tess_table_append(
+            table.ptr(),
+            source as i32,
+            16,
+            hashes.as_ptr(),
+            1,
+            &raw const key,
+            payload.as_ptr().cast(),
+            &raw mut pending,
+            offsets.as_mut_ptr(),
+            &raw mut status,
+        );
+        assert_eq!(code, Code::Ok, "{}", status.message());
+        assert_eq!(every, [0; GROUPS.div_ceil(64)], "every group appended");
+
+        // A regrow and a scan read every chunk of the table: an empty one
+        // stands in the source's place for them, as in the node.
+        let source_place = (table.bases[source], table.lens[source]);
+        let mut empty = [0_u64; CHUNK_HEADER / 8];
+        let empty = (empty.as_mut_ptr().cast(), CHUNK_HEADER);
+        let code = tess_table_chunk_init(empty.0, empty.1, &raw mut status);
+        assert_eq!(code, Code::Ok, "{}", status.message());
+        let put = |table: &mut CTable, place: (*mut u8, usize)| {
+            (table.bases[source], table.lens[source]) = place;
+            table.refresh();
+        };
+
+        let (mut from, mut total, mut stops, mut into) = (CHUNK_HEADER, 0, Vec::new(), 0);
+        loop {
+            let kinds = [1];
+            // The counts come unset, as C's variables do.
+            let (merged, stop) = unset2(|merged, stop| {
+                tess_table_combine(
+                    table.ptr(),
+                    source as i32,
+                    &raw mut from,
+                    into,
+                    1,
+                    kinds.as_ptr(),
+                    merged,
+                    stop,
+                    &raw mut status,
+                )
+            });
+            total += merged as usize;
+            assert_eq!(from, CHUNK_HEADER + total * RECORD, "the first not merged");
+            stops.push((stop, total));
+            match stop {
+                0 => break,
+                1 => {
+                    table.add_chunk(CHUNK_HEADER + GROUPS * RECORD);
+                    into = table.chunks.len() as i32 - 1;
+                }
+                _ => {
+                    put(&mut table, empty);
+                    assert_eq!(table.regrow(1024), Code::Ok);
+                    put(&mut table, source_place);
+                }
+            }
+        }
+        // The chunk holds 16 records; 512 are half of 1024 buckets.
+        assert_eq!(stops, [(1, 16), (2, 512), (0, GROUPS)]);
+
+        // Every group once: the 10 the table had count 2, the others 1.
+        put(&mut table, empty);
+        let (mut cursor, mut groups) = (0, [0; GROUPS + 1]);
+        let count = unset(|count| {
+            tess_table_scan(
+                table.ptr(),
+                &raw mut cursor,
+                groups.as_mut_ptr(),
+                groups.len() as i32,
+                count,
+                &raw mut status,
+            )
+        });
+        assert_eq!(count as usize, GROUPS);
+        let mut counts = [0; 3];
+        for &group in &groups[..GROUPS] {
+            let mut record = ptr::null_mut();
+            let code = payload_of(table.ptr(), group, &raw mut record, &raw mut status);
+            assert_eq!(code, Code::Ok, "{}", status.message());
+            counts[record.add(8).cast::<u64>().read_unaligned() as usize] += 1;
+        }
+        assert_eq!(counts, [0, GROUPS - 10, 10]);
+    }
+}
+
 /// Groups of 65 and of 130 aggregates of every kind merge through the C
 /// API, each by its flag in its own word of flags, and a kind unknown past
 /// the 64th or a payload a word short of the aggregates is refused before
