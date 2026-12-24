@@ -6,6 +6,12 @@ reach `main` in four pull requests, as the design's "Steps" says, and a
 fifth closes the change. No code is written before the maintainer
 approves the proposal.
 
+The crate `relhash` lives in its own repository, `musivum/relblocks`,
+since the third pull request. Its half of what is left, the scan that
+stops at the end of a chunk with its proof, is the change
+`relhash-scan-pieces` there, and reaches this change as a release of
+`relhash` (5.3).
+
 Each commit passes `make rust-check` and
 `.github/scripts/check-specs.sh`, run with the version of OpenSpec that
 `ci.yml` names. A commit that changes C passes `make && make install`
@@ -17,8 +23,7 @@ installcheck` names that sequence. The check named in a task
 comes on top. A commit that changes a signature changes every caller,
 every C test module and every Rust test of it, and so builds alone; one
 past 500 lines of production code says so in its message, with that
-reason. A commit that adds a public item of `relhash` updates
-`openspec/specs/relhash/public-api.txt` in the same commit.
+reason.
 
 The words used below:
 
@@ -224,18 +229,19 @@ The words used below:
       proofs of the pieces of the two passes against the model. Check:
       `make rust-loom`; the proofs for `relhash`; `cargo test --locked
       -p relhash`; the diff of the public API; the listing as in 4.1
-- [x] 4.3 The loop macro in `tessera/runtime_loop.h`: the turn with
-      its loop name before every call, the call again while it writes
+- [x] 4.3 The loop macro in `tessera/runtime_loop.h`: the turn with its
+      loop name before every call, the call again while it writes
       `false` to `done`, a check after the last, and an end at a status
-      other than `TESS_OK`; a function of `test/tessera_interrupt_test.c`
-      that runs it over a call in pieces of its own, of one piece, of
-      several and failing at a piece, whose last piece can make a cancel
-      pending, with a counter right after the macro and a check of its
-      own after the counter; its cases in `interrupt_loops`. Check:
-      `make installcheck`; the cases count the calls and the turns each
-      outcome gives; with a cancel at the last piece, of one piece and
-      of several, the error comes and the counter stays 0, and with the
-      macro's last check taken out it counts one
+      other than `TESS_OK`; a function of
+      `test/tessera_interrupt_test.c` that runs it over a call in pieces
+      of its own, of one piece, of several and failing at a piece, whose
+      last piece can make a cancel pending, with a counter right after
+      the macro and a check of its own after the counter; its cases in
+      `interrupt_loops`. Check: `make installcheck`; the cases count the
+      calls and the turns each outcome gives; with a cancel at the last
+      piece, of one piece and of several, the error comes and the
+      counter stays 0, and with the macro's last check taken out it
+      counts one
 - [x] 4.4 The script of 2.3 refuses a volatile read in `crates/` outside
       the one file of `tessera-capi` that will read the flag, with its
       case in `.github/scripts/test-check-entry-points.sh`. Check: the
@@ -307,22 +313,25 @@ The words used below:
       a stop by the flag; the harness that must
       fail, a partition that leaves an item on the wrong side of the
       pivot. Check: the proofs for `tessera-kernels`
-- [ ] 5.3 `relhash`: the scan that stops at the end of a chunk, with the
-      scan of today as that one run to its end over the same cursor; its
-      documentation, the snapshot of the public API, the every-call
-      checks of 4.1 and the fuzz target; its proof over the region that
-      keeps its stores, against the model of a scan that 5.4's harness
-      uses, and of its bound. Check: `cargo test --locked -p relhash`;
-      the proofs for `relhash`; the diff of the public API; the listing
-      as in 4.1
+- [ ] 5.3 The release of `relhash` that holds the scan that stops at the
+      end of a chunk, once `relhash-scan-pieces` of `relblocks` is
+      closed and released: `cargo update -p relhash`; the link of this
+      change's delta of `hash-table` aimed at the requirement in the
+      spec of `relhash` at the release's tag. Check: `cargo metadata
+      --locked` shows `relhash` from crates.io at that version; `make
+      rust-check`; `RELBLOCKS=<checkout>
+      .github/scripts/check-specs.sh`; the listing as in 4.1, with
+      `--same-crate relhash=relhash`
 - [ ] 5.4 The items of a sort in pieces (`order::items`) over the scan
       of 5.3, a fixed count of records within one chunk a piece, with
       the check of its state, the machine generic over its scan and the
-      builder of its errors; the proof, over the model scan of 5.3 and
-      with errors Kani can compile, that its pieces visit every chunk
-      once and write the items of a call in one. Check: `cargo
-      test --locked -p tessera-kernels`; the proofs for
-      `tessera-kernels`
+      builder of its errors. Before the code, the design decides how
+      this proof and the scan's proof in `relblocks` keep one model of a
+      scan: from the published crate under `cfg(kani)`, or as a copy
+      here checked against it. The proof, over that model and with
+      errors Kani can compile, that its pieces visit every chunk once
+      and write the items of a call in one. Check: `cargo test --locked
+      -p tessera-kernels`; the proofs for `tessera-kernels`
 - [ ] 5.5 The entry points of the sort in pieces, in one commit:
       `tess_sort` and `tess_sort_items` through the driver, the sort in
       one call as the machine run to its end; `TESS_SORT_STATE_WORDS`
@@ -340,10 +349,12 @@ The words used below:
       Check: strict Miri; `make installcheck`; the script of 2.3, which
       no longer accepts `whole`; the cases as in 4.5, at the first, the
       last and the one piece
-- [ ] 5.6 The counts of the sort (plan items 2, 3 and 5), against the
-      counts of 2.1; the partition in blocks tuned if the plan's bound
-      asks for it, each try a hypothesis written first. Check: the
-      counts, within the plan's bounds, written into the design
+- [ ] 5.6 The counts of the sort (plan items 2, 3 and 5), against a base
+      counted again with the cases of 2.1 over the published crates,
+      since the counts of 2.1 were taken over the crates of this
+      repository; the partition in blocks tuned if the plan's bound asks
+      for it, each try a hypothesis written first. Check: the counts,
+      within the plan's bounds, written into the design
 - [ ] 5.7 `docs/node.md`, where a single long kernel call is said not to
       be interrupted, `docs/nodes.md`, `docs/table.md` for the calls of
       a sort, `docs/runtime.md` for the loop macro, and
@@ -356,14 +367,13 @@ The words used below:
 ## 6. The close
 
 - [ ] 6.1 `openspec archive bounded-rust-calls`; what this design
-      decided written into the designs of `bounded-calls`,
-      `hash-table` and `relhash`; the contract moved beside the new
-      spec; the roadmap's entry `bounded-rust-calls` removed, and
-      entries added for the simplification of `relhash` that its
-      contract asks for a crossed boundary and for pieces inside a
-      Parquet row group; every `pending` of a "Verified by" and of a
-      "Checked by" replaced by its test or check; the folder that
-      `archive` makes under `openspec/changes/archive/` deleted. Check:
-      `.github/scripts/check-specs.sh`; no folder of the change left
+      decided written into the designs of `bounded-calls` and
+      `hash-table`; the contract moved beside the new spec; the
+      roadmap's entry `bounded-rust-calls` removed, and an entry added
+      for pieces inside a Parquet row group; every `pending` of a
+      "Verified by" and of a "Checked by" replaced by its test or check;
+      the folder that `archive` makes under `openspec/changes/archive/`
+      deleted. Check: `RELBLOCKS=<checkout>
+      .github/scripts/check-specs.sh`; no folder of the change left
 - [ ] 6.2 Open the pull request that closes the change, its description
       as "Closing a change" of CONTRIBUTING.md asks. Check: as 2.10

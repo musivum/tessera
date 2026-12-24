@@ -705,7 +705,8 @@ Will be: a machine whose place is the scan's cursor and the count of
 items written. A piece writes at most a fixed count of items, within
 one chunk; an empty chunk is a piece of its own, so the empty chunks a
 scan skips are pieces too. For it `relhash` gains a scan bounded by
-one chunk: the scan of today stays, as that one run to its end, with
+one chunk, by the change `relhash-scan-pieces` of its repository,
+`musivum/relblocks`: the scan of today stays, as that one repeated over
 the same cursor, so that the records the crate walks stay its own.
 
 ### The passes over a table
@@ -905,8 +906,12 @@ in its documentation.
   `order::items` and the region that keeps its stores is private to
   `relhash`. The scan's contract is short: every record of every chunk
   once and in order, at most one chunk a call, and a cursor that names
-  the next record. The proof of 5.3 shows it of the real scan in
-  `relhash`, and the harness of 5.4 assumes exactly it.
+  the next record. The proof of `relhash-scan-pieces` shows it of the
+  real scan in `relhash`, and the harness of 5.4 assumes exactly it. How
+  the two proofs, in two repositories, keep one model of a scan is open:
+  the harness here may take the model from the published crate under
+  `cfg(kani)`, or keep a copy that a check compares with the crate's.
+  5.4 decides it before its code.
 - **The most pieces of a pass and of the items**: at most the pieces of
   the check, one of the zeroing, one for each chunk and one for each
   `K` records of it, and one of the publication; a harness shows that
@@ -977,8 +982,8 @@ in its documentation.
   its first step, so that a rig that reaches nothing cannot pass; and a
   `kani::cover` for every kind of piece and every outcome.
 
-**Model-checked by loom**, in `crates/relhash/src/table/loom/filter.rs`.
-The claimant of a shared filter adds two chunks, whose records' hashes
+**Model-checked by loom**, in `relhash`'s `table/loom/filter.rs`. The
+claimant of a shared filter adds two chunks, whose records' hashes
 set different bits, in two pieces, while another participant probes.
 The other never finds the filter ready before the second piece, and
 once it is ready both hashes pass. A claimant that stops after the
@@ -991,9 +996,10 @@ first piece leaves a filter that the other never finds ready.
   each state given any words and any count of them.
 - **That the scan's contract proven in `relhash` is the one the items'
   harness in `tessera-kernels` assumes**: `relhash` depends on no crate
-  of Tessera, so the contract is written in both, and the two are
-  compared by reading, in the review of the pull request that changes
-  either.
+  of Tessera and lives in a repository of its own, so the contract is
+  written in both, and the two are compared by reading, in the review of
+  the pull request here that takes a release of `relhash`, unless 5.4
+  finds a check for it.
 - **The C side**: that every call in pieces runs through the loop macro,
   and every loop of L1 to L9 takes its turn. The suite `interrupt_loops`
   marks a cancel pending at the first turn of each, and for a call in
@@ -1144,9 +1150,9 @@ Each step is a pull request.
 2. The driver in `tessera-core`, with its proofs.
 3. The passes P3 to P6 in pieces: `relhash`, its proofs and the loom
    model; `tessera-capi`; the callers; the measurements of the passes.
-4. The sort and its items, P1 and P2, in pieces: `tessera-kernels` and
-   its proofs; the scan of `relhash` bounded by a chunk; `tessera-capi`;
-   the callers; the measurements of the sort.
+4. The sort and its items, P1 and P2, in pieces, over a release of
+   `relhash` with the scan bounded by a chunk: `tessera-kernels` and its
+   proofs; `tessera-capi`; the callers; the measurements of the sort.
 5. The close.
 
 ## Files
@@ -1156,12 +1162,9 @@ Each step is a pull request.
 - `crates/tessera-core/src/pieces.rs`, `pieces/proofs.rs`: the driver.
 - `crates/tessera-kernels/src/sort.rs`, `sort/pieces.rs`,
   `sort/proofs.rs`, `order.rs`: the sort and its items.
-- `crates/relhash/src/table/pass.rs`, `writer.rs`, `bloom.rs`,
-  `mod.rs`, `owned.rs`, `record.rs`, `header.rs`, `proofs.rs`,
-  `loom/filter.rs`, `tests/pass.rs`, `tests/world.rs`,
-  `tests/damage.rs`, `tests/arguments.rs`,
-  `crates/relhash/src/error.rs`, `crates/relhash/fuzz/src/lib.rs`: the
-  passes and their checks.
+- In `musivum/relblocks`, the crate `relhash`: `table/pass.rs` and the
+  modules it serves, their proofs, loom model, tests and fuzz target:
+  the passes and their checks.
 - `crates/tessera-capi/src/c/sort.rs`, `table.rs`, `tests/table.rs`,
   `benches/support/tabling_large.rs`: the entry points;
   `crates/tessera-capi/src/c/pieces.rs`: the words of a state and the

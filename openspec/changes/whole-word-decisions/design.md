@@ -3,7 +3,7 @@
 See proposal.md, "Why", for the motivation. This section gives the
 state of the drivers that shapes the design.
 
-- A word is 64 rows. The kernels of `crates/relkernels` read a
+- A word is 64 rows. The kernels of the crate `relkernels` read a
   column through a reader (`tessera_core::ColumnReader`). A reader
   that exposes the storage of a fully prepared word gives it as a
   block (`word_block`): values and a mask of non-NULL rows (dense), or
@@ -276,21 +276,25 @@ Mac are the maintainer's commands, and the M5 Pro's are relayed.
 
 ## Steps
 
-Three pull requests:
+The drivers live in `musivum/relblocks`, and the benchmarks and the
+reader's fold in Tessera, so the work goes by turns:
 
-1. The density cases, the bounds of the families and of the sets, and
-   the present rows.
-2. The cost of the decision on x86-64, the loops of `count` and of the
-   aggregates, and `as_chunks`.
-3. The fold of a full word in `tessera-capi`, and the close.
+1. Here, the density cases.
+2. In `relblocks`, the bounds of the families and of the sets, and the
+   present rows; then a release, which Tessera takes.
+3. In `relblocks`, the cost of the decision on x86-64 and the loops of
+   `count` and of the aggregates; then a release, which Tessera takes
+   with `as_chunks`.
+4. Here, the fold of a full word in `tessera-capi`, and the close.
+
+A run compares two checkouts of `relblocks` over one revision of
+Tessera for 2 and 3, and two revisions of Tessera over one `relkernels`
+for the columns of `tessera-capi`, so that one side is held fixed.
 
 ## Files
 
-- `crates/relkernels/src/lib.rs`,
-  `crates/relkernels/src/int/`,
-  `crates/relkernels/src/count.rs`,
-  `crates/relkernels/src/cast.rs`,
-  `crates/relkernels/src/set.rs`: the bounds and the decisions.
+- In `musivum/relblocks`, the crate `relkernels`: `lib.rs`, `int/`,
+  `count.rs`, `cast.rs` and `set.rs`: the bounds and the decisions.
 - `crates/tessera-capi/src/column.rs`,
   `crates/tessera-capi/src/column/ints.rs`: the fold of selected words
   and `word_slots`.
@@ -299,8 +303,8 @@ Three pull requests:
 
 ## Tests
 
-- `crates/relkernels/tests/`: a reader that exposes its storage
-  against one that does not, for every family, on both sets.
+- `relkernels`'s tests, in `relblocks`: a reader that exposes its
+  storage against one that does not, for every family, on both sets.
 - `crates/tessera-capi/tests/columns.rs`: the fold of selected words.
 - `crates/tessera-capi/tests/benchmark.rs`: the density cases against
   the fixtures' model.

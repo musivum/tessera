@@ -103,9 +103,10 @@ changes. The change declares `skip_specs: true`.
 ## Impact
 
 - Code:
-  - `crates/relkernels`: the drivers of `int/`, `count`, `cast`
-    and `set`, the bounds in `lib.rs` and `set.rs`, the documentation
-    that gives their reasons;
+  - the crate `relkernels`, in `musivum/relblocks`: the drivers of
+    `int/`, `count`, `cast` and `set`, the bounds in `lib.rs` and
+    `set.rs`, the documentation that gives their reasons; Tessera takes
+    them as releases;
   - `crates/tessera-capi`: `column.rs` (the fold of selected words)
     and `column/ints.rs` (`word_slots`);
   - the benchmark programs: cases of 8, 12, 16, 24 and 32 selected

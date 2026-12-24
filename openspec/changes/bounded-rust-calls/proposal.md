@@ -76,8 +76,11 @@ code. The roadmap's entry `bounded-rust-calls` takes this up.
   model shows that no participant of a shared join finds a Bloom filter
   ready before the one that builds it in pieces is done. What a proof
   cannot reach is named, with what checks it instead.
-- `crates/relhash`, a crate meant for use outside Tessera, gains the
-  resumable forms of its passes over a whole table.
+- `relhash`, a crate meant for use outside Tessera, gains the resumable
+  forms of its passes over a whole table. The crate lives in
+  `musivum/relblocks` since; what is left of its half, the scan that
+  stops at the end of a chunk, is the change `relhash-scan-pieces`
+  there.
 
 Not in this change, with the reasons in the design:
 
@@ -102,28 +105,27 @@ Not in this change, with the reasons in the design:
 - `hash-table`: the entry points of `tessera/table.h` that pass over a
   whole table (regrow, clear a key, the Bloom filter, the shared
   filter's build) work in pieces.
-- `relhash`: the crate's passes over a whole table gain resumable
-  forms, each piece bounded.
 
 ## Impact
 
-- Capabilities: `bounded-calls` (new), `hash-table`, `relhash`.
+- Capabilities: `bounded-calls` (new), `hash-table`.
 - Public headers: `include/tessera/kernels.h`, `table.h`, `sort.h`,
   `kernel_ops.h`, the comments of `runtime_rows.h` and
   `runtime_spill.h`, whose calls can now raise a cancel in the middle
   of their work, and a new header of the runtime,
-  `include/tessera/runtime_loop.h`; the crate API of `relhash` and its
-  snapshot, `openspec/specs/relhash/public-api.txt`.
+  `include/tessera/runtime_loop.h`; the crate API of `relhash`, by its
+  releases.
 - Code: `crates/tessera-core` (the driver), `crates/tessera-kernels`
-  (the sort), `crates/relhash`, `crates/tessera-capi`; in C
+  (the sort), `crates/tessera-capi`; in C
   `runtime/rows.c`, `runtime/spill.c`, the sorts, groupings and joins
   of `nodes/`, `runtime/expr.c`, and `parquet/files.c`, `scan.c`,
   `analyze.c`, `node.c`, `fdw.c` and `options.c`; the order of values
   that `tess_parquet_test` asks, in
   `parquet/tessera_parquet_reader.h` and `crates/tessera-parquet`.
-- Checks: Kani proofs in CI's job `kani` for `tessera-core`,
-  `tessera-kernels` and `relhash`; the loom model of the shared filter;
-  a new CI check of the list of entry points; the suite
+- Checks: Kani proofs in CI's job `kani` for `tessera-core` and
+  `tessera-kernels`, and in `relblocks` for `relhash`, with the loom
+  model of the shared filter; a new CI check of the list of entry
+  points; the suite
   `interrupt_loops` and the Parquet suite `parquet_cancel`, and the
   suites `table`, `rows` and `kernels_module` of the changed C test
   modules, on PostgreSQL master, 19 and 18.

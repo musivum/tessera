@@ -6,21 +6,22 @@
 `tess_table_regrow`, `tess_table_clear_key`, `tess_table_bloom` and
 `tess_table_try_build_bloom` SHALL be calls in pieces, as the
 requirement "A call in pieces" of the spec of `bounded-calls` says, each
-over the resumable form of its pass that the spec of `relhash` names. A
-piece SHALL be a check of chunks' headers, the zeroing of an index or a
-filter in one go, at most a fixed count of records within one chunk,
-or the publication of a shared filter; the checks of every chunk SHALL
-come before the pass's first change. A
-regrowth, a cleared key and a filter of one join SHALL be the work of
-the table's one writer: until the call that ends the pass, no other
-call SHALL use the table, and a pass left half done, by an error or a
-cancel, SHALL leave a table that no call may use, released with the
-query. The shared build SHALL be the work of the one
-participant that claims the filter: it changes no byte of the table,
-the others MAY read the table between its pieces, and SHALL find the
-filter not ready until the call that ends the build publishes it; a
-build left half done SHALL leave the table as it was and a filter that
-no participant finds ready.
+over the resumable form of its pass that the requirement of the same
+name of
+[relhash](https://github.com/musivum/relblocks/blob/97a5f0642a227f803e48a9cd4142c2d544bcf94d/openspec/changes/relhash-scan-pieces/specs/relhash/spec.md#requirement-the-passes-over-a-whole-table-in-pieces)
+promises. A piece SHALL be a check of chunks' headers, the zeroing of an
+index or a filter in one go, at most a fixed count of records within one
+chunk, or the publication of a shared filter; the checks of every chunk
+SHALL come before the pass's first change. A regrowth, a cleared key and
+a filter of one join SHALL be the work of the table's one writer: until
+the call that ends the pass, no other call SHALL use the table, and a
+pass left half done, by an error or a cancel, SHALL leave a table that
+no call may use, released with the query. The shared build SHALL be the
+work of the one participant that claims the filter: it changes no byte
+of the table, the others MAY read the table between its pieces, and
+SHALL find the filter not ready until the call that ends the build
+publishes it; a build left half done SHALL leave the table as it was and
+a filter that no participant finds ready.
 
 #### Scenario: A regrowth stopped at every piece
 - **WHEN** a grouping regrows its table through calls that each stop
@@ -65,7 +66,8 @@ named here says, and SHALL return the crate's error as a status, as
   records";
 - `tess_table_probe`, `tess_table_next_match`, `tess_table_gather`,
   `tess_table_gather_scattered`, `tess_table_gather_words`,
-  `tess_table_gather_key` and `tess_table_payloads`: "Looking rows up";
+  `tess_table_gather_key`: "Looking rows up"; `tess_table_payloads`:
+  "The payloads of a batch";
 - `tess_table_link_grouped` and `tess_table_next_in_group`: "Linking
   records";
 - `tess_table_find_or_insert` and `tess_table_scan`: "Calls of one
