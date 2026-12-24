@@ -1020,14 +1020,15 @@ tenths of its level's rows; more is one key, which no split parts.
 
 ## What the loom model shows
 
-`make rust-loom` runs the table's own Rust code many times, in every
-order of the steps of its threads that the memory model allows. Loom
-is the tool that does this. Every access to the bytes of a record is
-announced to loom first, so a read that is not ordered after its
-writing is reported. For a shared build the model adds PostgreSQL's
-barrier: the same counts, phase and election, with a mutex for its
-spinlock and a condition variable for its wait. The models of this part
-are:
+`make rust-loom` in the repository of the crates runs the table's own
+Rust code many times, in every order of the steps of its threads that
+the memory model allows, with at most three switches of a thread that
+could go on. Loom is the tool that does this. Every access to the bytes
+of a record is announced to loom first, so a read that is not ordered
+after its writing is reported. For a shared build the model adds
+PostgreSQL's barrier: the same counts, phase and election, with a mutex
+for its spinlock and a condition variable for its wait. The models of
+this part are:
 
 - two participants that append, size, link and probe one table, and
   three that attach at any phase: every key is found, the chunks are

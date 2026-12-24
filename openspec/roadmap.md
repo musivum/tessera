@@ -280,9 +280,8 @@ is wanted; several wait for a measured case.
   types in the debug build
 - `sturdy-bulk-loops`: Loops over whole words that keep their values
   across the call of a vector kernel
-- `mutants-of-other-crates`: The mutants that survive in the crates
-  beside `relhash`
-- `relhash-on-crates-io`: The crate `relhash` published on crates.io
+- `mutants-of-other-crates`: The mutants that survive in Tessera's
+  crates
 - `rust-memory-quota`: A quota of the memory Rust holds in a process, by
   a setting
 - `parquet-pattern-clauses`: LIKE and regular expressions checked by
@@ -328,10 +327,6 @@ model test or a proof reaches it; most C calls PostgreSQL and stays.
   `agg-count-floor-clauses-once`, `agg-count-floor-distinct`,
   `agg-count-floor-parallel`: what the change `agg-count-floor` left
   undone
-- `relhash-counts-boundary`: the boundary of `relhash` past its
-  tables, which the filters of counts crossed beside the forecast
-- `relkernels-for-tarantool`: what the crate `relkernels` lacks for the
-  SQL of Tarantool, once its prototype says what it wants
 - `crosscheck-draws`: What the random queries never draw
 - `condition-logic-test`: A random test of the logic of conditions
 - `join-output-machine`: The join's rounds and tails as a Rust machine
@@ -1791,7 +1786,8 @@ A floor of a top-N by count past 255.
   bytes and takes a floor past 255 as 255. Counters of 16 bits, or a
   byte that counts by steps past a bound, would answer floors of
   thousands, and the second pass would drop the rows of the keys
-  between 255 and the floor.
+  between 255 and the floor. The filter is in `relblocks`, whose entry
+  `relhash-counts-boundary` goes before a change of it.
 - **Why:** Q16's floor is 1635 and Q36's would be 2250: under 255, 6.3
   M of Q16's 100 M rows still go to the table, and 27.3 M of Q36's, so
   that Q36 loses in two passes and takes one. Q16 takes 0.74 of one
@@ -1802,7 +1798,7 @@ A floor of a top-N by count past 255.
   a counter must stay below a quarter of the floor. The filter of keys
   met twice is not touched.
 - **Depends on:** nothing.
-- **Capabilities:** relhash, aggregate
+- **Capabilities:** aggregate, hash-table
 - **Size:** a change of the module of the filters and the node.
 
 ### agg-count-floor-string-keys
@@ -1882,33 +1878,8 @@ The two passes of a top-N by count in a parallel plan.
   key's, so the filter the second pass asks must be shared. The shared
   table already builds a shared Bloom filter by atomic ORs.
 - **Depends on:** nothing.
-- **Capabilities:** aggregate, relhash, hash-table
+- **Capabilities:** aggregate, hash-table
 - **Size:** an OpenSpec change with a measurement plan.
-
-### relhash-counts-boundary
-
-The boundary of `relhash` past its tables. Opened by the change
-`agg-count-floor`, whose filters of counts crossed it beside the
-forecast of `relhash`'s contract.
-
-- **What:** Find whether the crate still holds one part: its tables,
-  their Bloom filter and marks are keyed by the records of a table;
-  the filters of counts take any caller's hashes and no table. Split
-  them where they share nothing but the crate's masks of rows, its
-  errors and its prefetch, before the next change of either adds to
-  it.
-- **Why:** The rules of contracts: a change that touches a part its
-  forecast did not name opens an entry for simplifying that part,
-  naming the boundary it crossed.
-- **Known:** The forecast named a hint, keys of more kinds and the
-  removal of records; the filters of counts are a module of their own,
-  `table::counts`, whose public API grew by six calls, three constants
-  and a rule of its errors. They share with the table the masks of
-  rows, the asks of memory and the crate's errors, and with the Bloom
-  filter the idea and the proofs. The forecast now names wider counters.
-- **Depends on:** nothing.
-- **Capabilities:** relhash
-- **Size:** small.
 
 ### agg-derived-keys
 
@@ -2205,7 +2176,7 @@ The grouping table sized for the groups it will hold.
   does not use and may spill early. `relhash-prefetch-by-size` deals
   with the misses of the inserts.
 - **Depends on:** nothing.
-- **Capabilities:** aggregate, relhash
+- **Capabilities:** aggregate, hash-table
 - **Size:** small.
 
 ### tpch-q9-plan
@@ -2914,7 +2885,7 @@ contract (`spill-crate`, task 6.8).
   found the host of the runs inside the sort node. The boundary
   crossed: the host of the runs and the sort node.
 - **Depends on:** `merge-join`, which would be its second user.
-- **Capabilities:** relspill
+- **Capabilities:** spill-format
 - **Size:** a pull request.
 
 ### spill-file-set-owner
@@ -2936,7 +2907,7 @@ host with another manager of temporary files" of the forecast of
   type in the host's interface and in the join's node. The boundary
   crossed: `runtime/spill.c` and the nodes.
 - **Depends on:** nothing.
-- **Capabilities:** relspill
+- **Capabilities:** spill-format
 - **Size:** a pull request.
 
 ### spill-block-kinds
@@ -2955,7 +2926,7 @@ task 6.8).
   which the contract's forecast did not name. The boundary crossed: the
   C API.
 - **Depends on:** nothing.
-- **Capabilities:** relspill
+- **Capabilities:** spill-format
 - **Size:** a pull request.
 
 ### numeric-reading
@@ -4068,9 +4039,9 @@ build. From the comparison with pg_vexec on 2026-10-09.
 
 ### mutants-of-other-crates
 
-The mutants that survive in the crates beside `relhash`. Found by a
-run of every mutant of the workspace, at the maintainer's request,
-2026-10-27.
+The mutants that survive in Tessera's crates. Found by a run of every
+mutant of the workspace, at the maintainer's request, 2026-10-27, when
+`relhash` and `relspill` were still in it.
 
 - **What:** Run 40518206966 of `.github/workflows/mutants.yml` made
   5389 mutants of every line of the workspace. The 1201 of `relhash`
@@ -4087,84 +4058,28 @@ run of every mutant of the workspace, at the maintainer's request,
   suites reach has no judge, so a fault there shows only through
   PostgreSQL, if at all. A pull request's mutants of its changed lines
   find new gaps, not these old ones.
-- **Known:** The run's shards took two and a half to three and a half
+- **Known:** The kernels of integers, sets and decimals moved to
+  `relkernels` since, whose repository, `relblocks`, judges every mutant
+  of its three crates by their own tests: none missed (its runs
+  51336565474, 51345430202 and 51355596209). What is left is of the
+  crates here. The run's shards took two and a half to three and a half
   hours. A run by hand for one crate takes the workflow's input
   `package`. Many survivors are likely entry points that only C calls,
   and some will be equivalent.
 - **Known, from the review of 2026-11-01:** A reading of every
   survivor at the run's commit 50168777 found 151 equivalent, 85
   compiled out on the Arm runner (the stubs of the bulk paths off
-  AArch64, which the x86-64 job of `.cargo/mutants-avx2.toml` should
-  judge), 116 missing a test and 1 unsure; 22 of the 91 timeouts were
-  survivors whose doctests ran past the limit. The gaps that change
-  results: the lanes of the int8 IN list that no test hits; the NULL
-  bit of a second column appended by partition; the calendar (leap
-  years, quarters, the units Day and Week, `negate`, `extract`);
-  `Decimal::round` at scales 2 to 4 and the plain numeric sums; the
-  flags of the spill's words. One test closes the first for every
-  kernel: for each lane i of a word, a word whose only hit is lane i
-  gives bit i alone. Exclusions that name lines drift with edits:
-  `cast\.rs:7[34]` covers two of the seven lines of the guard it
-  means; the choice of the first word as one function, excluded by
-  name, would hold.
+  AArch64, now `relkernels`'), 116 missing a test and 1 unsure; 22 of
+  the 91 timeouts were survivors whose doctests ran past the limit. The
+  gaps that change results, in the crates here: the calendar (leap
+  years, quarters, the units Day and Week, `negate`, `extract`) and the
+  plain numeric sums; the others were in the crates of `relblocks`,
+  whose tests catch them now. Exclusions that name lines drift with
+  edits; one that names a function holds.
 - **Depends on:** nothing.
 - **Capabilities:** none; tests only.
 - **Size:** about three pull requests: `tessera-core` and
   `tessera-capi` in one, `tessera-kernels` by its parts.
-
-### relhash-on-crates-io
-
-The crate `relhash` published on crates.io. Left by the close of
-`table-crate`, 2026-10-28.
-
-- **What:** Publish `crates/relhash` at version 0.1.0, once the
-  maintainer decides it: a public repository for the links of its
-  documentation, a tag, and the first `cargo publish`.
-- **Why:** The crate was made to stand alone, free of Tessera, so that
-  another engine can take its hash table as it is.
-- **Known:** CI packs the crate alone (`cargo publish --dry-run`),
-  checks its public API against a snapshot, builds its documentation
-  without warnings, and refuses a 32-bit target. Its README is the
-  crate's page; its links to the design need the repository public.
-  Fuzzing of one to two hours goes before each release
-  (`.github/workflows/fuzz.yml`, by hand). `relspill`, which depends on
-  `relhash` and is checked the same way, can be published after it;
-  the change `spill-crate` left that out, as it left out `relhash`'s.
-  So can `relkernels`, which the change `kernels-crate` left out.
-- **Depends on:** the maintainer's decision.
-- **Capabilities:** relhash
-- **Size:** small.
-
-### relkernels-for-tarantool
-
-What the crate `relkernels` lacks for another engine. Left by the close
-of `kernels-crate`, 2026-12-17.
-
-- **What:** Four additions, of which the prototype of batch execution in
-  the SQL of Tarantool, a database in C, says which it wants:
-  - An error in one word without memory, as `relhash`'s, in place of
-    `anyhow`.
-  - A public loop for a function of one row whose errors are not
-    `anyhow`'s, and one that keeps the rows a function accepts.
-  - The first among equal decimals as an extreme. Tarantool keeps the
-    first, PostgreSQL the last.
-  - A sum of int8 over a column of integers; a caller goes through
-    `decimal::sum_terms` today.
-- **Why:** Each is a gain for another engine alone, so none was made
-  before one asked.
-- **Known:** The error reaches the signatures of `ColumnReader`, both
-  readers of `tessera-capi`, and the classes of errors in
-  `tessera-kernels`, some of which meet `ArithmeticError` directly. The
-  counters refuse two revisions whose manifests differ, so `anyhow`
-  leaves the manifest in a commit of its own. `source::map_rows` is
-  public and returns an `anyhow` error; with an error of the crate it
-  needs two types, the function's and the call's, since with one the
-  functions of `float` and `calendar` do not compile. The loop that
-  keeps rows is private in `float` and turns its arguments into `f64`.
-  The rule "No cost to Tessera" of the crate's contract holds for each.
-- **Depends on:** the prototype in Tarantool, outside this repository.
-- **Capabilities:** relkernels
-- **Size:** small each; the error is the largest.
 
 ### weekly-mutants
 
@@ -4177,11 +4092,11 @@ Every mutant of the workspace, every week. From the review of
   list.
 - **Why:** The full mutant run starts only by hand, so code that no
   pull request changes is never judged again.
-- **Known:** `relhash` keeps its zero survivors by a list that decides
-  (2c8ec60c). A shard of the full mutant run took two and a half to
-  three and a half hours. Taken now, the run would fail every week on
-  the 353 survivors outside `relhash`; on 2026-11-25 the maintainer put
-  it after them.
+- **Known:** A shard of the full mutant run took two and a half to
+  three and a half hours, with the crates of `relblocks` still in it.
+  Taken now, the run would fail every week on the survivors of
+  `mutants-of-other-crates`; on 2026-11-25 the maintainer put it after
+  them.
 - **Depends on:** `mutants-of-other-crates`.
 - **Capabilities:** ci
 - **Size:** small.
@@ -4640,7 +4555,7 @@ tests. From a reading of S3R on 2026-11-25.
   `statement_timeout` that turns a hang into a failure is a guard, not
   a wait, and stays.
 - **Depends on:** nothing.
-- **Capabilities:** hash-table, relspill, ci
+- **Capabilities:** hash-table, spill-format, ci
 - **Size:** two pull requests: the hash table, then the rest.
 
 ### shared-state-in-designs
@@ -4897,16 +4812,6 @@ becomes an entry, joins one, or is dropped.
   not for the find from a start, nor for a value unpacked as a column of
   one row. Suggested: the same lowered limit for a form with a start and
   for a compressed value, in that test.
-
-- **The filter of keys met twice asks memory for one line of its two**
-  (`agg-count-floor`). A unit is two blocks of 64 bytes; the asks of a
-  batch fetch the line of the first block. An add of a hash already
-  met reads the first and writes the second, and a probe reads the
-  second first, which was not asked for, on a machine whose lines are
-  64 bytes. On the M5 Pro, whose lines are 128 bytes, the two blocks of
-  a unit share a line where the filter is aligned to 128. The probe is
-  a fifth of Q33's time. Suggested: count the probe with both lines
-  asked, or the filter aligned to 128, on the Intel Mac and the M5 Pro.
 
 - **The crosscheck compares few calls of classes with the crate's**
   (`regexp-class-escapes`). Of the calls of classes the crosscheck
@@ -5355,14 +5260,6 @@ becomes an entry, joins one, or is dropped.
   `values_stored` is set, which a Parquet source's are not. The cost of
   such a join is then wrong, not its rows. Suggested: the source's path
   says whether its batches are stored, and the planner reads it.
-- **Two rules of the bits a grouping's level below takes** (the close
-  of `spill-crate`, asked in its task 3.18 and merged without an
-  answer). `group::Group` splits a partition into a level below only
-  when the plan's `deeper` says a level of the shape's least partitions
-  fits in the bits left and `shared_spill::splits` finds two bits left.
-  At a least of 4 partitions, the node's, the two agree; at 8 the plan's
-  is the stricter. Suggested: one rule, the plan's, with the split's check of
-  bits kept for a join, which plans no shape; a change of the crate.
 - **A block of records damaged into the kind of values** (the close of
   `spill-crate`, a residual risk of its task 2.3). A node's read was
   said to drop such a block without an error before the crate's
@@ -5512,14 +5409,6 @@ becomes an entry, joins one, or is dropped.
     `::`, so a scenario can name no test and pass. Suggested: demand a
     text after `::` for a file of Rust, or drop.
 
-- **The append of rows by partition reads each row's chunk again** (the
-  change `spill-crate`, the counters of task 2.6).
-  `append_partitioned` reads the header of a row's chunk, checks its
-  magic and its width, for every row: at 4 words a row takes 249
-  instructions against 170 of a plain loop of the same lanes, and some
-  140 of them do not depend on the words. Suggested: keep the shape of
-  each partition's chunk for a batch, or drop.
-
 - **A grouping's split notes no moment of its copies** (the close of
   `table-growth-one-owner`, 2026-11-01). When a grouping starts to
   spill, it copies each chunk of its table into the partitions' chunks
@@ -5557,22 +5446,18 @@ becomes an entry, joins one, or is dropped.
   beside it counts their index. Suggested: count the pairs' index the
   same way, with a case near the limit.
 
-- **The smallint multiply checks the int32 overflow too** (the counts
-  of `int2-and-date-bounds-in-rust`, 2026-11-02). The vector smallint
-  multiply checks that the int32 product did not overflow and that it
-  fits a smallint; the product of two smallints cannot overflow an
-  int32, so the first check is spent. In the program `arith_int32` a row
-  of a dense column times a constant takes 9.8 instructions as smallint
-  against 5.0 as int4. The case `int2_arith` of `win` shows no loss
-  against the C code. Suggested: drop the check where both operands are
-  smallints, which the entry points promise, or leave it.
+- **The Snappy decoder's SSSE3 code is not run under ASan** (the review
+  of the close of `relblocks-repository`, 2026-12-24). The job Rust
+  tests it with a build of its own, `-C target-feature=+ssse3`; the job
+  under ASan builds for the default x86-64, which leaves it out, and has
+  since before the change. Suggested: the same step in that job.
 - **What Kani does not reach** (the close of `kani-beyond-relhash`,
-  2026-11-03). On Kani 0.68 and CBMC 6.11 `Decimal::round` at scales 3
-  and 9 did not finish in 300 s, nor, during the date bound's proof, a
-  64-bit division by the microseconds of a day in 600 s; the tests keep
-  them. The walk of `tessera-capi` is proven over two words only after
-  a first that is empty or full. Suggested: try them again on a later
-  Kani or with a bit-vector solver such as bitwuzla.
+  2026-11-03). On Kani 0.68 and CBMC 6.11 a 64-bit division by the
+  microseconds of a day did not finish in 600 s during the date bound's
+  proof; the tests keep it. The walk of `tessera-capi` is proven over
+  two words only after a first that is empty or full. Suggested: try
+  them again on a later Kani or with a bit-vector solver such as
+  bitwuzla.
 - **The frame of Gather's row path** (a reading of the stack frames
   with `tools/binary-stack-usage`, 2026-11-04). `gather_exec` runs once
   a row under row output. The compiler inlines `merge_next` into it,

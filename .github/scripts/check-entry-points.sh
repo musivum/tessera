@@ -12,9 +12,10 @@
 # when a library defines an entry point the list does not name, when
 # the list names one that no library defines, and on a line whose class
 # or bound is not one of these.
-# It fails too on a function of an object of a crate of the workspace
-# whose name is neither mangled by Rust nor starts with tess_: a C entry
-# point the list's names would not show. And it fails on a volatile
+# It fails too on a function of an object of a crate of the workspace, or
+# of the crates of github.com/musivum/relblocks, whose name is neither
+# mangled by Rust nor starts with tess_: a C entry point the list's names
+# would not show. And it fails on a volatile
 # read in a source file of crates/ other than the one of tessera-capi
 # that reads the flag of a pending interrupt, which the contract's rule
 # "Rust looks, C checks" keeps there.
@@ -29,10 +30,11 @@ if [ $# -eq 0 ]; then
     set -- target/release/libtessera_capi.a target/release/libtessera_parquet.a \
         target/release/libtessera_parquet_testing.a
 fi
-# The crates of the workspace, by the names rustc gives their objects.
-crates=$(for manifest in crates/*/Cargo.toml tools/*/Cargo.toml; do
+# The crates of the workspace and of relblocks, by the names rustc gives
+# their objects.
+crates="relhash relkernels relspill $(for manifest in crates/*/Cargo.toml tools/*/Cargo.toml; do
     [ -f "$manifest" ] && sed -n 's/^name = "\(.*\)"/\1/p' "$manifest" | head -n 1
-done | tr - _ | tr '\n' ' ')
+done | tr - _ | tr '\n' ' ')"
 # macOS puts an underscore before every C name; Linux does not.
 underscore=0
 [ "$(uname -s)" = Darwin ] && underscore=1
@@ -62,8 +64,8 @@ for library; do
         echo "check-entry-points: ${NM:-nm} cannot read $library; set NM" >&2
         exit 1
     fi
-    # An archive's members head their names; a function of a crate of
-    # the workspace not named tess_ and not mangled is marked with a !.
+    # An archive's members head their names; a function of one of these
+    # crates not named tess_ and not mangled is marked with a !.
     awk -v underscore=$underscore -v crates="$crates" '
         BEGIN { n = split(crates, list, " "); for (i = 1; i <= n; i++) ours[list[i]] = 1 }
         NF == 1 && /:$/ { member = $1; sub(/-.*/, "", member); next }

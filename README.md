@@ -163,16 +163,20 @@ codecs and types [docs/parquet.md](docs/parquet.md) lists.
   with hash tables and sorts spilling to temporary files; cancel and
   `statement_timeout` reach its loops; errors carry PostgreSQL's
   codes, and a damaged temporary file raises one.
-- **The kernels are Rust.** Four of Tessera's crates forbid `unsafe`
-  code; the others keep it in a few modules: SIMD, the hash table, the
-  Snappy decoder, shared memory and the C boundary. Miri, which finds
+- **The kernels are Rust.** The hash table, the spill and the kernels
+  of any engine are crates of their own,
+  [relblocks](https://github.com/musivum/relblocks), which Tessera
+  takes from crates.io. Four of all these crates forbid `unsafe` code;
+  the others keep it in a few modules: SIMD, the hash table, the Snappy
+  decoder, shared memory and the C boundary. Miri, which finds
   undefined behavior as tests run, runs the tests of the hash table,
   the decoder and the C boundary. A panic becomes a PostgreSQL error.
-- **Checked in CI:** over a hundred Kani proofs, each of a property for
-  every input up to a bound; a loom model, every order of the threads'
-  steps, of the shared hash table; property tests; and the SQL suites
-  under AddressSanitizer, with PostgreSQL patched so that ASan sees
-  every `palloc`'d chunk, and under Valgrind.
+- **Checked in CI**, here and in the repository of those crates: over a
+  hundred Kani proofs, each of a property for every input up to a
+  bound; loom models of the shared hash table, which run the steps of
+  its threads in every order within a bound; property tests; and the
+  SQL suites under AddressSanitizer, with PostgreSQL patched so that
+  ASan sees every `palloc`'d chunk, and under Valgrind.
 
 ### Are the answers right?
 

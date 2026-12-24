@@ -34,7 +34,7 @@ mkdir -p "$root/bin" "$root/tessera/.github/scripts" \
     "$root/tessera/openspec/specs/shelf"
 cd "$root/tessera"
 printf '#!/bin/sh\n' > "$root/bin/openspec"
-for script in contracts masks trust greengage; do
+for script in contracts masks greengage; do
     cp "$root/bin/openspec" ".github/scripts/check-$script.sh"
 done
 cp "$scripts/check-specs.sh" .github/scripts/

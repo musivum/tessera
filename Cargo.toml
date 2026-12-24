@@ -4,9 +4,6 @@ members = [
     "crates/pg-regex",
     "crates/tessera-parquet",
     "crates/tessera-parquet-testing",
-    "crates/relhash",
-    "crates/relkernels",
-    "crates/relspill",
     "crates/tessera-core",
     "crates/tessera-capi",
     "crates/tessera-kernels",
@@ -53,7 +50,6 @@ clap = { version = "4", features = ["derive"] }
 comfy-table = "8"
 console = "0.16"
 indicatif = "0.18"
-memchr = "2.8"
 postgres = "0.19"
 proptest = { version = "1.11", default-features = false, features = ["std"] }
 # The dense automata of pg-regex, built from its parsed patterns and walked
@@ -73,9 +69,13 @@ snap = "1.1.2"
 tpchgen = "3.0"
 pg-regex = { path = "crates/pg-regex" }
 pmu = "0.1"
-relhash = { path = "crates/relhash", version = "0.1.0", default-features = false }
-relkernels = { path = "crates/relkernels", version = "0.1.0" }
-relspill = { path = "crates/relspill" }
+# The hash table, the kernels of any engine and the spill, of
+# github.com/musivum/relblocks. main takes them from crates.io alone:
+# CONTRIBUTING.md, "Work on a crate of relblocks", says how a change of
+# both repositories is made.
+relhash = { version = "0.1.0", default-features = false }
+relkernels = "0.1.0"
+relspill = "0.1.0"
 tessera-core = { path = "crates/tessera-core" }
 tessera-kernels = { path = "crates/tessera-kernels" }
 tessera-pgtool = { path = "tools/tessera-pgtool" }

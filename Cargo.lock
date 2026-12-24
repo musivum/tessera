@@ -1267,31 +1267,30 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 [[package]]
 name = "relhash"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "76a57689cab0f98a7a9cb1d2a944f2b7008b9efb4c7fe13c2182b41c70476d13"
 dependencies = [
- "anyhow",
  "loom",
- "proptest",
 ]
 
 [[package]]
 name = "relkernels"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5c342daca631e4edac634bd126a16fa40ba43567c251c1ce3658683ec9b013f6"
 dependencies = [
  "anyhow",
- "edgecases",
  "memchr",
- "proptest",
  "relhash",
 ]
 
 [[package]]
 name = "relspill"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ba2773c492ba28e069941d72765edcaf97bebd2287b0f13244d226d407d4deae"
 dependencies = [
- "alloc-count",
- "anyhow",
  "loom",
- "proptest",
  "relhash",
 ]
 

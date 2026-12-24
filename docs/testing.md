@@ -44,20 +44,26 @@ run the tests by hand.
   suites run again under them with a `work_mem` of 64 kB, a gather
   above every plan, and the catalog's caches dropped. Tessera's C
   builds with warnings as errors.
-- **Rust kernels** carry property tests, a loom model of the shared hash
-  table's concurrent protocol, and Miri over the tests of their unsafe
-  code, all in CI. Outside tests, clippy refuses `unwrap`, `expect` and
+- **Rust kernels** carry property tests, and Miri over the tests of
+  their unsafe code, in CI. The hash table, the spill and the kernels of
+  any engine are the crates `relhash`, `relspill` and `relkernels`,
+  which Tessera takes from crates.io: their own tests, a loom model of
+  the shared hash table's concurrent protocol among them, run in their
+  repository, [musivum/relblocks](https://github.com/musivum/relblocks),
+  and here the suites and the tests of `tessera-capi` run over the
+  published crates. Outside tests, clippy refuses `unwrap`, `expect` and
   `panic!`, and the boundary with C turns a panic into an error.
   [cargo-mutants](https://mutants.rs) checks that the tests notice a
   change to the lines a pull request touches in the Rust crates.
 - **Proofs and fuzzing.** Kani proves bounded properties of the Rust
-  crates, over a hundred of them, in CI: that a reference the hash table
-  checks names a record inside its chunk, that a reservation of a
-  file's range never wraps or passes its limit, that dates and times
-  convert exactly within PostgreSQL's range. Fuzz targets of `cargo
-  fuzz` feed random bytes to the regular-expression engine, the hash
-  table, the spill format and the Snappy decoder, twenty minutes each
-  every night.
+  crates, over a hundred of them in the CI of the two repositories:
+  here, that a reservation of a file's range never wraps or passes its
+  limit, and that dates and times convert exactly within PostgreSQL's
+  range; in `relblocks`, that a reference the hash table checks names a
+  record inside its chunk. Fuzz targets of `cargo fuzz` feed random
+  bytes to the regular-expression engine and the Snappy decoder, twenty
+  minutes each every night, and in `relblocks` to the hash table and
+  the spill format.
 
 ## Running the tests
 

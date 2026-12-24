@@ -25,14 +25,6 @@ slice:crates/tessera-capi/src/c/spill.rs:tess_spill_unpack#2 in tess_spill_unpac
 # of tables alone calls tess_table_spill_evict, and with no records.
 slice:crates/tessera-capi/src/c/shared_spill.rs:tess_table_spill_evict#1 the records of tess_table_spill_evict, which only a test calls, without them
 
-# relhash's own table and methods, for its tests and benchmarks: Tessera
-# keeps its tables in palloc'd memory and calls the free functions over
-# its own chunks.
-slice:crates/relhash/src/table/owned.rs:drop#1 the drop of OwnedTable's block, for tests and benchmarks
-slice:crates/relhash/src/table/owned.rs:words_mut#1 a #[cfg(test)] function of OwnedTable's block
-slice:crates/relhash/src/table/region.rs:chunk_list#1 Table::mark and Table::scan_unmarked, its callers, serve relhash's tests
-slice:crates/relhash/src/table/region.rs:chunk_list#2 Table::mark and Table::scan_unmarked, its callers, serve relhash's tests
-
 # TessDynamicScan is built only on Greengage: CI runs its suites under
 # ASan there, but no run there measures what it reached.
 reset:nodes/dynamic_scan.c:choose#1 built only on Greengage, whose run under ASan measures no reach

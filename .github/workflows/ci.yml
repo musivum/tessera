@@ -8,8 +8,8 @@
 # assertions the suites then exercise. The modules on Greengage 7, at
 # the commit in greengage.env, run its own suites on a demo cluster in
 # the image of Greengage's CI.
-# The loom model of the hash table runs as a job of its own, and so does
-# the check of openspec/ against the repository. A change of documents
+# The loom model of the reader's shared writing runs as a job of its own,
+# and so does the check of openspec/ against the repository. A change of documents
 # alone runs that check alone, beside the job that finds it is one.
 # Performance is measured locally (crates/tessera-capi/benches, bench/pg).
 name: CI
@@ -80,15 +80,15 @@ jobs:
       matrix:
         os: [ubuntu-24.04, macos-15]
     runs-on: ${{ matrix.os }}
-    # A runner without the vector set of its target fails a test, rather
-    # than testing the row paths alone where the vector code was meant.
-    env:
-      TESSERA_REQUIRE_SIMD: "1"
     steps:
       - uses: actions/checkout@v4
       - name: Toolchain of rust-toolchain.toml
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+      # A runner without them would test the scalar kernels alone.
+      - name: The vector instructions of x86-64
+        if: runner.arch == 'X64'
+        run: grep -qw avx2 /proc/cpuinfo && grep -qw popcnt /proc/cpuinfo
       - name: Format, Clippy, debug and release tests
         run: make rust-check
       # The kernels and the reader of Parquet files as a core of the
@@ -112,15 +112,15 @@ jobs:
           RUSTFLAGS: -C target-feature=+ssse3
           CARGO_TARGET_DIR: target/ssse3
         run: cargo test --locked -p tessera-parquet --lib snappy
-      # The reader of Parquet files links no crate of Tessera but two
-      # meant for use outside it, as the contract of parquet-fdw asks
-      # ("Only the public C API"): datum-arrow, and relkernels for the
-      # pattern of LIKE alone.
+      # The reader of Parquet files links no crate of Tessera but
+      # datum-arrow, meant for use outside it, as the contract of
+      # parquet-fdw asks ("Only the public C API"), and takes relkernels,
+      # from crates.io, for the pattern of LIKE alone.
       - name: The crates of the workspace the reader of Parquet files links
         run: |
           cargo tree --locked -p tessera-parquet -e normal,build --target all --depth 1 --prefix none |
             sed 1d | grep ' (/' | cut -d' ' -f1 | sort -u > target/tessera-parquet-deps.txt
-          printf '%s\n' datum-arrow relkernels | diff -u - target/tessera-parquet-deps.txt
+          echo datum-arrow | diff -u - target/tessera-parquet-deps.txt
           grep -rhw relkernels crates/tessera-parquet/src |
             diff -u - <(echo 'use relkernels::text::Like;')
       # The find, the write, the filter and the match of a word of regular
@@ -143,173 +143,7 @@ jobs:
           CARGO_TARGET_DIR: target/count-allocations
         run: cargo test --locked --release -p tessera-parquet --lib group::tests
 
-  # The crate relhash alone, as its contract asks ("Free of Tessera", "A
-  # small surface"): its tests as the only package, its documentation
-  # with every warning an error and its examples, a dry run of its
-  # publishing, which builds it from its packed files, a 32-bit target
-  # refused by its compile_error!, and its public API against the
-  # snapshot beside it. It is not published.
-  relhash:
-    name: relhash alone (ubuntu-24.04)
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-24.04
-    env:
-      API_TOOLCHAIN: nightly-2026-09-11
-    steps:
-      - uses: actions/checkout@v4
-      - name: Toolchain of rust-toolchain.toml
-        run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: relhash
-      - name: The crate's tests alone
-        run: cargo test --locked -p relhash
-      - name: The documentation, every warning an error
-        run: RUSTDOCFLAGS="-D warnings" cargo doc --locked -p relhash --no-deps
-      - name: The examples of the documentation
-        run: cargo test --locked -p relhash --doc
-      - name: A dry run of publishing, from the packed files
-        run: cargo publish --dry-run --locked -p relhash
-      - name: A 32-bit target refused
-        run: |
-          rustup target add i686-unknown-linux-gnu
-          mkdir -p target
-          if cargo check --locked -p relhash --target i686-unknown-linux-gnu 2> target/i686.log; then
-            echo "relhash built for a 32-bit target"
-            exit 1
-          fi
-          grep -q "relhash needs a target whose pointers are 64 bits wide" target/i686.log
-      - name: The nightly of the public API's listing
-        run: rustup toolchain install "$API_TOOLCHAIN" --profile minimal
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-public-api@0.51.0
-      - name: The public API against its snapshot
-        run: |
-          cargo +"$API_TOOLCHAIN" public-api -p relhash -sss > target/public-api.txt
-          diff -u openspec/specs/relhash/public-api.txt target/public-api.txt
-
-  # The crate relkernels alone, as for relspill: its tests as the only
-  # package, its documentation with every warning an error and its
-  # examples, a dry run of its publishing with relhash, the crates of the
-  # workspace it links, as its contract asks ("Free of Tessera"), and its
-  # public API against the snapshot beside its spec. Its tests take their
-  # values from edgecases, a git dependency of the tests that packing
-  # leaves out, so they run here and not from the packed files. It is
-  # not published.
-  relkernels:
-    name: relkernels alone (ubuntu-24.04)
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-24.04
-    env:
-      API_TOOLCHAIN: nightly-2026-09-11
-      TESSERA_REQUIRE_SIMD: "1"
-    steps:
-      - uses: actions/checkout@v4
-      - name: Toolchain of rust-toolchain.toml
-        run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: relkernels
-      - name: The crate's tests alone
-        run: cargo test --locked -p relkernels
-      - name: The documentation, every warning an error
-        run: RUSTDOCFLAGS="-D warnings" cargo doc --locked -p relkernels --no-deps
-      - name: The examples of the documentation
-        run: cargo test --locked -p relkernels --doc
-      - name: A dry run of publishing, from the packed files
-        run: cargo publish --dry-run --locked -p relhash -p relkernels
-      - name: The crates of the workspace it links
-        run: |
-          mkdir -p target
-          cargo tree --locked -p relkernels -e normal,build --target all --prefix none |
-            sed 1d | grep ' (/' | cut -d' ' -f1 | sort -u > target/relkernels-deps.txt
-          echo relhash | diff -u - target/relkernels-deps.txt
-      - name: The nightly of the public API's listing
-        run: rustup toolchain install "$API_TOOLCHAIN" --profile minimal
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-public-api@0.51.0
-      - name: The public API against its snapshot
-        run: |
-          cargo +"$API_TOOLCHAIN" public-api -p relkernels -sss > target/public-api.txt
-          diff -u openspec/specs/relkernels/public-api.txt target/public-api.txt
-
-  # The crate relspill alone, as for relhash: its tests as the only
-  # package, its documentation with every warning an error and its
-  # examples, a dry run of its publishing, a 32-bit target refused, by
-  # relhash's compile_error! before its own, and its public API against
-  # the snapshot beside its spec. It is not published.
-  relspill:
-    name: relspill alone (ubuntu-24.04)
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-24.04
-    env:
-      API_TOOLCHAIN: nightly-2026-09-11
-    steps:
-      - uses: actions/checkout@v4
-      - name: Toolchain of rust-toolchain.toml
-        run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: relspill
-      - name: The crate's tests alone
-        run: cargo test --locked -p relspill
-      # The same tests, each call of the crate their hosts make counted
-      # by the allocator of alloc-count.
-      - name: The crate's calls, their allocations counted
-        run: RUSTFLAGS="--cfg count_allocations" cargo test --locked -p relspill --lib
-      # Without its feature alloc, core alone builds the crate, so a file
-      # or an allocation in its code fails to build.
-      - name: The crate with core alone
-        run: cargo check --locked -p relspill --no-default-features
-      - name: The documentation, every warning an error
-        run: RUSTDOCFLAGS="-D warnings" cargo doc --locked -p relspill --no-deps
-      - name: The examples of the documentation
-        run: cargo test --locked -p relspill --doc
-      # relhash, which relspill depends on, is not on crates.io either:
-      # the two are packed and built together.
-      - name: A dry run of publishing, from the packed files
-        run: cargo publish --dry-run --locked -p relhash -p relspill
-      # The tests of the packed crate, built from its files and relhash's
-      # alone, with the versions of the workspace's lock: they need
-      # nothing else of Tessera.
-      - name: The tests of the packed crate
-        run: |
-          cargo package --locked --no-verify -p relhash -p relspill
-          mkdir -p target/packed
-          for crate in target/package/relhash-*.crate target/package/relspill-*.crate; do
-            tar -xzf "$crate" -C target/packed
-          done
-          cd target/packed/relspill-*/
-          printf '\n[patch.crates-io]\nrelhash = { path = "%s" }\n\n[workspace]\n' \
-            "$(echo ../relhash-*)" >> Cargo.toml
-          cp ../../../Cargo.lock .
-          cargo test
-      - name: A 32-bit target refused
-        run: |
-          rustup target add i686-unknown-linux-gnu
-          mkdir -p target
-          if cargo check --locked -p relspill --target i686-unknown-linux-gnu 2> target/i686.log; then
-            echo "relspill built for a 32-bit target"
-            exit 1
-          fi
-          # relhash refuses the target first, as relspill builds on it.
-          grep -qE "(relhash|relspill) needs a target whose pointers are 64 bits wide" target/i686.log
-      - name: The nightly of the public API's listing
-        run: rustup toolchain install "$API_TOOLCHAIN" --profile minimal
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-public-api@0.51.0
-      - name: The public API against its snapshot
-        run: |
-          cargo +"$API_TOOLCHAIN" public-api -p relspill -sss > target/relspill-public-api.txt
-          diff -u openspec/specs/relspill/public-api.txt target/relspill-public-api.txt
-
-  # The crate datum-arrow alone, as for relhash and relspill: its tests
+  # The crate datum-arrow alone, as its contract asks: its tests
   # as the only package, its documentation with every warning an error
   # and its examples, a dry run of its publishing, its dependencies
   # outside its tests, arrow-schema alone (the contract's rule "Free of
@@ -459,8 +293,6 @@ jobs:
         run: .github/scripts/test-check-contracts.sh
       - name: The cases of the check of the links to relblocks
         run: .github/scripts/test-check-specs.sh
-      - name: The cases of the check of trust points
-        run: .github/scripts/test-check-trust.sh
       - name: The cases of the check of Greengage's rules
         run: .github/scripts/test-check-greengage.sh
       - name: The cases of the check of entry points
@@ -497,11 +329,11 @@ jobs:
       - name: The script's cases
         run: python3 -m pytest tools/binary-stack-usage
 
-  # The loom model of the hash table's concurrent protocol (plan 9.5): the
-  # bucket heads, the shared Bloom filter, the build phases and the shared
-  # spill, and the ranges of a Parquet file written in parallel, under
-  # every interleaving within the bounds the tests set. The model is
-  # scalar code, so one platform is enough.
+  # The loom model of the ranges of a Parquet file written in parallel,
+  # under every interleaving within the bounds the tests set. The models
+  # of the hash table and of the spill run in the repository of their
+  # crates, relblocks. The model is scalar code, so one platform is
+  # enough.
   loom:
     name: Loom model (ubuntu-24.04)
     needs: changes
@@ -518,25 +350,19 @@ jobs:
           workspaces: ". -> target/loom"
       - name: make rust-loom
         run: make rust-loom
-  # The proofs by Kani of the hash table's checks (relhash's
-  # table/proofs.rs): for every value its blocks may hold, the checks keep
-  # each read inside its block and nothing panics. Of the casts of a
-  # float to an integer (tessera-kernels' float/proofs.rs): for every
-  # float, the integer rounded half to even, or the error of its range.
-  # Of the bound of a date against a timestamp (calendar/proofs.rs). Of
-  # the sort key (sort/proofs.rs): two rows' items compare as the rows do
-  # by their keys, NULL placed and a descending key reversed, in six
-  # shapes of keys that reach each branch of the packing. Of the
-  # prepared divisors of int4 and int8 by a power of two (relkernels'
-  # int32/ and int64/divisor/proofs.rs): the quotient and remainder of
-  # every dividend are the truncating ones. And
-  # of the two walks over a selection word that unsafe readers trust
-  # (relkernels' reader/proofs.rs, tessera-capi's column/proofs.rs):
-  # the rows given and read are exactly the selected, prepared ones in
-  # range, once each, in order, a refused word is not read, and nothing
-  # is read after a refusal or a failed fold step; tessera-capi's walk
-  # over one word of any bits, and over two after a first word that is
-  # empty or full (the bounds in each proof's module). Of datum-arrow's
+  # The proofs by Kani of the casts of a float to an integer
+  # (tessera-kernels' float/proofs.rs): for every float, the integer
+  # rounded half to even, or the error of its range. Of the bound of a
+  # date against a timestamp (calendar/proofs.rs). Of the sort key
+  # (sort/proofs.rs): two rows' items compare as the rows do by their
+  # keys, NULL placed and a descending key reversed, in six shapes of
+  # keys that reach each branch of the packing. Of the walk over a
+  # selection word that tessera-capi's unsafe readers trust
+  # (column/proofs.rs): the rows given and read are exactly the
+  # selected, prepared ones in range, once each, in order, a refused
+  # word is not read, and nothing is read after a refusal or a failed
+  # fold step, over one word of any bits, and over two after a first
+  # word that is empty or full. Of datum-arrow's
   # code of one value (proofs.rs): days and times read exactly in
   # PostgreSQL's range, written and read back to the same value, the
   # bounds of integers, days and microseconds exact for every stored
@@ -562,9 +388,6 @@ jobs:
         # minutes each, two to three times as long on a runner as on the
         # machine they were measured on.
         include:
-          - { crate: relhash, step: cargo kani -p relhash, harness-timeout: 600 }
-          - { crate: relspill, step: cargo kani -p relspill, harness-timeout: 600 }
-          - { crate: relkernels, step: cargo kani -p relkernels, harness-timeout: 600 }
           - { crate: datum-arrow, step: cargo kani -p datum-arrow, harness-timeout: 600 }
           - { crate: tessera-parquet, step: cargo kani -p tessera-parquet, harness-timeout: 600 }
           - { crate: tessera-kernels, step: cargo kani -p tessera-kernels, harness-timeout: 600 }
@@ -811,12 +634,13 @@ jobs:
           if-no-files-found: ignore
 
   # The Rust tests of the workspace under ASan, on both architectures,
-  # so that the kernels' vector code of each, AVX2's and NEON's, runs
-  # under it. Miri checks the unsafe code more closely, but cuts the
-  # vector code out and runs few property cases; here every test runs
-  # as it does in the job Rust, its debug build. The host's target is
-  # named, so that the build scripts and the procedural macros are built
-  # without ASan; rustdoc takes the flag of its own.
+  # so that the vector code of each that they call runs under it: that of
+  # relkernels, and on Arm the decoder of Snappy's, whose SSSE3 the
+  # default target of x86-64 leaves out. Miri checks the unsafe code more
+  # closely, but cuts the vector code out and runs few property cases;
+  # here every test runs as it does in the job Rust, its debug build. The
+  # host's target is named, so that the build scripts and the procedural
+  # macros are built without ASan; rustdoc takes the flag of its own.
   rust-asan:
     name: Rust under ASan (${{ matrix.runner }})
     needs: changes
@@ -828,7 +652,6 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     env:
-      TESSERA_REQUIRE_SIMD: "1"
       RUSTUP_TOOLCHAIN: nightly-2026-09-11
       RUSTFLAGS: -Zsanitizer=address
       RUSTDOCFLAGS: -Zsanitizer=address
@@ -836,6 +659,9 @@ jobs:
       ASAN_OPTIONS: detect_leaks=0:abort_on_error=1:print_stacktrace=1:detect_stack_use_after_return=1:strict_string_checks=1
     steps:
       - uses: actions/checkout@v4
+      - name: The vector instructions of x86-64
+        if: runner.arch == 'X64'
+        run: grep -qw avx2 /proc/cpuinfo && grep -qw popcnt /proc/cpuinfo
       - name: The pinned nightly
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
       - uses: Swatinem/rust-cache@v2
@@ -845,21 +671,11 @@ jobs:
         run: |
           cargo test --workspace --locked --target "$(rustc -vV | sed -n 's/^host: //p')"
 
-  # Miri over the tests of the unsafe code (plan 9.6): every test of
-  # relhash, the crate of the hash table, whose promise is that no call
-  # touches memory outside its blocks, and those of the reader of Parquet
-  # files; the C entry points of tessera-capi in a job of their own below.
-  # tessera-core forbids unsafe code and relspill has none. The
-  # vector code of relkernels is cut out under Miri, and the rest of
-  # it denies unsafe code. A nightly pinned here, not in
-  # rust-toolchain.toml; few property cases, as Miri runs each slowly;
-  # isolation off, for proptest's files of failures. Miri runs a program
-  # on one core, whatever threads it has, so nextest runs the longest
-  # tests side by side, each in a process of its own; it takes no example
-  # of the documentation, which cargo test runs after it. This job and
-  # the two of tessera-capi below have an hour and a half: their tests
-  # took 16 to 59 minutes, as fast as the runner GitHub gave them, and
-  # an hour cut the slow ones off.
+  # Miri over the tests of the unsafe code (plan 9.6): those of the
+  # reader of Parquet files; the C entry points of tessera-capi in a job
+  # of their own below. tessera-core forbids unsafe code. A nightly
+  # pinned here, not in rust-toolchain.toml; few property cases, as Miri
+  # runs each slowly; isolation off, for proptest's files of failures.
   miri:
     name: Miri (ubuntu-24.04)
     needs: changes
@@ -877,16 +693,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: miri
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: nextest
       - name: Miri's standard library
         run: cargo miri setup
       - name: The tests of the unsafe code
         run: |
-          cargo miri nextest run --locked -p relhash
-          cargo miri test --locked -p relhash --doc
-          cargo miri test --locked -p relspill --test records
           # The entry points of the reader of Parquet files, over files its
           # tests write: outputs the caller has not initialized among them;
           # and the reading of a group, whose text and bytes are pointers.
@@ -900,9 +710,12 @@ jobs:
   # its time. Recursive validation fails a read or a borrow of a place
   # that holds no value, such as a result C hands over unset, a variable
   # on its stack. Left out: the tests of the benchmarks' machinery
-  # (benchmark.rs) and two cases that ignore Miri for their length. The
-  # tests run side by side, as relhash's above: one by one they went past
-  # an hour on a slow runner.
+  # (benchmark.rs) and two cases that ignore Miri for their length.
+  # Miri runs a program on one core, whatever threads it has, so nextest
+  # runs the tests side by side, each in a process of its own: one by one
+  # they went past an hour on a slow runner. This job and the one below
+  # have an hour and a half: their tests took up to 59 minutes, as fast
+  # as the runner GitHub gave them, and an hour cut the slow ones off.
   miri-capi:
     name: Miri, tessera-capi (ubuntu-24.04)
     needs: changes
@@ -957,55 +770,6 @@ jobs:
         run: cargo miri setup
       - name: The tests of the C entry points with network-order headers
         run: cargo miri nextest run --locked -p tessera-capi --lib --tests --features network-varlena
-
-  # Miri over relspill's tests on a target whose bytes run from the most
-  # significant: the packing narrows values by their low bytes, which lie
-  # last there. A job of its own, as it takes about as long as the one
-  # above. The property tests of the spill words, of the columns appended
-  # by partition, of a set's file and of the join's and the grouping's
-  # machines, the pairs of DISTINCT sets through frozen sets, the threads
-  # counting a build, and the damage matrix, which gives itself a minute,
-  # take minutes under Miri there: they are left out.
-  miri-big-endian:
-    name: Miri, big-endian (ubuntu-24.04)
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    env:
-      RUSTUP_TOOLCHAIN: nightly-2026-09-11
-      PROPTEST_CASES: "16"
-      MIRIFLAGS: -Zmiri-disable-isolation
-    steps:
-      - uses: actions/checkout@v4
-      - name: The pinned nightly with Miri
-        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component miri,rust-src
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: miri-big-endian
-      - name: Miri's standard library for the target
-        run: cargo miri setup --target s390x-unknown-linux-gnu
-      - name: The spill's tests on a big-endian target
-        run: |
-          cargo miri test --locked -p relspill --target s390x-unknown-linux-gnu -- \
-            --skip local_words_choose_as_shared_ones_do \
-            --skip every_damage_against_every_read \
-            --skip rows_go_in_order_until_the_chunk_or_the_values_fill \
-            --skip rows_go_to_their_partitions_until_a_chunk_fills \
-            --skip rows_wider_than_64_words_keep_a_lane_of_null_bits_per_64 \
-            --skip participants_count_a_build_at_once \
-            --skip a_set_written_in_memory_reads_back \
-            --skip a_set_cut_by_a_failed_write_takes_only_a_reset \
-            --skip a_set_reads_back_by_its_lists_and_from_its_file \
-            --skip a_join_through_the_machine_gives_the_pairs_of_one_in_memory \
-            --skip a_join_that_spills_runs_every_path \
-            --skip a_grouping_through_the_machine_gives_the_groups_of_one_in_memory \
-            --skip a_grouping_that_spills_writes_and_splits \
-            --skip rows_through_frozen_tables_give_the_groups_of_one_in_memory \
-            --skip pairs_through_frozen_sets_count_each_pair_of_its_group_once \
-            --skip sets_read_back_as_the_last_level_once_the_groups_fill_the_limit \
-            --skip a_sort_through_its_runs_gives_the_rows_of_one_in_memory \
-            --skip a_sort_that_spills_runs_every_path
 
   postgres:
     name: PostgreSQL ${{ matrix.postgres }} (${{ matrix.os }}, ${{ matrix.rust_profile }} kernels)

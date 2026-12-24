@@ -20,9 +20,9 @@ no crate of Tessera but those meant for use outside it.
   `test/installed/Makefile::installcheck-parquet`, the module built
   from copies against the installed headers and runtime library;
   `.github/workflows/ci.yml::cargo tree --locked -p tessera-parquet`,
-  the crates of the workspace the reader depends on, `datum-arrow` and
-  `relkernels`, both meant for use outside Tessera, and its one use of
-  `relkernels`, the pattern of LIKE
+  the one crate of the workspace the reader depends on, `datum-arrow`,
+  meant for use outside Tessera, and its one use of `relkernels`, a
+  crate of crates.io, the pattern of LIKE
 
 ### The same rows by every path
 A query that ends without an error returns the same rows by the
