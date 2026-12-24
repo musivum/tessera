@@ -568,6 +568,28 @@ SELECT scans_of('SELECT s FROM t_delta') AS through,
 SELECT name, differ(of_file, of_heap) AS rows_differ FROM delta_queries ORDER BY name;
 SELECT sqlstate_of('SELECT bad FROM t_delta') AS bad_bytes;
 
+-- Integers in DELTA_BINARY_PACKED pages, their steps one large number: a
+-- clause on another column keeps a few rows of a page, and the others are
+-- skipped inside it, which the parquet crate refuses where the step times
+-- the rows skipped passes 32 bits.
+CREATE TABLE h_steps AS
+    SELECT i, ((i * 70000000::bigint + 2147483648) % 4294967296 - 2147483648)::int AS v,
+           CASE WHEN i % 1000 >= 300 THEN i * 70000000::bigint END AS w
+    FROM generate_series(0, 3999) i;
+SELECT parquet_test_write(:'dir' || '/steps.parquet', (SELECT json_build_object(
+    'page_rows', 1000, 'encoding', 'delta_binary_packed',
+    'columns', json_build_array(
+      json_build_object('name', 'i', 'type', 'int32', 'values', json_agg(i ORDER BY i)),
+      json_build_object('name', 'v', 'type', 'int32', 'values', json_agg(v ORDER BY i)),
+      json_build_object('name', 'w', 'type', 'int64', 'optional', true,
+                        'values', json_agg(w ORDER BY i)))) FROM h_steps)::text);
+\set steps :dir '/steps.parquet'
+CREATE FOREIGN TABLE t_steps (i int, v int, w bigint) SERVER pq OPTIONS (files :'steps');
+SELECT scans_of('SELECT * FROM t_steps WHERE i IN (50, 1500, 1501, 3999)') AS through,
+       checked_by('SELECT * FROM t_steps WHERE i IN (50, 1500, 1501, 3999)') AS checked_by;
+SELECT * FROM t_steps WHERE i IN (50, 1500, 1501, 3999);
+SELECT differ('SELECT * FROM t_steps', 'SELECT * FROM h_steps') AS rows_differ;
+
 -- spec: parquet-fdw/Options refused
 -- A column compressed by a codec other than Snappy is refused, its
 -- neighbours planned.
@@ -2294,11 +2316,11 @@ DROP FOREIGN TABLE t_files, t_owned, t_plain, t_none, t_gzip, t_types, t_drop, t
     t_one_more, t_clauses, t_far_seconds, t_mixed, t_eight_groups, t_dated_groups, t_odd_values,
     t_headed_groups, t_fallen_back, t_unsaid, t_unsigned_old, t_unsigned_old_ordered,
     t_unsigned_unordered, t_uncounted, t_strings, t_string_groups, t_empty_groups, t_leaves,
-    t_leaves_bytes, t_delta, t_delta_bytes, t_pass;
+    t_leaves_bytes, t_delta, t_delta_bytes, t_steps, t_pass;
 DROP TABLE h_files, h_clickbench, h_mappings, h_windows, h_wide, h_keys, h_asks, h_analyzed,
     h_clauses, h_outer, h_mixed, h_eight_groups, h_dated_groups, h_odd_values, h_fallen_back,
     h_unsigned, h_uncounted, h_strings, h_string_groups, h_empty_groups, h_leaves,
-    leaves_queries, delta_queries, h_pass;
+    leaves_queries, delta_queries, h_steps, h_pass;
 DROP COLLATION parquet_ci;
 DROP FUNCTION parquet_test_write(text, text), parquet_test_rewrite(text, bool, bool, bool, int, int),
     parquet_test_head_dictionaries(text), parquet_test_replace(text, text, text),

@@ -4920,6 +4920,28 @@ Remarks of finished plan items that the plan neither closes nor
 schedules, and findings of closed changes without a decision. Each
 becomes an entry, joins one, or is dropped.
 
+- **DuckDB's 32-bit integers of a wide range are not read** (the pages
+  of integers laid out for the skips of the `parquet` crate). DuckDB
+  2.0.1, told to write `PARQUET_VERSION V2`, keeps the deltas of a
+  32-bit column as 64-bit numbers. In values such as hashes a block's
+  least delta then passes 32 bits, or its deltas lie 2^32 or more apart
+  and its miniblocks are 33 bits wide. The format allows no more than
+  32, and the crate refuses either page, skipped in or not, as `XX001`;
+  PyArrow 27 does not read such a file either. The low 32 bits of each
+  delta, added to the value before with wrapping, give the value.
+  Suggested: report it to DuckDB; the reader's module that lays pages
+  out again could pack the deltas in 32 bits.
+- **`NULL`s marked in `BIT_PACKED` are read in other rows** (the pages
+  of integers too). A data page of the format's first version may mark
+  its `NULL`s in this encoding, which the format has given up: a bit a
+  row, the first row of eight in a byte's highest bit. The crate takes
+  the lowest first (`arrow/record_reader/definition_levels.rs`), so the
+  `NULL`s of eight rows land in reverse order and the values between
+  them move, without an error. A file made by hand, 48 rows of which the
+  first is `NULL`, gives it in row 8, by PyArrow 27 too; DuckDB 2.0.1
+  and Polars 2.2.0 refuse the file. No writer in use is known to write
+  such pages. Suggested: refuse them as not supported, or turn the bits
+  of each byte around before the crate reads them.
 - **The gate's refusals by the measure pass 90 ms**
   (`regexp-constraints`). A timed run of the gate
   `the_classes_of_unicode` on 2026-12-09 found 38, 37 and 36 cases past

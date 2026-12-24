@@ -535,6 +535,37 @@ after short runs, and fails if a release of the crate changes it.
                  reader                   marked uncompressed
 ```
 
+A page of integers in the encoding `DELTA_BINARY_PACKED` may be laid out
+again on its way. The encoding keeps the difference of each value from
+the one before it, a delta, in blocks cut into miniblocks; a miniblock
+keeps its deltas, less the block's least one, in one width of bits. The
+crate reads every such page, but it refuses to skip values of two kinds:
+those of miniblocks of other than 32 or 64 deltas, where DuckDB writes
+256, and, in a 32-bit column, those of a miniblock of width 0, whose
+values grow by one step, where the step times the count skipped passes
+32 bits. To a read that skips rows, the module
+[`delta`](../../../crates/tessera-parquet/src/delta.rs) gives such a
+page in miniblocks of 64 deltas, or of 32. The bits of 256 deltas are
+those of four times 64 at the same width, so they are copied, and only
+the headers, of the page's values and of their blocks, are written; a
+miniblock of width 0 with too large a step gets the width 1 and bits of
+zeros. A page whose `NULL`s are marked in `BIT_PACKED`, an encoding
+older than this one and given up since, is left as it is.
+
+```text
+  as the file holds it   | least | width | 256 deltas' bits           |
+  as the crate gets it   | least | width | width | 64 ... | 64 ...    |
+                         | least | width | width | 64 ... | 64 ...    |
+```
+
+A page holds no more values than its group has rows, so the reader
+writes no more, whatever count a damaged page gives: a stream of 23
+bytes can claim two thousand million values. The page grows by a few
+bytes and less than two bits for each of these rows. Every other page,
+and every page of a read that skips no row, goes to the crate as it is.
+A page cut short is given up to its cut, so that the crate finds the
+error where it is.
+
 The decoder, the module
 [`snappy`](../../../crates/tessera-parquet/src/snappy.rs), ports the
 decompression of a whole buffer of Google's snappy 1.2.1. A Snappy
@@ -606,6 +637,13 @@ Refused:
 - **A page's size unchecked against its header:** a page whose stream
   is valid but whose header says another size would be read, where the
   crate refused it.
+- **A page of integers decoded and given on as plain values.** It is less
+  code, through the crate's own reader of columns, but a page of one
+  repeated step holds millions of values in a few bytes, and all of them
+  would be in memory at once.
+- **The skips as whole reads of the crate, the rows dropped after.** The
+  reader learns of a page's miniblocks only when the crate asks for the
+  page, once the selection is made.
 - **Headers parsed by the reader,** from bytes it reads with a page's
   data: a parser of Thrift's compact form for the whole header, reads
   of a fixed length kept within the file's end, and the crate's page
@@ -1062,6 +1100,8 @@ place in the code where a test module can act.
   alone
 - `crates/tessera-parquet/src/pages.rs`: the reader's row groups and
   page reader over the crate's lower entry
+- `crates/tessera-parquet/src/delta.rs`: pages of integers laid out so
+  that the crate skips their values
 - `crates/tessera-parquet/src/snappy.rs`: the decoder of Snappy, and
   `crates/tessera-parquet/LICENSE-snappy`, the notice of the code it
   ports
@@ -1115,6 +1155,10 @@ place in the code where a test module can act.
   the bounds of `IN`, of a group ruled out by its statistics, of the
   bytes form's arithmetic, and of a turn of the decoder's fast loop and
   its copy of a pattern.
+- `crates/tessera-parquet/src/delta/tests.rs`: pages of blocks of nine
+  shapes, read and skipped by random runs of rows against the values
+  written, and the values read of damaged ones against the crate's read
+  of them as they are.
 - `crates/tessera-parquet/src/pages/tests.rs`: the reader's pages
   against the crate's over a file of its own, a header read by one read
   of the file, headers longer than the buffer read and skipped, and a
