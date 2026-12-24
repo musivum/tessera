@@ -438,10 +438,11 @@ impl RawChunks<'_> {
 ///
 /// `bases` and `lens` must point to `nchunks` chunks of columns and their
 /// lengths, each valid for writes and accessed by nothing else during the
-/// call; `partition_chunks` to `npartitions` numbers, `hashes` to a hash
-/// per row of `pending`, a valid mask, `columns` to `ncolumns` columns of
-/// its rows, `offsets` to a slot per row and `rows` to `npartitions`
-/// counts, writable; `status` as for every entry point.
+/// call, or null for a chunk that is gone, which a row that needs it is
+/// refused with; `partition_chunks` to `npartitions` numbers, `hashes` to
+/// a hash per row of `pending`, a valid mask, `columns` to `ncolumns`
+/// columns of its rows, `offsets` to a slot per row and `rows` to
+/// `npartitions` counts, writable; `status` as for every entry point.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tess_spill_columns_append_partitioned(
     bases: *const *mut u8,

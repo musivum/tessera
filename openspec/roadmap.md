@@ -4206,11 +4206,11 @@ that Miri left.
   validation in CI's job `miri-capi`, and a result returned through a
   plain pointer is written whole through it. No Rust test calls
   `tess_table_split`, `tess_sort_top_candidates` or
-  `tess_sort_key_lanes`, and `tess_table_combine` gets its results set:
-  the target is the first to hand them unset. Random pointers are not
-  fuzzed: a false length is the caller's undefined behavior, not a
-  fault of a kernel. A Datum of a type passed by reference is a
-  pointer, so the target builds real varlenas for numeric and text.
+  `tess_sort_key_lanes`: the target is the first to hand their results
+  unset. Random pointers are not fuzzed: a false length is the caller's
+  undefined behavior, not a fault of a kernel. A Datum of a type passed
+  by reference is a pointer, so the target builds real varlenas for
+  numeric and text.
   The entries of the spill's machines are fuzzed in `relspill`'s own
   targets, over the crate's API.
 - **Depends on:** nothing.

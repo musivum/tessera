@@ -204,7 +204,8 @@ serial set, MUST be refused as a misuse.
   than a participant's room, and one participant takes it alone
 - **THEN** that participant alone joins it, split or in pieces, and the
   join gives the rows it gives without Tessera
-- **Verified by:** pending
+- **Verified by:**
+  `test/sql/join.sql::spec: spill-format/A partition joined alone`
 
 #### Scenario: A file without its lists
 - **WHEN** a participant's file ends without a trailer, the trailer's
@@ -284,4 +285,5 @@ set closes its open readers, which the caller MUST NOT use afterwards.
   chunks
 - **THEN** the values read back under the bounds their set gives, and
   the join gives the rows it gives without Tessera
-- **Verified by:** pending
+- **Verified by:**
+  `test/sql/join.sql::spec: spill-format/Values longer than a chunk read back`

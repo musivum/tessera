@@ -754,6 +754,7 @@ RESET tessera.join_spill_tail_weight;
 RESET tessera.join_spill_resident_share;
 SELECT join_same($$SELECT jsp.s, jsb.t, jsb.n FROM jsp JOIN jsb ON jsp.k = jsb.k WHERE jsp.s LIKE '%7'$$);
 -- spec: relspill/Values longer than a chunk
+-- spec: spill-format/Values longer than a chunk read back
 -- Values of up to 130 kB, longer than any chunk of the join: each goes
 -- to disk in a chunk of values of its own, and reads back by the longest
 -- chunk of values the set wrote. OFFSET 0 keeps the value computed below
@@ -1208,6 +1209,7 @@ SELECT join_property($$SELECT count(*), sum(jsskew.w) FROM jsp JOIN jsskew ON js
 SELECT join_same($$SELECT count(*), sum(jsskew.w), sum(jsp.k) FROM jsp JOIN jsskew ON jsp.k = jsskew.k$$);
 SELECT join_same($$SELECT jsp.s, jsskew.w FROM jsp JOIN jsskew ON jsp.k = jsskew.k WHERE jsp.s LIKE '%07'$$);
 -- spec: relspill/A partition taken alone
+-- spec: spill-format/A partition joined alone
 -- One key held by 2000 inner rows of 1 kB of text, among 2000 rows of
 -- other keys: its partition has few records but some 2 MB of values,
 -- past the room of a participant. The one that takes it alone splits

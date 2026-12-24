@@ -382,7 +382,7 @@ given.
   `*from` on the first group not merged, and goes on from there with a
   new chunk and a larger index to `DONE`
 - **Verified by:**
-  `crates/relhash/src/table/tests.rs::a_merge_stops_for_a_chunk_or_a_larger_index`
+  `crates/tessera-capi/tests/table.rs::a_merge_stops_for_a_chunk_then_for_a_larger_index`
 
 #### Scenario: A merge that cannot be done fails
 - **WHEN** a count or a sum would pass the int8 range, or a merge has a

@@ -213,7 +213,7 @@ Tessera's PR B, after 6.2, from the `main` that holds PR A.
 
 - [x] 7.1 This change's folder. Check: `openspec validate
       relblocks-repository --strict`; `.github/scripts/check-specs.sh`
-- [ ] 7.2 `tessera-capi`: a test of a merge that stops for a chunk,
+- [x] 7.2 `tessera-capi`: a test of a merge that stops for a chunk,
       then for a larger index, then ends, through the C API; the
       scenario of `hash-table` names it in place of `relhash`'s test;
       beside the marks of `relspill`'s "Values longer than a chunk" and
