@@ -737,6 +737,9 @@ damaged in each part, as its design says. Tessera's own:
   points, each by a test, also under Miri in CI.
 - `test/sql/spill.sql` with `test/tessera_spill_test.c`: the sets of
   files; `test/sql/table.sql`: the header through the C API.
+- `test/sql/kernels.sql` with `test/tessera_kernels_test.c`: the check
+  of the layouts of `tessera/spill.h` when the kernels load refuses a
+  library with any one of its values changed.
 - `test/sql/spill_damage.sql` with `test/tessera_spill_test.c`: blocks
   damaged as a join, a sort and a grouping read them back. The reader
   has two injection points of PostgreSQL, `tessera-spill-header` and

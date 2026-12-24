@@ -247,7 +247,7 @@ Tessera's PR B, after 6.2, from the `main` that holds PR A.
       no `## Files` of a
       capability that stays names a file of a crate. Check:
       `RELBLOCKS=<checkout> .github/scripts/check-specs.sh`
-- [ ] 7.5 The probes of `kernels_layout.h`: every constant and struct of
+- [x] 7.5 The probes of `kernels_layout.h`: every constant and struct of
       `spill.h` and `table.h` that mirrors a crate listed; for each one
       the probes miss, such as `TESS_BUILD_COUNTER_WORDS` and the fields
       of `TessSpillEntry`, a kind of `tess_table_layout` or of the

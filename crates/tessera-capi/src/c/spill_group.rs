@@ -11,6 +11,7 @@ use anyhow::{Context, Result, bail, ensure};
 use relspill::group::{Action, Below, Event, Group, Host, Params, Rows, Table};
 use relspill::plan::{Plan, Shape};
 
+use super::layout::{layout_of, value_of};
 use super::shared_spill::check_spill_words;
 use super::spill::{SpillPlan, SpillShape};
 use super::status::{Code, Status, guard};
@@ -393,9 +394,11 @@ pub const GROUP_ACTION_SIZE: c_int = 8;
 pub const GROUP_ACTION_BELOW_OFFSET: c_int = 9;
 pub const GROUP_BELOW_SIZE: c_int = 10;
 pub const GROUP_BELOW_SHIFT_OFFSET: c_int = 11;
+/// From here on the layout of each type in turn.
+pub const GROUP_REST: c_int = 12;
 
-/// `tess_group_layout`: the size or offset of a `TessGroupLayout` for
-/// the C side's mirrors to check; 0 for another code.
+/// `tess_group_layout`: the value of a `TessGroupLayout` for the C side's
+/// mirrors to check; 0 for another code.
 #[unsafe(no_mangle)]
 pub extern "C" fn tess_group_layout(what: c_int) -> usize {
     match what {
@@ -410,7 +413,23 @@ pub extern "C" fn tess_group_layout(what: c_int) -> usize {
         GROUP_ACTION_BELOW_OFFSET => offset_of!(GroupAction, below),
         GROUP_BELOW_SIZE => size_of::<GroupBelow>(),
         GROUP_BELOW_SHIFT_OFFSET => offset_of!(GroupBelow, shift),
-        _ => 0,
+        _ => value_of(
+            what,
+            GROUP_REST,
+            &[
+                layout_of!(Group),
+                layout_of!(
+                    GroupParams: limit, shape, merged, fill, start, target, spilled, split_room
+                ),
+                layout_of!(GroupHost: words, nwords, records, nrecords, disk, ndisk),
+                layout_of!(
+                    GroupEvent: kind, partition, flag, spare, bytes, records, estimate, memory,
+                    groups, others, rows
+                ),
+                layout_of!(GroupBelow: partition, level, expected, limit, shift, spare),
+                layout_of!(GroupAction: kind, partition, plan, below),
+            ],
+        ),
     }
 }
 
@@ -649,9 +668,11 @@ pub const ROWS_HOST_SIZE: c_int = 4;
 pub const ROWS_EVENT_SIZE: c_int = 5;
 pub const ROWS_ACTION_SIZE: c_int = 6;
 pub const ROWS_ACTION_TABLE_OFFSET: c_int = 7;
+/// From here on the layout of each type in turn.
+pub const ROWS_REST: c_int = 8;
 
-/// `tess_rows_layout`: the size or offset of a `TessRowsLayout` for the
-/// C side's mirrors to check; 0 for another code.
+/// `tess_rows_layout`: the value of a `TessRowsLayout` for the C side's
+/// mirrors to check; 0 for another code.
 #[unsafe(no_mangle)]
 pub extern "C" fn tess_rows_layout(what: c_int) -> usize {
     match what {
@@ -662,6 +683,17 @@ pub extern "C" fn tess_rows_layout(what: c_int) -> usize {
         ROWS_EVENT_SIZE => size_of::<RowsEvent>(),
         ROWS_ACTION_SIZE => size_of::<RowsAction>(),
         ROWS_ACTION_TABLE_OFFSET => offset_of!(RowsAction, table),
-        _ => 0,
+        _ => value_of(
+            what,
+            ROWS_REST,
+            &[
+                layout_of!(Rows),
+                layout_of!(RowsParams: limit, shape, fill, least),
+                layout_of!(RowsHost: written, nwritten),
+                layout_of!(RowsEvent: kind, spare, memory, records),
+                layout_of!(RowsTable: partition, level, shift, last),
+                layout_of!(RowsAction: kind, level, plan, table),
+            ],
+        ),
     }
 }

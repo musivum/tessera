@@ -1546,7 +1546,7 @@ fn a_set_writes_through_its_entry_points() {
 /// finish, and ranges reported where none wait.
 #[test]
 fn the_set_entry_points_refuse_what_no_set_takes() {
-    use tessera_capi::c::{tess_spill_set_layout, tess_spill_set_written};
+    use tessera_capi::c::{SET_REST, tess_spill_set_layout, tess_spill_set_written};
 
     let mut set = CSet::new(2, 256);
     let values = vec![1_u8; 8];
@@ -1575,13 +1575,33 @@ fn the_set_entry_points_refuse_what_no_set_takes() {
     assert_eq!(code, Code::InvalidArgument);
     assert!(status.message().contains("finished takes no more blocks"));
     assert_eq!(
-        (0..17)
+        (0..16)
             .map(|what| tess_spill_set_layout(what))
             .collect::<Vec<_>>(),
         [
-            168, 16, 24, 8, 32, 128, 32, 224, 72, 32, 48, 44, 32, 24, 32, 28, 0
+            168, 16, 24, 8, 32, 128, 32, 224, 72, 32, 48, 44, 32, 24, 32, 28
         ]
     );
+    // The codes of a block's kind; then each type's size, alignment and
+    // fields' offsets.
+    let rest: [&[usize]; 12] = [
+        &[1, 2, 3],
+        &[40, 8, 0, 4, 8, 12, 16, 24, 32],
+        &[48, 8, 0, 8, 16, 24, 32, 40, 44],
+        &[32, 8, 0, 8, 16, 20, 24],
+        &[32, 8, 0, 8, 16, 20, 24, 28],
+        &[168, 8],
+        &[16, 8, 0, 8],
+        &[24, 8, 0, 8, 16],
+        &[32, 8, 0, 4, 8, 16, 24],
+        &[128, 8, 0, 4, 8, 16, 24, 32],
+        &[224, 8],
+        &[72, 8, 0, 4, 8, 16, 24, 32],
+    ];
+    let rest = rest.concat().into_iter().chain([0]);
+    for (what, value) in (SET_REST..).zip(rest) {
+        assert_eq!(tess_spill_set_layout(what), value, "{what}");
+    }
 }
 
 /// One step of a reader through its entry points: read what it asks

@@ -18,6 +18,7 @@ mod count;
 mod decimal;
 mod float;
 mod int;
+mod layout;
 mod mask;
 mod pieces;
 mod regex;
@@ -97,14 +98,14 @@ pub use spill_group::{
     GROUP_BELOW_SIZE, GROUP_DONE, GROUP_EMIT, GROUP_EVENT_ROWS_OFFSET, GROUP_EVENT_SIZE,
     GROUP_FLUSH, GROUP_FULL, GROUP_GROWN, GROUP_HOST_NDISK_OFFSET, GROUP_HOST_SIZE, GROUP_INNER,
     GROUP_INPUT_END, GROUP_LEVEL_DONE, GROUP_MACHINE_SIZE, GROUP_MADE, GROUP_MERGE, GROUP_NEXT,
-    GROUP_PARAMS_SIZE, GROUP_PARAMS_SPLIT_ROOM_OFFSET, GROUP_PARTIAL, GROUP_SENT, GROUP_SPILL,
-    GROUP_SPLIT, GROUP_START, GROUP_WEIGH, GROUP_WEIGHED, GROUP_WRITE, GroupAction, GroupBelow,
-    GroupEvent, GroupHost, GroupParams, ROWS_ACTION_SIZE, ROWS_ACTION_TABLE_OFFSET, ROWS_DONE,
-    ROWS_EVENT_SIZE, ROWS_FREEZE, ROWS_GROWN, ROWS_HOST_SIZE, ROWS_LEVEL_DONE, ROWS_MACHINE_SIZE,
-    ROWS_NEXT, ROWS_PARAMS_LEAST_OFFSET, ROWS_PARAMS_SIZE, ROWS_READ, ROWS_WRITTEN, RowsAction,
-    RowsEvent, RowsHost, RowsParams, RowsTable, tess_group_below, tess_group_init,
-    tess_group_layout, tess_group_step, tess_rows_init, tess_rows_layout, tess_rows_read,
-    tess_rows_step,
+    GROUP_PARAMS_SIZE, GROUP_PARAMS_SPLIT_ROOM_OFFSET, GROUP_PARTIAL, GROUP_REST, GROUP_SENT,
+    GROUP_SPILL, GROUP_SPLIT, GROUP_START, GROUP_WEIGH, GROUP_WEIGHED, GROUP_WRITE, GroupAction,
+    GroupBelow, GroupEvent, GroupHost, GroupParams, ROWS_ACTION_SIZE, ROWS_ACTION_TABLE_OFFSET,
+    ROWS_DONE, ROWS_EVENT_SIZE, ROWS_FREEZE, ROWS_GROWN, ROWS_HOST_SIZE, ROWS_LEVEL_DONE,
+    ROWS_MACHINE_SIZE, ROWS_NEXT, ROWS_PARAMS_LEAST_OFFSET, ROWS_PARAMS_SIZE, ROWS_READ, ROWS_REST,
+    ROWS_WRITTEN, RowsAction, RowsEvent, RowsHost, RowsParams, RowsTable, tess_group_below,
+    tess_group_init, tess_group_layout, tess_group_step, tess_rows_init, tess_rows_layout,
+    tess_rows_read, tess_rows_step,
 };
 pub use spill_join::{
     JOIN_ACTION_BELOW_OFFSET, JOIN_ACTION_OUTER_LEN_OFFSET, JOIN_ACTION_PLAN_OFFSET,
@@ -114,14 +115,15 @@ pub use spill_join::{
     JOIN_FLUSH, JOIN_FULL, JOIN_GROWN, JOIN_HOLD, JOIN_HOST_NROUTES_OFFSET, JOIN_HOST_SIZE,
     JOIN_INNER, JOIN_LEVEL_DONE, JOIN_LOAD, JOIN_MACHINE_SIZE, JOIN_MADE, JOIN_NEXT,
     JOIN_NEXT_PIECE, JOIN_OPEN, JOIN_OUTER_END, JOIN_PARAMS_SIZE, JOIN_PARAMS_TAIL_OFFSET,
-    JOIN_PASS_END, JOIN_PIECE, JOIN_RELEASE, JOIN_SENT, JOIN_SPLIT, JOIN_START, JOIN_TABLE_END,
-    JOIN_TAIL, JOIN_TAIL_END, JOIN_TAKE, JoinAction, JoinBelow, JoinEvent, JoinHost, JoinParams,
-    tess_join_below, tess_join_given, tess_join_init, tess_join_layout, tess_join_step,
+    JOIN_PASS_END, JOIN_PIECE, JOIN_RELEASE, JOIN_REST, JOIN_SENT, JOIN_SPLIT, JOIN_START,
+    JOIN_TABLE_END, JOIN_TAIL, JOIN_TAIL_END, JOIN_TAKE, JoinAction, JoinBelow, JoinEvent,
+    JoinHost, JoinParams, tess_join_below, tess_join_given, tess_join_init, tess_join_layout,
+    tess_join_step,
 };
 pub use spill_set::{
     READ_BLOCK, READ_EMPTY, READ_END, READ_FOUND, READ_HEADER, READ_PAGE, READ_READY, REGION_BODY,
-    REGION_BUFFER, REGION_LIST, REGION_SCRATCH, STEP_AGAIN, STEP_DONE, STEP_LIST, STEP_SCRATCH,
-    SpillList, SpillRange, SpillReadStep, SpillStep, tess_spill_reader_body,
+    REGION_BUFFER, REGION_LIST, REGION_SCRATCH, SET_REST, STEP_AGAIN, STEP_DONE, STEP_LIST,
+    STEP_SCRATCH, SpillList, SpillRange, SpillReadStep, SpillStep, tess_spill_reader_body,
     tess_spill_reader_file, tess_spill_reader_next, tess_spill_reader_open, tess_spill_reader_seek,
     tess_spill_set_drop, tess_spill_set_finish, tess_spill_set_init, tess_spill_set_layout,
     tess_spill_set_stats, tess_spill_set_write, tess_spill_set_written,
@@ -132,8 +134,8 @@ pub use spill_shared::{
     SHARED_DETACH, SHARED_DONE, SHARED_EVENT_BYTES_OFFSET, SHARED_EVENT_SIZE, SHARED_FINISHED,
     SHARED_FLUSH_END, SHARED_FREE, SHARED_HOST_NRESIDENT_OFFSET, SHARED_HOST_SIZE, SHARED_KEEP,
     SHARED_LEFT, SHARED_LINK, SHARED_MACHINE_SIZE, SHARED_NEXT, SHARED_NOTHING, SHARED_OUTER,
-    SHARED_PARAMS_PER_CHECK_OFFSET, SHARED_PARAMS_SIZE, SHARED_PLANNED, SHARED_PROBE, SHARED_ROUND,
-    SHARED_SEND, SHARED_SENT, SHARED_SIZE, SHARED_SPLIT, SHARED_SWITCH, SHARED_VISIT,
+    SHARED_PARAMS_PER_CHECK_OFFSET, SHARED_PARAMS_SIZE, SHARED_PLANNED, SHARED_PROBE, SHARED_REST,
+    SHARED_ROUND, SHARED_SEND, SHARED_SENT, SHARED_SIZE, SHARED_SPLIT, SHARED_SWITCH, SHARED_VISIT,
     SHARED_VISITED, SHARED_WALKED, SHARED_WEIGH, SHARED_WEIGHED, SHARED_WRITE, SharedBuildAction,
     SharedBuildEvent, SharedBuildHost, SharedBuildParams, tess_shared_build_init,
     tess_shared_build_layout, tess_shared_build_step, tess_shared_build_stop,
@@ -142,8 +144,8 @@ pub use spill_sort::{
     RUNS_ACTION_PLACE_OFFSET, RUNS_ACTION_SIZE, RUNS_BLOCKS_SIZE, RUNS_DONE,
     RUNS_EVENT_LIMIT_OFFSET, RUNS_EVENT_SIZE, RUNS_GROWN, RUNS_INPUT_END, RUNS_KEEP,
     RUNS_MACHINE_SIZE, RUNS_MERGE, RUNS_NEXT, RUNS_PARAMS_BACKWARD_OFFSET, RUNS_PARAMS_SIZE,
-    RUNS_PASS, RUNS_PASS_END, RUNS_READ, RUNS_RESCAN, RUNS_RUN, RunsAction, RunsBlocks, RunsEvent,
-    RunsParams, RunsPlace, tess_runs_init, tess_runs_layout, tess_runs_step,
+    RUNS_PASS, RUNS_PASS_END, RUNS_READ, RUNS_RESCAN, RUNS_REST, RUNS_RUN, RunsAction, RunsBlocks,
+    RunsEvent, RunsParams, RunsPlace, tess_runs_init, tess_runs_layout, tess_runs_step,
 };
 pub use status::{Code, MESSAGE_SIZE, Status};
 pub use table::{

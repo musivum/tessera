@@ -17,19 +17,20 @@ use tessera_core::pieces::Step;
 use tessera_core::{ColumnReader, RowMask, RowMaskView, check_rows};
 use tessera_kernels::accumulate::{self, Combine, ExtremeSlot, Fold, MAX_SUMS, Slot, SumSlot};
 use tessera_kernels::column_keys::normalize_word;
-use tessera_kernels::phases::{COUNTER_WORDS, Participant, SharedCounters, StopWord};
+use tessera_kernels::phases::{self, COUNTER_WORDS, Participant, SharedCounters, StopWord};
 use tessera_kernels::table::{
     Appended, Batch, CHUNK_HEADER, ChunkWriter, Chunks, Cursor, FORMAT_VERSION, HEADER_SIZE,
-    KEY_SLOT, KeySource, MAX_KEYS, MAX_PAYLOAD_COLUMNS, Marks, Matches, MatchesView, MergeStop,
-    Partitions, Pass, PayloadColumns, RECORD_HASH_OFFSET, RECORD_HEADER, RECORD_NEXT_OFFSET,
-    RECORD_NULL_BITS_OFFSET, RECORD_SIZE_OFFSET, Table, TableConfig, TableMut, UNIT_BITS,
-    VERSION_OFFSET, bloom::SharedFilter, index_size, mark, mark_words, payload_null_words,
-    record_bytes, scan_unmarked,
+    KEY_SLOT, KeySource, MAX_CHUNK_LEN, MAX_CHUNKS, MAX_KEYS, MAX_PAYLOAD_COLUMNS, Marks, Matches,
+    MatchesView, MergeStop, Partitions, Pass, PayloadColumns, RECORD_HASH_OFFSET, RECORD_HEADER,
+    RECORD_NEXT_OFFSET, RECORD_NULL_BITS_OFFSET, RECORD_SIZE_OFFSET, Table, TableConfig, TableMut,
+    UNIT_BITS, VERSION_OFFSET, bloom::SharedFilter, index_size, mark, mark_words,
+    payload_null_words, record_bytes, scan_unmarked,
 };
 
 use super::args::reader;
 use super::column::DatumColumn;
 use super::decimal::{PartialColumn, SumColumn, SumInput};
+use super::layout::{layout_of, value_of};
 use super::mask::Mask;
 use super::pieces::{self, SigAtomic};
 use super::shared_spill::{SpillWeights, check_aligned};
@@ -255,8 +256,41 @@ pub extern "C" fn tess_table_format_version() -> u32 {
     FORMAT_VERSION
 }
 
-/// `tess_table_layout`: the size or offset for a `TessTableLayoutKind`,
-/// or 0.
+/// The codes of a shared build that C repeats: the phases of its barrier,
+/// the actions of a participant (`TessBuildAction`) and the phases of a
+/// round.
+const BUILD_CODES: &[usize] = &[
+    phases::BUILD as usize,
+    phases::FLUSH as usize,
+    phases::SIZE as usize,
+    phases::LINK as usize,
+    phases::OUTER as usize,
+    phases::PROBE as usize,
+    phases::FREE as usize,
+    phases::Action::Attach as usize,
+    phases::Action::ArriveAndWait as usize,
+    phases::Action::Build as usize,
+    phases::Action::Size as usize,
+    phases::Action::Link as usize,
+    phases::Action::Probe as usize,
+    phases::Action::ArriveAndDetach as usize,
+    phases::Action::Detach as usize,
+    phases::Action::Free as usize,
+    phases::Action::Done as usize,
+    phases::Action::Flush as usize,
+    phases::Action::Outer as usize,
+    phases::Action::Allocate as usize,
+    phases::Action::Load as usize,
+    phases::ROUND_ELECT as usize,
+    phases::ROUND_ALLOCATE as usize,
+    phases::ROUND_LOAD as usize,
+    phases::ROUND_PROBE as usize,
+    phases::ROUND_FREE as usize,
+];
+
+/// `tess_table_layout`: the constant, size, alignment or offset for a
+/// `TessTableLayoutKind`, or 0. From 25 on come the [`BUILD_CODES`], then
+/// the layout of each struct.
 #[unsafe(no_mangle)]
 pub extern "C" fn tess_table_layout(kind: c_uint) -> usize {
     match kind {
@@ -280,7 +314,25 @@ pub extern "C" fn tess_table_layout(kind: c_uint) -> usize {
         17 => RECORD_SIZE_OFFSET,
         18 => RECORD_HEADER,
         19 => KEY_SLOT,
-        _ => 0,
+        20 => MAX_CHUNKS,
+        21 => MAX_CHUNK_LEN,
+        22 => MAX_KEYS,
+        23 => PASS_STATE_WORDS,
+        24 => COUNTER_WORDS,
+        _ => value_of(
+            kind,
+            25_u32,
+            &[
+                BUILD_CODES,
+                layout_of!(TableKey: kind, column, prepared),
+                layout_of!(TableRef: index, index_len, chunks, chunk_lens, nchunks),
+                layout_of!(TableStats: struct_size, records, buckets, bytes_used, region_len),
+                layout_of!(TableRecord: struct_size, hash, null_bits, keys, payload, payload_size),
+                layout_of!(TableSumArg: kind, column, value_at, rest),
+                layout_of!(Participant),
+                layout_of!(SpillWeights: start, target, spilled, reserve, resident, per_check),
+            ],
+        ),
     }
 }
 

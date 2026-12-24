@@ -13,8 +13,8 @@ use tessera_capi::c::{
     Code, RUNS_ACTION_PLACE_OFFSET, RUNS_ACTION_SIZE, RUNS_BLOCKS_SIZE, RUNS_DONE,
     RUNS_EVENT_LIMIT_OFFSET, RUNS_EVENT_SIZE, RUNS_GROWN, RUNS_INPUT_END, RUNS_KEEP,
     RUNS_MACHINE_SIZE, RUNS_MERGE, RUNS_NEXT, RUNS_PARAMS_BACKWARD_OFFSET, RUNS_PARAMS_SIZE,
-    RUNS_PASS, RUNS_PASS_END, RUNS_READ, RUNS_RESCAN, RUNS_RUN, RunsAction, RunsBlocks, RunsEvent,
-    RunsParams, RunsPlace, Status, tess_runs_init, tess_runs_layout, tess_runs_step,
+    RUNS_PASS, RUNS_PASS_END, RUNS_READ, RUNS_RESCAN, RUNS_REST, RUNS_RUN, RunsAction, RunsBlocks,
+    RunsEvent, RunsParams, RunsPlace, Status, tess_runs_init, tess_runs_layout, tess_runs_step,
 };
 
 /// The words of a machine.
@@ -300,6 +300,19 @@ fn the_runs_layout_is_its_types() {
     ];
     for (what, size) in sizes {
         assert_eq!(tess_runs_layout(what), size, "{what}");
+    }
+    // Each type's size, alignment and fields' offsets.
+    let rest: [&[usize]; 6] = [
+        &[80, 8],
+        &[48, 8, 0, 8, 16, 24, 32, 36, 40, 44],
+        &[16, 8, 0, 4, 8],
+        &[32, 8, 0, 4, 8, 16, 24],
+        &[8, 4, 0, 4],
+        &[24, 4, 0, 4, 8, 12, 16],
+    ];
+    let rest = rest.concat().into_iter().chain([0]);
+    for (what, value) in (RUNS_REST..).zip(rest) {
+        assert_eq!(tess_runs_layout(what), value, "{what}");
     }
 }
 

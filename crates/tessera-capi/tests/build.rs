@@ -17,8 +17,8 @@ use tessera_capi::c::{
     SHARED_DONE, SHARED_EVENT_BYTES_OFFSET, SHARED_EVENT_SIZE, SHARED_FINISHED, SHARED_FLUSH_END,
     SHARED_FREE, SHARED_HOST_NRESIDENT_OFFSET, SHARED_HOST_SIZE, SHARED_KEEP, SHARED_LEFT,
     SHARED_LINK, SHARED_MACHINE_SIZE, SHARED_NEXT, SHARED_NOTHING, SHARED_OUTER,
-    SHARED_PARAMS_PER_CHECK_OFFSET, SHARED_PARAMS_SIZE, SHARED_PLANNED, SHARED_PROBE, SHARED_ROUND,
-    SHARED_SEND, SHARED_SENT, SHARED_SIZE, SHARED_SPLIT, SHARED_SWITCH, SHARED_VISIT,
+    SHARED_PARAMS_PER_CHECK_OFFSET, SHARED_PARAMS_SIZE, SHARED_PLANNED, SHARED_PROBE, SHARED_REST,
+    SHARED_ROUND, SHARED_SEND, SHARED_SENT, SHARED_SIZE, SHARED_SPLIT, SHARED_SWITCH, SHARED_VISIT,
     SHARED_VISITED, SHARED_WALKED, SHARED_WEIGH, SHARED_WEIGHED, SHARED_WRITE, SharedBuildAction,
     SharedBuildEvent, SharedBuildHost, SharedBuildParams, SpillWeights, Status,
     tess_shared_build_init, tess_shared_build_layout, tess_shared_build_step,
@@ -460,6 +460,18 @@ fn the_shared_build_layout_is_its_types() {
     ];
     for (what, size) in sizes {
         assert_eq!(tess_shared_build_layout(what), size, "{what}");
+    }
+    // Each type's size, alignment and fields' offsets.
+    let rest: [&[usize]; 5] = [
+        &[112, 8],
+        &[48, 8, 0, 8, 16, 24, 32, 40, 44],
+        &[40, 8, 0, 8, 16, 24, 32],
+        &[40, 8, 0, 4, 8, 12, 16, 24, 32],
+        &[16, 4, 0, 4, 8, 12],
+    ];
+    let rest = rest.concat().into_iter().chain([0]);
+    for (what, value) in (SHARED_REST..).zip(rest) {
+        assert_eq!(tess_shared_build_layout(what), value, "{what}");
     }
 }
 

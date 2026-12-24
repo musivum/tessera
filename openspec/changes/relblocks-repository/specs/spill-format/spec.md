@@ -15,7 +15,8 @@ SHALL refuse a library that differs in any of them.
   another value or alignment than the header, or another size or
   offset of a field of `TessSpillEntry`
 - **THEN** the kernels' module refuses to load
-- **Verified by:** pending
+- **Verified by:**
+  `test/sql/kernels.sql::tessera_test_kernels_layout_refuses`
 
 ## MODIFIED Requirements
 

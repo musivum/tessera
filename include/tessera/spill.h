@@ -331,7 +331,7 @@ extern TessStatusCode tess_spill_plan(const TessSpillShape *shape,
 extern double tess_spill_expected(double held, double rows, double estimate,
 								  uint32 participants);
 
-/* What tess_spill_columns_layout gives the size or offset of. */
+/* What tess_spill_columns_layout gives: a size, an offset or a constant. */
 typedef enum TessSpillColumnsField
 {
 	/* The header's bytes, TESS_SPILL_COLUMNS_HEADER. */
@@ -339,12 +339,18 @@ typedef enum TessSpillColumnsField
 	/* Where the row count, the capacity and the stored words lie. */
 	TESS_SPILL_COLUMNS_ROWS_OFFSET = 1,
 	TESS_SPILL_COLUMNS_CAPACITY_OFFSET = 2,
-	TESS_SPILL_COLUMNS_WORDS_OFFSET = 3
+	TESS_SPILL_COLUMNS_WORDS_OFFSET = 3,
+	/* TESS_SPILL_COLUMNS_PLACE_BITS and TESS_SPILL_COLUMNS_MAX_WORDS. */
+	TESS_SPILL_COLUMNS_PLACE_BITS_VALUE = 4,
+	TESS_SPILL_COLUMNS_MAX_WORDS_VALUE = 5,
+	/* TESS_SPILL_VALUE_BYTE_BITS. */
+	TESS_SPILL_COLUMNS_VALUE_BYTE_BITS_VALUE = 6
 } TessSpillColumnsField;
 
 /*
  * The size or offset of a field of the header as the Rust side lays it
- * out, which the inline readers above take for granted; 0 for another code.
+ * out, or a constant of its chunks, which the inline readers above take for
+ * granted; 0 for another code.
  */
 extern Size tess_spill_columns_layout(int what);
 
@@ -696,7 +702,10 @@ extern TessStatusCode tess_spill_reader_seek(TessSpillReadState *reader,
 											 uint64 offset, TessSpillReadStep *step,
 											 TessStatus *status);
 
-/* Sizes and offsets of the mirrors above, for layout checks. */
+/*
+ * The layouts of the mirrors above, for the check of
+ * tessera/kernels_layout.h.
+ */
 typedef enum TessSpillSetLayout
 {
 	TESS_SPILL_SET_WRITER_SIZE = 0,
@@ -714,10 +723,19 @@ typedef enum TessSpillSetLayout
 	TESS_SPILL_SET_LEVEL_SIZE = 12,
 	TESS_SPILL_SET_LEVEL_PARTITIONS_OFFSET = 13,
 	TESS_SPILL_SET_PLAN_SIZE = 14,
-	TESS_SPILL_SET_PLAN_DEEPER_OFFSET = 15
+	TESS_SPILL_SET_PLAN_DEEPER_OFFSET = 15,
+
+	/*
+	 * From here on a kind for each other value, in the order of
+	 * tess_layout_spill_set: the codes of TessSpillKind; then of each struct
+	 * its size, its alignment and the offset of each field, but no offset of
+	 * an opaque one, a writer's or a reader's words. The machines' layouts
+	 * below go on so too.
+	 */
+	TESS_SPILL_SET_REST = 16
 } TessSpillSetLayout;
 
-/* The size or offset for a kind, or 0 for an unknown one. */
+/* The value for a kind, or 0 for an unknown one. */
 extern Size tess_spill_set_layout(TessSpillSetLayout what);
 
 /*
@@ -982,7 +1000,7 @@ extern TessStatusCode tess_join_step(TessJoinMachine *machine, const TessJoinHos
 									 const TessJoinEvent *event, TessJoinAction *action,
 									 TessStatus *status);
 
-/* What tess_join_layout gives the size or offset of. */
+/* What tess_join_layout gives: a size, an alignment, an offset or a code. */
 typedef enum TessJoinLayout
 {
 	TESS_JOIN_MACHINE_SIZE = 1,
@@ -998,10 +1016,12 @@ typedef enum TessJoinLayout
 	TESS_JOIN_BELOW_SIZE = 11,
 	TESS_JOIN_BELOW_SHIFT_OFFSET = 12,
 	TESS_JOIN_EVENT_LEN_OFFSET = 13,
-	TESS_JOIN_ACTION_OUTER_LEN_OFFSET = 14
+	TESS_JOIN_ACTION_OUTER_LEN_OFFSET = 14,
+	/* From here on the codes of TessJoinRoute, then tess_layout_join's structs. */
+	TESS_JOIN_REST = 15
 } TessJoinLayout;
 
-/* The size or offset for a kind, or 0 for an unknown one. */
+/* The value for a kind, or 0 for an unknown one. */
 extern Size tess_join_layout(TessJoinLayout what);
 
 /*
@@ -1170,7 +1190,7 @@ extern TessStatusCode tess_group_step(TessGroupMachine *machine, const TessGroup
 									  const TessGroupEvent *event, TessGroupAction *action,
 									  TessStatus *status);
 
-/* What tess_group_layout gives the size or offset of. */
+/* What tess_group_layout gives: a size, an alignment or an offset. */
 typedef enum TessGroupLayout
 {
 	TESS_GROUP_MACHINE_SIZE = 1,
@@ -1183,10 +1203,12 @@ typedef enum TessGroupLayout
 	TESS_GROUP_ACTION_SIZE = 8,
 	TESS_GROUP_ACTION_BELOW_OFFSET = 9,
 	TESS_GROUP_BELOW_SIZE = 10,
-	TESS_GROUP_BELOW_SHIFT_OFFSET = 11
+	TESS_GROUP_BELOW_SHIFT_OFFSET = 11,
+	/* From here on the structs of tess_layout_group. */
+	TESS_GROUP_REST = 12
 } TessGroupLayout;
 
-/* The size or offset for a kind, or 0 for an unknown one. */
+/* The value for a kind, or 0 for an unknown one. */
 extern Size tess_group_layout(TessGroupLayout what);
 
 /*
@@ -1289,7 +1311,7 @@ extern TessStatusCode tess_rows_step(TessRowsMachine *machine, const TessRowsHos
 									 const TessRowsEvent *event, TessRowsAction *action,
 									 TessStatus *status);
 
-/* What tess_rows_layout gives the size or offset of. */
+/* What tess_rows_layout gives: a size, an alignment or an offset. */
 typedef enum TessRowsLayout
 {
 	TESS_ROWS_MACHINE_SIZE = 1,
@@ -1298,10 +1320,12 @@ typedef enum TessRowsLayout
 	TESS_ROWS_HOST_SIZE = 4,
 	TESS_ROWS_EVENT_SIZE = 5,
 	TESS_ROWS_ACTION_SIZE = 6,
-	TESS_ROWS_ACTION_TABLE_OFFSET = 7
+	TESS_ROWS_ACTION_TABLE_OFFSET = 7,
+	/* From here on the structs of tess_layout_rows. */
+	TESS_ROWS_REST = 8
 } TessRowsLayout;
 
-/* The size or offset for a kind, or 0 for an unknown one. */
+/* The value for a kind, or 0 for an unknown one. */
 extern Size tess_rows_layout(TessRowsLayout what);
 
 /*
@@ -1412,7 +1436,7 @@ extern TessStatusCode tess_runs_init(TessRunsMachine *machine, const TessRunsPar
 extern TessStatusCode tess_runs_step(TessRunsMachine *machine, const TessRunsEvent *event,
 									 TessRunsAction *action, TessStatus *status);
 
-/* What tess_runs_layout gives the size or offset of. */
+/* What tess_runs_layout gives: a size, an alignment or an offset. */
 typedef enum TessRunsLayout
 {
 	TESS_RUNS_MACHINE_SIZE = 1,
@@ -1422,10 +1446,12 @@ typedef enum TessRunsLayout
 	TESS_RUNS_EVENT_SIZE = 5,
 	TESS_RUNS_ACTION_SIZE = 6,
 	TESS_RUNS_ACTION_PLACE_OFFSET = 7,
-	TESS_RUNS_EVENT_LIMIT_OFFSET = 8
+	TESS_RUNS_EVENT_LIMIT_OFFSET = 8,
+	/* From here on the structs of tess_layout_runs. */
+	TESS_RUNS_REST = 9
 } TessRunsLayout;
 
-/* The size or offset for a kind, or 0 for an unknown one. */
+/* The value for a kind, or 0 for an unknown one. */
 extern Size tess_runs_layout(TessRunsLayout what);
 
 /*
@@ -1610,7 +1636,7 @@ extern TessStatusCode tess_shared_build_step(TessSharedBuildMachine *machine,
 extern TessStatusCode tess_shared_build_stop(const TessSharedBuildMachine *machine,
 											 uint64 *stopped, TessStatus *status);
 
-/* What tess_shared_build_layout gives the size or offset of. */
+/* What tess_shared_build_layout gives: a size, an alignment or an offset. */
 typedef enum TessSharedBuildLayout
 {
 	TESS_SHARED_MACHINE_SIZE = 1,
@@ -1620,10 +1646,12 @@ typedef enum TessSharedBuildLayout
 	TESS_SHARED_HOST_NRESIDENT_OFFSET = 5,
 	TESS_SHARED_EVENT_SIZE = 6,
 	TESS_SHARED_ACTION_SIZE = 7,
-	TESS_SHARED_EVENT_BYTES_OFFSET = 8
+	TESS_SHARED_EVENT_BYTES_OFFSET = 8,
+	/* From here on the structs of tess_layout_shared_build. */
+	TESS_SHARED_REST = 9
 } TessSharedBuildLayout;
 
-/* The size or offset for a kind, or 0 for an unknown one. */
+/* The value for a kind, or 0 for an unknown one. */
 extern Size tess_shared_build_layout(TessSharedBuildLayout what);
 
 #endif							/* TESSERA_SPILL_H */

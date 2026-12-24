@@ -1136,6 +1136,8 @@ say. Tessera's own:
 - `test/sql/table.sql` with `test/tessera_table_test.c`: the C API
   from a PostgreSQL backend, and the check of the layout when the
   kernels load.
+- `test/sql/kernels.sql` with `test/tessera_kernels_test.c`: that check
+  refuses a library with any one of its values changed.
 - `test/sql/join.sql` and `test/sql/agg.sql`: partitions as the nodes
   use them. A join and a grouping that spill, with the core's results;
   partitions read back that split into a level below, in a join

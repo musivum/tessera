@@ -222,7 +222,10 @@ typedef struct TessTableRecord
 #define TESS_TABLE_RECORD_MIN_SIZE \
 	TESS_ABI_SIZE_INCLUDING_FIELD(TessTableRecord, payload_size)
 
-/* Sizes and offsets the Rust side was built with, for layout checks. */
+/*
+ * Constants, sizes, alignments and offsets the Rust side was built with,
+ * for layout checks (tessera/kernels_layout.h).
+ */
 typedef enum TessTableLayoutKind
 {
 	TESS_TABLE_LAYOUT_HEADER_SIZE = 0,
@@ -245,13 +248,26 @@ typedef enum TessTableLayoutKind
 	TESS_TABLE_LAYOUT_RECORD_NULL_BITS_OFFSET = 16,
 	TESS_TABLE_LAYOUT_RECORD_SIZE_OFFSET = 17,
 	TESS_TABLE_LAYOUT_RECORD_HEADER = 18,
-	TESS_TABLE_LAYOUT_KEY_SLOT = 19
+	TESS_TABLE_LAYOUT_KEY_SLOT = 19,
+	TESS_TABLE_LAYOUT_MAX_CHUNKS = 20,
+	TESS_TABLE_LAYOUT_MAX_CHUNK_LEN = 21,
+	TESS_TABLE_LAYOUT_MAX_KEYS = 22,
+	TESS_TABLE_LAYOUT_PASS_STATE_WORDS = 23,
+	TESS_TABLE_LAYOUT_BUILD_COUNTER_WORDS = 24,
+
+	/*
+	 * From here on a kind for each other value, in the order of
+	 * tess_layout_table: the phases of a shared build, the TessBuildActions
+	 * and the phases of a round; then of each struct its size, its alignment
+	 * and the offset of each field, but no offset of an opaque one.
+	 */
+	TESS_TABLE_LAYOUT_REST = 25
 } TessTableLayoutKind;
 
 /* The table format the library writes and accepts; must equal the header's. */
 extern uint32 tess_table_format_version(void);
 
-/* The size or offset for a kind, or 0 for an unknown one. */
+/* The value for a kind, or 0 for an unknown one. */
 extern Size tess_table_layout(TessTableLayoutKind kind);
 
 /*

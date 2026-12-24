@@ -49,9 +49,13 @@ if (tess_int4_filter(&column, NULL, &batch->rows, TESS_CMP_GT, 0,
 header the caller was compiled with, and `tess_kernels_probe()` returns the
 sizes and offsets the library was built with. `tessera/kernels_layout.h`
 compares them, with the table, sort and spill probes, against the headers
-in `tess_kernels_layout_matches()`; the `tessera_kernels` module runs it
-when it loads and refuses a library built from another source tree with
-"incompatible Tessera kernels library layout".
+in `tess_kernels_layout_matches()`: of `tessera/table.h` and
+`tessera/spill.h` every constant that repeats one of the crates `relhash`
+and `relspill`, and the size, the alignment and the offset of each field
+of every struct, of one C keeps opaque the first two alone. The
+`tessera_kernels` module runs it when it loads and
+refuses a library built from another source tree with "incompatible
+Tessera kernels library layout".
 
 ## Readiness: the `prepared` mask
 

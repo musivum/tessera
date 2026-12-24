@@ -3,9 +3,10 @@
 ### Requirement: Every layout of the table's header checked at load
 Beyond the constants that "The C API over the crate" names, the
 kernels' module SHALL compare with the library, when it loads, every
-constant of `tessera/table.h` that mirrors one of a crate, such as
-`TESS_TABLE_MAX_CHUNKS` and `TESS_TABLE_MAX_CHUNK_LEN` of `relhash` and
-`TESS_BUILD_COUNTER_WORDS` of `relspill`, the size and the alignment
+constant of `tessera/table.h` that mirrors one of `relhash` or
+`relspill`, such as `TESS_TABLE_MAX_CHUNKS` and
+`TESS_TABLE_MAX_CHUNK_LEN` of the first and `TESS_BUILD_COUNTER_WORDS`
+of the second, the size and the alignment
 of every struct of it that mirrors a type of a crate, and the offset
 of each field of such a struct, all of which `tess_table_layout`
 gives. A struct that C keeps opaque, such as
@@ -16,7 +17,8 @@ It SHALL refuse a library that differs in any of them.
 - **WHEN** the library gives, for one of these constants or structs,
   another value, size, alignment or offset of a field than the header
 - **THEN** the kernels' module refuses to load
-- **Verified by:** pending
+- **Verified by:**
+  `test/sql/kernels.sql::tessera_test_kernels_layout_refuses`
 
 ## MODIFIED Requirements
 
