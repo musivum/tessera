@@ -229,7 +229,7 @@ Tessera's PR B, after 6.2, from the `main` that holds PR A.
       Check: `cargo test --locked -p tessera-capi`; `make
       installcheck`; `openspec validate relblocks-repository --strict`;
       `.github/scripts/check-specs.sh`
-- [ ] 7.3 `check-specs.sh` leaves alone a link that starts with
+- [x] 7.3 `check-specs.sh` leaves alone a link that starts with
       `https://`, but for a link to `musivum/relblocks` at a tag or a
       commit when `RELBLOCKS` names a checkout: its file and its
       requirement are looked for there, at that revision;

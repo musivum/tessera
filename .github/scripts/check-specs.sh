@@ -32,6 +32,12 @@
 #    change is closed, and a link whose text is an item in backticks,
 #    such as `Table::probe`, leads to the file that declares the item's
 #    last name, or to the module of that name.
+# 11. With RELBLOCKS naming a checkout of musivum/relblocks, the home of
+#    the crates relhash, relspill and relkernels, every link to a file of
+#    it on GitHub, in any file of the repository, names a tag or a whole
+#    commit of the checkout and a file there, and its anchor, such as a
+#    requirement's, is a heading of that file at that revision. Any other
+#    link to https:// is left alone.
 # Run from the root of the repository.
 set -eu
 
@@ -235,6 +241,7 @@ git grep -n -o -E '[A-Za-z0-9_./-]*spec\.md#requirement-[a-z0-9_-]+' |
         while (<STDIN>) {
             my ($file, $line, $path, $anchor) =
                 /^([^:]+):(\d+):(.*)#requirement-(.*)$/ or next;
+            next if $path =~ m{^//};  # of another repository
             my $capability =
                 $path =~ m{openspec/specs/([^/]+)/spec\.md$} ? $1
                 : $file =~ m{/specs/[^/]+/[^/]+$}
@@ -288,6 +295,57 @@ git ls-files -- 'openspec/*.md' | grep -v '^openspec/changes/archive/' |
 while read -r broken; do
     error "$broken"
 done < "$list"
+
+if test -n "${RELBLOCKS:-}"; then
+    git -C "$RELBLOCKS" rev-parse --git-dir > /dev/null ||
+        error "RELBLOCKS=$RELBLOCKS is no checkout"
+    links=$(git grep -n -o -E \
+        'https://github\.com/musivum/relblocks/(blob|tree)/[^])"`<>[:space:]]+') ||
+        test $? -eq 1 || error "git grep of the links to relblocks failed"
+    printf '%s\n' "$links" |
+        perl -e '
+            my $checkout = shift;
+            sub ask {
+                open(my $git, "-|", "git", "-C", $checkout, @_) or die;
+                local $/;
+                my $answer = <$git>;
+                return close($git) ? $answer // "" : undef;
+            }
+            while (<STDIN>) {
+                chomp;
+                next unless length;
+                s/[.,;:]+$//;
+                my ($where, $revision, $path, $anchor) =
+                    m{^([^:]+:\d+):https://.*?/(?:blob|tree)/([^/]+)/([^#]+)(?:#(.*))?$}
+                    or print("$_: a link to no file\n"), next;
+                my $whole = $revision =~ /^[0-9a-f]{40}$/;
+                my $name = $whole ? $revision : "refs/tags/$revision";
+                # show-ref takes a name alone, rev-parse also box-v1~1.
+                if (!defined ask($whole ? ("rev-parse", "-q", "--verify", "$name^{commit}")
+                                        : ("show-ref", "--verify", $name))) {
+                    print "$where: $revision is no tag or commit of relblocks\n";
+                    next;
+                }
+                my $text = ask("show", "$name:$path");
+                if (!defined $text) {
+                    print "$where: no $path in relblocks at $revision\n";
+                    next;
+                }
+                next unless defined $anchor && $path =~ /\.md$/;
+                my %known;
+                while ($text =~ /^#+\s+(.*?)\s*$/mg) {
+                    (my $heading = lc $1) =~ s/[^a-z0-9 _-]//g;
+                    $heading =~ tr/ /-/;
+                    $known{$heading} = 1;
+                }
+                print "$where: no #$anchor in $path of relblocks at $revision\n"
+                    unless $known{$anchor};
+            }
+        ' "$RELBLOCKS" 2> /dev/null > "$list"
+    while read -r broken; do
+        error "$broken"
+    done < "$list"
+fi
 
 .github/scripts/check-contracts.sh ${SPECS_BASE:+"$SPECS_BASE"} || fail=1
 .github/scripts/check-masks.sh || fail=1

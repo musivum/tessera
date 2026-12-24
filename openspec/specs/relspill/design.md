@@ -904,7 +904,7 @@ unsafe calls, which is why Miri runs it.
 
 The contract of `relspill` names the changes the crate is likely to see
 and what each would touch. It is kept with the crate, in
-[relblocks](https://github.com/musivum/relblocks/blob/main/openspec/specs/relspill/contract.md);
+[relblocks](https://github.com/musivum/relblocks/blob/relspill-v0.1.0/openspec/specs/relspill/contract.md);
 the rules of Tessera's code around the crate, and the halves of the
 forecast that name it, are in the contract of
 [spill-format](../spill-format/contract.md). A probe makes such a change
