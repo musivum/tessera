@@ -1,5 +1,5 @@
 /*
- * C entry points of the spilled blocks' headers (crates/relspill).
+ * C entry points of the spilled blocks' headers (the crate relspill).
  *
  * A node that spills writes chunks whole: a chunk of its hash table's
  * records, a chunk of the by-reference values that records or rows refer
@@ -101,7 +101,7 @@ extern TessStatusCode tess_spill_unpack(const void *packed, Size len, void *chun
 										Size chunk_len, TessStatus *status);
 
 /*
- * Chunks of rows by column (crates/relspill, columns): the outer rows
+ * Chunks of rows by column (relspill's module columns): the outer rows
  * a join keeps for their partition, the runs of an external TessSort and
  * the messages of TessGather, which are only written and read back, never
  * linked. A chunk is a header of TESS_SPILL_COLUMNS_HEADER bytes (its
@@ -153,9 +153,9 @@ tess_spill_value_in(const char *values, uint64 len, uint64 ref)
 }
 /*
  * The lanes of NULL bits of a chunk of words stored words, one at least, as
- * crates/relspill (columns::null_lanes) lays them out; a constant
- * expression, for the bound of an array. A message of TessGather is a
- * chunk of columns too.
+ * relspill (columns::null_lanes) lays them out; a constant expression,
+ * for the bound of an array. A message of TessGather is a chunk of
+ * columns too.
  */
 #define TESS_SPILL_COLUMNS_NULL_LANES(words) \
 	((words) <= 64 ? 1 : ((words) + 63) / 64)
@@ -475,7 +475,7 @@ extern TessStatusCode tess_spill_columns_unpack(const void *packed, Size len,
 												TessStatus *status);
 
 /*
- * The writer of a set's file (crates/relspill, set): it lays the blocks
+ * The writer of a set's file (relspill's module set): it lays the blocks
  * of every partition out in a write buffer, keeps a list of each
  * partition's blocks, and at the finish the lists and the trailer after
  * the blocks, and writes nothing itself. Each call returns
@@ -615,7 +615,7 @@ extern TessStatusCode tess_spill_set_stats(const TessSpillWriter *writer,
 										   uint64 *values, TessStatus *status);
 
 /*
- * The reader of a partition of a set (crates/relspill, set): it reads no
+ * The reader of a partition of a set (relspill's module set): it reads no
  * byte itself. Of a finished set's file, the caller's own or another
  * participant's, it takes the file's length, and its open asks for the
  * trailer, the counts and the partition's entries, a page at a time,

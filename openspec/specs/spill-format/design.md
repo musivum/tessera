@@ -229,8 +229,9 @@ bytes it takes. To read a partition, a reader goes through its list.
 
 A block is a header of 48 bytes and then the body. The crate's
 documentation draws the header, with the place and the size of every
-field ([`BlockHeader`](../../../crates/relspill/src/lib.rs)). This
-section says what each field is for.
+field
+([`BlockHeader`](https://github.com/musivum/relblocks/blob/relspill-v0.1.0/crates/relspill/src/lib.rs)).
+This section says what each field is for.
 
 **magic and version.** They say that these bytes are a block of this
 format, and which version of the format.
@@ -333,9 +334,9 @@ The values in the picture are invented, and each piece of 4 bytes is
 shown shorter than it is. The types of the columns do not matter:
 packing looks only at the values.
 
-The crate's documentation defines the encoding: the layout of the
-packed body and the code that says how each lane is stored
-([`pack`](../../../crates/relspill/src/pack.rs)).
+The crate's documentation defines the encoding: the layout of the packed
+body and the code that says how each lane is stored
+([`pack`](https://github.com/musivum/relblocks/blob/relspill-v0.1.0/crates/relspill/src/pack.rs)).
 
 For example, 1000 records of the join above take 40 000 bytes in memory.
 The hash, the key and the value each need 4 bytes for a record, 12 000
@@ -354,8 +355,9 @@ inside a record or a column. PostgreSQL calls such values by-reference
 values. Tessera copies them into chunks of values. The record or the
 column holds a reference to the value in one word of 8 bytes. The
 crate's documentation defines the reference
-([`value_ref`](../../../crates/relspill/src/columns.rs)): the number of
-the chunk of values, plus one, and the byte of the value in that chunk.
+([`value_ref`](https://github.com/musivum/relblocks/blob/relspill-v0.1.0/crates/relspill/src/columns.rs)):
+the number of the chunk of values, plus one, and the byte of the value
+in that chunk.
 
 A reference is never a memory address. So it stays correct after the
 chunk has been on disk, and it is correct in another process. One is
@@ -451,9 +453,9 @@ without a file.
 In memory, a chunk of columns has a small header and then lanes. A lane
 is an array with one 8-byte word for each row. Row number `i` is word
 `i` of every lane. The first lanes hold the NULL bits of the rows. After
-them there is one lane for each word of a row. The crate's
-documentation draws this layout and says which bit marks a NULL
-([`columns`](../../../crates/relspill/src/columns.rs)).
+them there is one lane for each word of a row. The crate's documentation
+draws this layout and says which bit marks a NULL
+([`columns`](https://github.com/musivum/relblocks/blob/relspill-v0.1.0/crates/relspill/src/columns.rs)).
 
 A word of a row is one of three things: a value that fits in 8 bytes,
 a reference to a long value, or 0 for a NULL.
@@ -474,9 +476,9 @@ difference needs:
  1000001 1000002 1000003 …   ──►   0 1 2 …
 ```
 
-The crate's documentation defines the encoding: the layout of the
-packed chunk, the descriptor of a lane and the widths a value can have
-([`columns::pack`](../../../crates/relspill/src/columns.rs)).
+The crate's documentation defines the encoding: the layout of the packed
+chunk, the descriptor of a lane and the widths a value can have
+([`columns::pack`](https://github.com/musivum/relblocks/blob/relspill-v0.1.0/crates/relspill/src/columns.rs)).
 
 Why differences? The values of one column are often large but close to
 each other, like order numbers or dates. Their differences are small
@@ -516,13 +518,13 @@ There are two kinds of set.
 
 A **serial** set belongs to one process. Its file is a normal temporary
 file of PostgreSQL. It lies in the temporary tablespaces of the query,
-and `temp_file_limit` applies to it. The file is deleted when the set
-is freed. After an error, PostgreSQL deletes it when it releases the
-resources of the query. The lists of blocks stay in memory while the
-set is written. When it is finished, the set writes the lists at the
-end of its file, and then a trailer that says where the lists start.
-The crate's documentation draws the end of such a file and the trailer
-([`set`](../../../crates/relspill/src/set.rs)).
+and `temp_file_limit` applies to it. The file is deleted when the set is
+freed. After an error, PostgreSQL deletes it when it releases the
+resources of the query. The lists of blocks stay in memory while the set
+is written. When it is finished, the set writes the lists at the end of
+its file, and then a trailer that says where the lists start. The
+crate's documentation draws the end of such a file and the trailer
+([`set`](https://github.com/musivum/relblocks/blob/relspill-v0.1.0/crates/relspill/src/set.rs)).
 
 A **shared** set belongs to a parallel query. Each participant writes
 its own file, named `<name>.<participant>`. When a participant has
@@ -710,26 +712,14 @@ plan (`tess_spill_plan`), is a rule of the table that spills, in
 
 ## Files
 
-- `crates/relspill/src/lib.rs`: the header of a block and its
-  checks
-- `crates/relspill/src/pack.rs`: the packed form of a chunk of
-  records
-- `crates/relspill/src/columns.rs`: a chunk of columns and its
-  packed form
-- `crates/relspill/src/error.rs`: the errors of the crate, a wrong
-  call or damaged bytes, each naming its rule
-- `crates/relspill/src/set.rs`: the writer of a set's file: the
-  write buffer, the lists of blocks and the trailer
-- `crates/relspill/src/set/reader.rs`: the reader of a partition: the
-  lists, the trailer and the blocks, each checked before it is used
+The blocks, their packed forms, the writer and the reader of a set and
+the chunks of columns are files of the crate, which the design of
+[relspill](https://github.com/musivum/relblocks/blob/relspill-v0.1.0/openspec/specs/relspill/design.md)
+lists. Tessera's own:
+
 - `crates/tessera-capi/src/c/spill_set.rs`: the C entry points of the
   writer and the reader of a set
 - `crates/tessera-capi/src/c/spill.rs`: the C entry points
-- `crates/relspill/src/spill_columns.rs`: rows appended to chunks
-  of columns, the pair of blocks a chunk is written as, and the check
-  and windows of a chunk read back
-- `crates/relhash/src/table/header.rs`: the fingerprint of a
-  hash table
 - `include/tessera/spill.h`: the C API of blocks and of chunks of
   columns
 - `include/tessera/runtime_spill.h`, `runtime/spill.c`: the sets of
@@ -739,12 +729,10 @@ plan (`tess_spill_plan`), is a rule of the table that spills, in
 
 ## Tests
 
-- The unit tests of `crates/relspill/src/lib.rs`, `pack.rs`,
-  `columns.rs` and `spill_columns.rs`, which append rows to chunks of
-  columns and check and read them back as a pair; those of `set.rs`,
-  which keep the file of a set in memory and cut its writes at random
-  places; those of `set/reader.rs`, which read every partition back
-  through its list and from its file, and damage each part of a file.
+The format is tested with the crate, whose tests write and read back
+blocks, chunks of columns and whole files, cut at random places and
+damaged in each part, as its design says. Tessera's own:
+
 - `crates/tessera-capi/tests/spill.rs` and `tests/table.rs`: the entry
   points, each by a test, also under Miri in CI.
 - `test/sql/spill.sql` with `test/tessera_spill_test.c`: the sets of

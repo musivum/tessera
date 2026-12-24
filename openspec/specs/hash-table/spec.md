@@ -11,15 +11,17 @@ capability.
 
 The table itself, its index, chunks and records, its partitions, its
 Bloom filter and its marks, and what each of its calls promises, is in
-the spec of [relhash](../relhash/spec.md); the phases of a build by
-several processes, its rounds over partitions on disk, the words of its
-spill, the partitions it sends to disk and the plan of a level are in
-the spec of [relspill](../relspill/spec.md). The requirements here
-start with the C calls over the table, the used mark of a chunk and a
-lookup in place, then the SQL types of a key and the status of an
-error. Then the merge of groups read back. Last, the C calls over the
-spill of the crate `relspill`. [design.md](design.md) explains the
-whole and the reasons.
+the spec of
+[relhash](https://github.com/musivum/relblocks/blob/relhash-v0.1.0/openspec/specs/relhash/spec.md);
+the phases of a build by several processes, its rounds over partitions
+on disk, the words of its spill, the partitions it sends to disk and the
+plan of a level are in the spec of
+[relspill](https://github.com/musivum/relblocks/blob/relspill-v0.1.0/openspec/specs/relspill/spec.md).
+The requirements here start with the C calls over the table, the used
+mark of a chunk and a lookup in place, then the SQL types of a key and
+the status of an error. Then the merge of groups read back. Last, the C
+calls over the spill of the crate `relspill`. [design.md](design.md)
+explains the whole and the reasons.
 
 ## Requirements
 

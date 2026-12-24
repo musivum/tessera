@@ -362,10 +362,11 @@ Refused:
   set's look-up and a partition read back into a set
 - `nodes/agg_spill.c`: a grouping's reload, its merge and its totals;
   the levels of a DISTINCT set's pairs, their writers and readers
-- `crates/relspill/src/group.rs`: the machine of a frozen table, which
-  freezes a DISTINCT set and gives its partitions to read
-- `crates/relspill/src/plan.rs`: the plan of a level, which gives the
-  length of a chunk
+- `crates/tessera-capi/src/c/spill_group.rs`: the C entry points of the
+  crate's machine of a frozen table, which freezes a DISTINCT set and
+  gives its partitions to read
+- `crates/tessera-capi/src/c/spill.rs`: the C entry point of the crate's
+  plan of a level, which gives the length of a chunk
 
 ## Tests
 
@@ -377,16 +378,19 @@ Refused:
   DISTINCT sets past the limit, at several limits, with groups that
   come after a freeze and groups that alone fill the limit, against
   the core.
-- `crates/relspill/src/group/tests.rs`: the pairs of DISTINCT sets
-  through frozen sets and their levels, counted once each.
+- The tests of the crate's machine,
+  [relspill](https://github.com/musivum/relblocks/blob/relspill-v0.1.0/crates/relspill/src/group/tests.rs):
+  the pairs of DISTINCT sets through frozen sets and their levels,
+  counted once each.
 - `test/sql/join.sql`: serial builds of 250 000 and 420 000 rows at
   16 MiB and of 262 150 rows at 13 MiB, whether each spills and its
   rows against the core's; the last with a filter, whether it stays in
   memory; a table built again in one query after `work_mem` fell.
 - `test/sql/table.sql` with `test/tessera_table_test.c`: the directory
   reserved for 32767, 32768 and 32769 chunks.
-- The unit test `a_table_in_memory_takes_an_eighth_of_the_limit` in
-  `crates/relspill/src/plan.rs`: the length of a chunk at six limits.
+- The crate's test `a_table_in_memory_takes_an_eighth_of_the_limit` in
+  [plan](https://github.com/musivum/relblocks/blob/relspill-v0.1.0/crates/relspill/src/plan.rs):
+  the length of a chunk at six limits.
 - By review only: a merge at the most chunks, since 32768 chunks take
   hundreds of MiB; the note of both indexes when a spilled grouping
   rebuilds its table, which no case found makes the node's highest

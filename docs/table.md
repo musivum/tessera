@@ -156,25 +156,25 @@ sort itself does not change.
 
 ## Tests and measurements
 
-The tests of the crate, in `crates/relhash/src/table/tests/`, cover the
-format and every operation, including corrupt headers, chunks, chains
-and references, over `OwnedTable`, a table that owns its index and
-chunks, with keys of their own, and run under Miri at smaller sizes;
+The tests of the crate, in its
+[table/tests](https://github.com/musivum/relblocks/tree/relhash-v0.1.0/crates/relhash/src/table/tests),
+cover the format and every operation, including corrupt headers, chunks,
+chains and references, over `OwnedTable`, a table that owns its index
+and chunks, with keys of their own, and run under Miri at smaller sizes;
 `crates/tessera-kernels/tests/table.rs` reads keys from columns and
 folds and merges the states of groups in records;
-`crates/tessera-capi/tests/table.rs` compares Datum and
-dense key columns and calls the entry points as C would;
+`crates/tessera-capi/tests/table.rs` compares Datum and dense key
+columns and calls the entry points as C would;
 `test/tessera_table_test.c` is the C test module, run by `make
 installcheck` as the `table` suite, which runs the load-time layout
-check and runs batches through appending over
-several chunks, linking, probing, grouping, a new index and the error
-statuses. The benchmark `table_int32`
-(`crates/tessera-capi/benches/README.md`) measures insertion, probes and
-find-or-insert on PMU counters against a chained table with plain
-stores. The benchmark `table_large` adds a table past the cache, where
-the groups `hit`, `miss` and `occupied` also time the Bloom filter check
-alone (`bloom_probe`) and with the probe of the rows it passes
-(`bloom_then_probe`). The benchmark `table_passes` times the passes
-over a whole table in one call, and its cases `table_pieces` one piece
-of each at a time; the suite `interrupt_loops` cancels each pass at its
-first, second and last piece.
+check and runs batches through appending over several chunks, linking,
+probing, grouping, a new index and the error statuses. The benchmark
+`table_int32` (`crates/tessera-capi/benches/README.md`) measures
+insertion, probes and find-or-insert on PMU counters against a chained
+table with plain stores. The benchmark `table_large` adds a table past
+the cache, where the groups `hit`, `miss` and `occupied` also time the
+Bloom filter check alone (`bloom_probe`) and with the probe of the rows
+it passes (`bloom_then_probe`). The benchmark `table_passes` times the
+passes over a whole table in one call, and its cases `table_pieces` one
+piece of each at a time; the suite `interrupt_loops` cancels each pass
+at its first, second and last piece.

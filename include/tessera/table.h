@@ -846,8 +846,8 @@ extern TessStatusCode tess_table_gather_key(const TessTableRef *table,
  * has no record with its hash. The filter is a buffer of words the caller
  * owns, a power of two of them, with no address inside, like the index.
  * Each hash sets four bits of one word; at 16 bits per record about one
- * absent key in 200 gets through. The capability relhash states the
- * rule (openspec/specs/relhash/).
+ * absent key in 200 gets through. The documentation of the
+ * crate relhash, module bloom, holds the rule.
  */
 
 /* The words of a filter for a table of records records. */
@@ -905,7 +905,8 @@ extern TessStatusCode tess_bloom_probe(const uint64 *words, Size nwords,
  * twice is nwords words, a power of two of units of 16, and marks every
  * hash added twice. The caller allocates either aligned to 64 bytes and
  * zeroed, and owns it; a size of another shape is refused. hashes has a
- * hash per row of rows. The rule is in openspec/specs/relhash/.
+ * hash per row of rows. The documentation of the crate
+ * relhash, module counts, holds the rule.
  */
 
 /* The bytes of a filter of counters within limit, one block at least. */
