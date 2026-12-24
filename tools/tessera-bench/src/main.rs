@@ -67,6 +67,15 @@ struct Options {
     base: String,
     #[arg(long, value_name = "REF", default_value = "WORKTREE")]
     candidate: String,
+    /// A checkout of the repository relblocks to build the base over: its
+    /// tracked files as they are, in the place of the published relhash,
+    /// relspill and relkernels.
+    #[arg(long, value_name = "DIR", requires = "candidate_relblocks")]
+    base_relblocks: Option<PathBuf>,
+    /// The candidate's checkout of relblocks, of the same versions as the
+    /// base's.
+    #[arg(long, value_name = "DIR", requires = "base_relblocks")]
+    candidate_relblocks: Option<PathBuf>,
     #[arg(long, value_parser = clap::builder::PossibleValuesParser::new(BENCHES.into_iter().chain(LONG)))]
     bench: Option<String>,
     #[arg(long, value_name = "SUBSTRING")]
@@ -465,13 +474,15 @@ fn snapshots(
     root: &Path,
     options: &Options,
 ) -> Result<(Snapshot, Snapshot, Environment)> {
-    let before = Snapshot::capture(repo, &options.base, root.join("before"))?;
-    // WORKTREE/WORKTREE captures one instant, even if files change while building.
-    let after = if options.base == options.candidate {
-        before.duplicate(root.join("after"))?
-    } else {
-        Snapshot::capture(repo, &options.candidate, root.join("after"))?
-    };
+    let [before, after] = Snapshot::sides(
+        repo,
+        [&options.base, &options.candidate],
+        [root.join("before"), root.join("after")],
+        options
+            .base_relblocks
+            .as_deref()
+            .zip(options.candidate_relblocks.as_deref()),
+    )?;
     // A C module's make reads no benchmark: only the benchmarks' builds
     // must agree.
     if options.module.is_none() {
@@ -930,6 +941,21 @@ mod tests {
             ])
             .is_err()
         );
+    }
+
+    #[test]
+    fn both_sides_name_a_checkout_of_relblocks_or_neither() {
+        let parse = |args: &[&str]| {
+            Options::try_parse_from(["tessera-bench", "--base", "HEAD"].iter().chain(args))
+        };
+        assert!(parse(&["--base-relblocks", "a"]).is_err());
+        assert!(parse(&["--candidate-relblocks", "b"]).is_err());
+        let both = ["--base-relblocks", "a", "--candidate-relblocks", "b"];
+        for mode in [&[][..], &["--disasm"], &["--disasm", "--module", "kernels"]] {
+            let options = parse(&[&both, mode].concat()).unwrap();
+            assert_eq!(options.base_relblocks.as_deref(), Some(Path::new("a")));
+            assert_eq!(options.candidate_relblocks.as_deref(), Some(Path::new("b")));
+        }
     }
 
     #[test]

@@ -80,11 +80,17 @@ run is not stopped: the tool runs `run.sh restart` outside the deadline,
 and only before it, a minute at most (`pg_ctl -t 30` for the stop and
 for the start), and then `run.sh measure` with `BENCH_RESTARTED` set, so
 that a deadline never leaves the server stopped. Nor is a stall in the
-work between steps, such as `pg_config` or `git`, which the deadline is
-checked after. Ctrl-C ends the tool and the step under way, its group
-included; during the restart it stops the server, which the next run
-starts again. A run the deadline stops is kept and explained, as any
-other.
+work between steps, such as `pg_config`, `git` or Cargo's update of a
+lock, which the deadline is checked after. Ctrl-C ends the tool and the
+step under way, its group included; during the restart it stops the
+server, which the next run starts again. A run the deadline stops is
+kept and explained, as any other.
+
+`--base-relblocks DIR` and `--candidate-relblocks DIR`, both or neither,
+build each side over a checkout of the repository that holds `relhash`,
+`relspill` and `relkernels`, for a change of theirs not released yet:
+[A change of relblocks](../../crates/tessera-capi/benches/README.md#a-change-of-relblocks)
+says how a checkout is taken and what is refused.
 
 The report goes to `target/bench-runs/ab-*/report.md` and to the terminal;
 this one is the cut of `agg.c` (`--cases '^g_(sum|avg)_int8$'

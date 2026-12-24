@@ -67,6 +67,20 @@ test and a line in its README.
   [crates/tessera-capi/benches](../crates/tessera-capi/benches/README.md).
 - **How many instructions and cycles does a kernel take?**
   `tessera-bench --base REF`, described in the same place.
+- **What does a change of `relhash`, `relspill` or `relkernels` do?**
+  The crates come from crates.io, so each side names a checkout of
+  their repository, `relblocks`, with the change and without it:
+
+  ```sh
+  cargo ab measure --base main --candidate main --family join \
+      --base-relblocks ../relblocks-base --candidate-relblocks ../relblocks
+  ```
+
+  `tessera-bench` takes the same two options, for its counts and for
+  `--disasm`. A measured change raises no version: two checkouts of
+  different versions are refused, and the release comes after the
+  measurement, in a commit of its own. The rest is in
+  [crates/tessera-capi/benches](../crates/tessera-capi/benches/README.md#a-change-of-relblocks).
 - **Are the answers of the TPC-H queries right, and the times?**
   `cargo tpch`, described in
   [bench/tpch/README.md](../bench/tpch/README.md).
