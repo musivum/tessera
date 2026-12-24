@@ -2369,7 +2369,7 @@ change `whole-word-decisions`.
 - **Depends on:** nothing. It measures with the cases drawn at random,
   which now take a ring of inputs that the predictor cannot learn.
 - **Capabilities:** kernel-abi
-- **Size:** large: three pull requests.
+- **Size:** large: four pull requests here and two in `relblocks`.
 
 ### relhash-prefetch-by-size
 
@@ -2395,7 +2395,8 @@ it is the change `relhash-prefetch-by-size`.
 - **Depends on:** the maintainer's decision on the narrowing of the
   rules.
 - **Capabilities:** hash-table
-- **Size:** small to medium: one pull request.
+- **Size:** small to medium: two pull requests here and one in
+  `relblocks`.
 
 ### explain-rows-per-loop
 

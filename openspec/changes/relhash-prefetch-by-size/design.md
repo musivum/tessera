@@ -62,7 +62,8 @@ state of `relhash` that shapes the design.
   code without its `prfm`.
 - A choice that costs a call one test, and the loops no instruction
   but the hint's own where it is given.
-- No change of the public API of `relhash` and no code of Tessera.
+- No change of the public API of `relhash`, which lives in
+  `musivum/relblocks`, and no code of Tessera but its benchmarks.
 
 **Non-Goals:**
 
@@ -225,25 +226,33 @@ relayed.
 
 ## Steps
 
-One step, one pull request, after the maintainer's decision on the
-rules: the sizes, the bound, the choice and the close.
+After the maintainer's decision on the rules, two pull requests here and
+one of `relblocks` between them: the sizes; the bound, measured on
+branches of `relblocks`, and the choice, in `relblocks`, with a release
+of `relhash`; that release in Tessera and the close. Each measurement
+compares two checkouts of `relblocks` over one revision of Tessera, by
+`--base-relblocks` and `--candidate-relblocks`, so that nothing but the
+crate differs.
 
 ## Files
 
-- `crates/relhash/src/table/lanes.rs`: the hint of x86-64 and
-  `PREFETCH_MIN_BYTES`.
-- `crates/relhash/src/table/batch.rs`,
-  `crates/relhash/src/table/writer.rs`: the choice once a call.
+In `musivum/relblocks`, the crate `relhash`:
+
+- `table/lanes.rs`: the hint of x86-64 and `PREFETCH_MIN_BYTES`.
+- `table/batch.rs`, `table/writer.rs`: the choice once a call.
+- The design of its capability: the hint; its contract: the forecast.
+
+Here:
+
 - `crates/tessera-capi/benches/support/tabling_large.rs`: the sizes,
   the creating find or insert and the gather.
-- `openspec/specs/relhash/design.md`: the hint; the forecast is in the
-  contract of `relhash`, kept with the crate in `musivum/relblocks`.
+- `docs/measuring.md`: the exception for a hint above its bound.
 
 ## Tests
 
-- `cargo test --locked -p relhash`: the probes, the finds and inserts
-  and the gathers, whose results no hint changes.
+- `cargo test --locked -p relhash`, in `relblocks`: the probes, the
+  finds and inserts and the gathers, whose results no hint changes.
 - `crates/tessera-capi/tests/benchmark.rs`: the new cases against the
   fixture's model.
-- `.github/scripts/check-trust.sh`: the `unsafe` of the hint in a
-  module of the design's list.
+- `.github/scripts/check-trust.sh` of `relblocks`: the `unsafe` of the
+  hint in a module of the design's list.

@@ -281,7 +281,7 @@ Tessera's PR B, after 6.2, from the `main` that holds PR A.
       folder's configuration, an unused patch, two checkouts of
       different versions and a change of the lock beyond the three
       crates each refuse
-- [ ] 7.7 The open changes' tasks for two repositories:
+- [x] 7.7 The open changes' tasks for two repositories:
       `bounded-rust-calls` without its task 5.3 and its close's words on
       `relhash`, its 5.4 after a release of `relhash` with the scan and
       the question of the scan's model, its 5.6 over a base counted

@@ -77,14 +77,15 @@ declares `skip_specs: true`.
 
 ## Impact
 
-- Code: `crates/relhash`, `table/lanes.rs` (the hint), and the probe,
-  the find or insert and the gathers of a batch, `table/batch.rs` and
-  `table/writer.rs`, which choose it. The forecast of the contract, "A
-  prefetch hint for x86-64", names `table/lanes.rs` alone; a hint
-  chosen by size touches those loops too. The pull request says so
-  under "Architecture", corrects the forecast, and adds the entry of
-  the roadmap for simplifying the crate's hint that `CONTRIBUTING.md`
-  asks for, naming the boundary it crossed.
+- Code: in `musivum/relblocks`, where the crate lives, `relhash`'s
+  `table/lanes.rs` (the hint), and the probe, the find or insert and the
+  gathers of a batch, `table/batch.rs` and `table/writer.rs`, which
+  choose it; Tessera takes it as a release. The forecast of the
+  contract, "A prefetch hint for x86-64", names `table/lanes.rs` alone;
+  a hint chosen by size touches those loops too. The pull request says
+  so under "Architecture", corrects the forecast, and adds the entry of
+  `relblocks`'s roadmap for simplifying the crate's hint that its
+  `CONTRIBUTING.md` asks for, naming the boundary it crossed.
 - `unsafe`: the hint of x86-64 is one `unsafe` call of an SSE
   intrinsic in `table/lanes.rs`, a module on the design's list of
   unsafe code, as the hint of AArch64 is.
