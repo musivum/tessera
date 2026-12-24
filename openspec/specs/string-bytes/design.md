@@ -427,9 +427,9 @@ work before it:
 - `nodes/key_kind.h`, `nodes/sort_planner.c`, `nodes/sort.c`,
   `nodes/sort_topn.c`: the order by bytes, the choice of its key kind,
   and its sorts
-- `kernels/text.c`, `crates/relkernels/src/text.rs`,
-  `crates/tessera-capi/src/c/text.rs`: the string kernels over either
-  form, and the sort word of a string
+- `kernels/text.c`, `crates/tessera-capi/src/c/text.rs`: the calls of
+  the string kernels over either form, and of the sort word of a string,
+  which are the crate relkernels'
 - `test/tessera_scan_source_test.c`: the test source of the form
 
 ## Tests
@@ -452,8 +452,9 @@ work before it:
 - `crates/tessera-parquet/src/c/tests.rs`,
   `crates/tessera-parquet/src/bytes/tests.rs` and the proofs beside
   them: the reader's bytes, their lifetime and their check.
-- `crates/tessera-capi/tests/text.rs` and
-  `crates/relkernels/src/text/proofs.rs`: the string kernels over
-  both forms, and the sort word against the comparison of bytes.
+- `crates/tessera-capi/tests/text.rs` and the crate's
+  [proofs](https://github.com/musivum/relblocks/blob/relkernels-v0.1.0/crates/relkernels/src/text/proofs.rs):
+  the string kernels over both forms, and the sort word against the
+  comparison of bytes.
 - `tools/tessera-crosscheck`: random queries over the Parquet twin of
   its table of words.

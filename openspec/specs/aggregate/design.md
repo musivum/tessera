@@ -738,7 +738,8 @@ tenths of Q16's.
   of the floor
 - `nodes/sort.c`, `nodes/internal.h`: the hand-over of the bound from
   the sort to its child grouping
-- `crates/relhash/src/table/counts.rs`: the filters of counts
+- `crates/tessera-capi/src/c/table.rs`: the C calls of the crate's
+  filters of counts
 
 ## Tests
 

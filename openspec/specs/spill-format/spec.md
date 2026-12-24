@@ -14,12 +14,12 @@ partitions. For a join and a grouping a partition is the rows of some
 bits of the hash, and a set belongs to one level of partitioning; for
 the sort a partition is one sorted run. The blocks, their packed forms
 and what each call of the crate promises are in the spec of
-[relspill](../relspill/spec.md). The requirements here start with the
-C calls over the crate, then the errors of a damaged block, the chunks
-of columns, the file of a set, a shared set, reading a partition and
-the memory of a set. When a node spills and what it keeps in memory
-belong to the node's own capability. [design.md](design.md) explains
-the whole and the reasons.
+[relspill](https://github.com/musivum/relblocks/blob/relspill-v0.1.0/openspec/specs/relspill/spec.md).
+The requirements here start with the C calls over the crate, then the
+errors of a damaged block, the chunks of columns, the file of a set, a
+shared set, reading a partition and the memory of a set. When a node
+spills and what it keeps in memory belong to the node's own capability.
+[design.md](design.md) explains the whole and the reasons.
 
 ## Requirements
 

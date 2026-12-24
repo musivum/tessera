@@ -1,16 +1,19 @@
 # hash-table: how it is built
 
-A hash join and a grouping both need to find rows by a key fast.
-Tessera keeps such rows in the hash table of the crate `relhash`, and
-its nodes in C call it through `tessera/table.h`. The table itself,
-what it is made of, how a batch of rows goes in and how it is looked
-up, how it grows, and how several processes use one table at once, is
-explained in the design of [relhash](../relhash/design.md), and its
-rules are in the spec of [relhash](../relhash/spec.md). That design
-also explains the words used below: index, chunk, record, reference,
-append, link, probe, one writer and participant, and what the crate
-gives a caller to keep beside the table: partitions and their levels,
-a Bloom filter of the keys, and the marks of a RIGHT or FULL join.
+A hash join and a grouping both need to find rows by a key fast. Tessera
+keeps such rows in the hash table of the crate `relhash`, and its nodes
+in C call it through `tessera/table.h`. The table itself, what it is
+made of, how a batch of rows goes in and how it is looked up, how it
+grows, and how several processes use one table at once, is explained in
+the design of
+[relhash](https://github.com/musivum/relblocks/blob/relhash-v0.1.0/openspec/specs/relhash/design.md),
+and its rules are in the spec of
+[relhash](https://github.com/musivum/relblocks/blob/relhash-v0.1.0/openspec/specs/relhash/spec.md).
+That design also explains the words used below: index, chunk, record,
+reference, append, link, probe, one writer and participant, and what the
+crate gives a caller to keep beside the table: partitions and their
+levels, a Bloom filter of the keys, and the marks of a RIGHT or FULL
+join.
 
 This page explains what Tessera builds around the table. First how the
 nodes use it: how they size it, how the keys of each SQL type and the
@@ -74,10 +77,11 @@ The nodes size the index in different ways. A join in one process
 appends its whole inner side first and then makes the index for exactly
 the rows it got. A grouping makes its index for the planner's estimate
 of the groups, no larger than its memory allows, and moves to a larger
-one when its records reach half the buckets (see [One
-writer](../relhash/design.md#one-writer)). A parallel join makes the
-index once, after all processes have appended (see [Putting rows
-in](../relhash/design.md#putting-rows-in-append-then-link)).
+one when its records reach half the buckets (see "One writer" in
+[relhash](https://github.com/musivum/relblocks/blob/relhash-v0.1.0/openspec/specs/relhash/design.md#one-writer)).
+A parallel join makes the index once, after all processes have appended
+(see "Putting rows in" in
+[relhash](https://github.com/musivum/relblocks/blob/relhash-v0.1.0/openspec/specs/relhash/design.md#putting-rows-in-append-then-link)).
 
 The nodes make the first chunk of a table small, 64 kB, so that a
 table of a few rows takes little memory. Later chunks are larger: an
@@ -158,14 +162,14 @@ value in one and a number in another.
 All records of a table have one size, so a record cannot hold a value
 whose length varies, such as a string. A key never needs to: a key of
 such a type goes in as a number of 64 bits (see "Keys of each SQL
-type"). A payload keeps such a value outside the table. The node copies the
-value's bytes into blocks of its own, its **chunks of values**, and the
-payload's word for that column holds a reference to the copy: the
+type"). A payload keeps such a value outside the table. The node copies
+the value's bytes into blocks of its own, its **chunks of values**, and
+the payload's word for that column holds a reference to the copy: the
 number of the chunk of values plus one, and the byte where the copy
 starts. To the table this word is 8 bytes like any other. The spill
 format writes the same words to disk, and the crate `relspill` defines
-them, in [A reference to a
-value](../relspill/spec.md#requirement-a-reference-to-a-value).
+them, in "A reference to a value" in
+[relspill](https://github.com/musivum/relblocks/blob/relspill-v0.1.0/openspec/specs/relspill/spec.md#requirement-a-reference-to-a-value).
 
 ```
  a record of a join on id that keeps the columns amount and name
@@ -183,34 +187,33 @@ value](../relspill/spec.md#requirement-a-reference-to-a-value).
 
 ## The limit of memory
 
-A reference of 32 bits sets the limit of a table: at most 32768
-chunks of 1 MiB, 32 GiB of records (see
-[References](../relhash/design.md#references)). A node keeps its tables
-far from that limit. A join or a grouping sends rows to disk when its
-memory reaches `hash_mem`, and a sort when it reaches `work_mem`; none
-of them counts its chunks. Each takes its limit through
-`tess_table_memory_limit`, which keeps it at most 16 GiB, half of what
-the chunks can hold, so that the node sends rows to disk
-long before its table would need a 32769th chunk, every participant's
-short first chunk included. A parallel join keeps the chunks of every
-participant in one table, so the limit bounds their sum, not each
-share. The price falls only on a server whose `hash_mem` or `work_mem`
-is above 16 GiB: there a node sends to disk a table it could have kept
-in memory. Without the limit it stopped the query with an error of
-SQLSTATE `54000`, "program limit exceeded", where PostgreSQL's own node
-went on.
+A reference of 32 bits sets the limit of a table: at most 32768 chunks
+of 1 MiB, 32 GiB of records (see
+[References](https://github.com/musivum/relblocks/blob/relhash-v0.1.0/openspec/specs/relhash/design.md#references)).
+A node keeps its tables far from that limit. A join or a grouping sends
+rows to disk when its memory reaches `hash_mem`, and a sort when it
+reaches `work_mem`; none of them counts its chunks. Each takes its limit
+through `tess_table_memory_limit`, which keeps it at most 16 GiB, half
+of what the chunks can hold, so that the node sends rows to disk long
+before its table would need a 32769th chunk, every participant's short
+first chunk included. A parallel join keeps the chunks of every
+participant in one table, so the limit bounds their sum, not each share.
+The price falls only on a server whose `hash_mem` or `work_mem` is above
+16 GiB: there a node sends to disk a table it could have kept in memory.
+Without the limit it stopped the query with an error of SQLSTATE
+`54000`, "program limit exceeded", where PostgreSQL's own node went on.
 
 ## Checks and errors
 
 The table trusts nothing it reads, because it cannot know who wrote the
 bytes last. Every call does four kinds of check.
 
-- **The header, once a call.** The header's fields must agree with
-  each other and with the length of the index, as the documentation
-  of [`HEADER_SIZE`](../../../crates/relhash/src/table/header.rs)
+- **The header, once a call.** The header's fields must agree with each
+  other and with the length of the index, as the documentation of
+  [`HEADER_SIZE`](https://github.com/musivum/relblocks/blob/relhash-v0.1.0/crates/relhash/src/table/header.rs)
   lists them. The calls that append to chunks before an index exists
   have no header to check. What makes a table damaged is listed by
-  [`Kind::Damaged`](../../../crates/relhash/src/error.rs).
+  [`Kind::Damaged`](https://github.com/musivum/relblocks/blob/relhash-v0.1.0/crates/relhash/src/error.rs).
 - **A chunk, when the call starts on it.** A call that writes or walks
   a chunk first checks that it is aligned and of a length a chunk may
   have; a chunk longer than 1 MiB would hold places that no reference
@@ -297,10 +300,10 @@ each step.
 A node is given a limit of memory. When its table would pass the limit,
 the node keeps the records in **partitions** and writes whole chunks of
 some partitions to disk, to read them back once its input is done. How
-the table sorts its records into partitions, by the low bits of the
-hash and a level at a time, is in [Partitions: a table that
-spills](../relhash/design.md#partitions-a-table-that-spills) in the
-design of `relhash`. How a chunk is written to disk is in
+the table sorts its records into partitions, by the low bits of the hash
+and a level at a time, is in "Partitions: a table that spills" in
+[relhash](https://github.com/musivum/relblocks/blob/relhash-v0.1.0/openspec/specs/relhash/design.md#partitions-a-table-that-spills).
+How a chunk is written to disk is in
 [spill-format](../spill-format/design.md). This section is about how a
 join and a grouping use partitions, and how many partitions a level
 gets.
@@ -399,12 +402,12 @@ Before a node fills a level, it plans it. The **level plan** says how
 many partitions the level gets, how long their chunks are, how many
 spill words count them, and which bits of the hash the level takes. One
 rule does it for every node, `tess_spill_plan`. What differs from node
-to node is the node's **shape**: the least and the most partitions,
-the reserve of a partition, and the bounds of a chunk. What differs from
+to node is the node's **shape**: the least and the most partitions, the
+reserve of a partition, and the bounds of a chunk. What differs from
 level to level is the level: the bytes it expects, its limit, and the
-bits the levels above took. The exact rule is in [The plan of a
-level](../relspill/spec.md#requirement-the-plan-of-a-level) of the spec
-of `relspill`.
+bits the levels above took. The exact rule is in "The plan of a level"
+in
+[relspill](https://github.com/musivum/relblocks/blob/relspill-v0.1.0/openspec/specs/relspill/spec.md#requirement-the-plan-of-a-level).
 
 The number of partitions starts at the node's least, 4, and doubles
 while four things hold:
@@ -513,10 +516,10 @@ whether it splits.
 A join may check the rows of its probe side against a Bloom filter of
 the table's keys before it probes, so that a row without a pair costs
 the read of a word, not a wait for its bucket. How the filter is built
-and checked is in [The Bloom filter of the
-keys](../relhash/design.md#the-bloom-filter-of-the-keys) in the design
-of `relhash`. When it wants a filter, and whether it is worth its cost,
-the join decides by its own rows. It uses one in three ways.
+and checked is in "The Bloom filter of the keys" in
+[relhash](https://github.com/musivum/relblocks/blob/relhash-v0.1.0/openspec/specs/relhash/design.md#the-bloom-filter-of-the-keys).
+When it wants a filter, and whether it is worth its cost, the join
+decides by its own rows. It uses one in three ways.
 
 - **A table of one process.** After the build, `tess_table_bloom` fills
   a filter from every record of the chunks, and `tess_bloom_probe`
@@ -540,18 +543,17 @@ the join decides by its own rows. It uses one in three ways.
 
 ## The marks of a RIGHT or FULL join
 
-A RIGHT or FULL join marks each record of its table that a pair
-matched, with `tess_table_mark`, and after the probe side walks the
-records without a mark, with `tess_table_next_unmarked`. [The marks of
-a RIGHT or FULL
-join](../relhash/design.md#the-marks-of-a-right-or-full-join) in the
-design of `relhash` explains the marks. The C calls take the size of a
-record, and check it against the index when the table has one. In a
-shared table the marks lie in shared memory, a run sized for the
-largest chunk for every chunk, changed by an atomic OR. The last
-participant to leave the table walks the records without a mark. The
-barrier it leaves through orders the marks of every other participant
-before its walk.
+A RIGHT or FULL join marks each record of its table that a pair matched,
+with `tess_table_mark`, and after the probe side walks the records
+without a mark, with `tess_table_next_unmarked`. "The marks of a RIGHT
+or FULL join" in
+[relhash](https://github.com/musivum/relblocks/blob/relhash-v0.1.0/openspec/specs/relhash/design.md#the-marks-of-a-right-or-full-join)
+explains the marks. The C calls take the size of a record, and check it
+against the index when the table has one. In a shared table the marks
+lie in shared memory, a run sized for the largest chunk for every chunk,
+changed by an atomic OR. The last participant to leave the table walks
+the records without a mark. The barrier it leaves through orders the
+marks of every other participant before its walk.
 
 A participant may leave before its share of the outer side is done:
 under the core's `Gather` with a `LIMIT`, a worker stops once it has
@@ -584,9 +586,9 @@ was the one to end the wait, so that it can do work that only one may
 do. A process may attach late, and then it learns the phase the others
 are in.
 
-A build has seven phases, numbered as its barrier counts them. The
-[spec of
-relspill](../relspill/spec.md#requirement-the-phases-of-a-shared-build)
+A build has seven phases, numbered as its barrier counts them. The spec
+of
+[relspill](https://github.com/musivum/relblocks/blob/relspill-v0.1.0/openspec/specs/relspill/spec.md#requirement-the-phases-of-a-shared-build)
 names them the same way:
 
 ```
@@ -702,13 +704,14 @@ needs to know.
 
 ### The counters of a build
 
-Before SIZE the elected one must know how many records to make the
-index for. Before that, every chunk needs a number unique over all the
+Before SIZE the elected one must know how many records to make the index
+for. Before that, every chunk needs a number unique over all the
 participants, since a reference names a chunk by its number. Four words
 that every participant maps keep this. Their layout is drawn by the
-crate's [`Counters`](../../../crates/relspill/src/phases.rs), which
-[The phases of a shared
-build](../relspill/spec.md#requirement-the-phases-of-a-shared-build)
+crate's
+[`Counters`](https://github.com/musivum/relblocks/blob/relspill-v0.1.0/crates/relspill/src/phases.rs),
+which "The phases of a shared build" in
+[relspill](https://github.com/musivum/relblocks/blob/relspill-v0.1.0/openspec/specs/relspill/spec.md#requirement-the-phases-of-a-shared-build)
 promises:
 
 - A new chunk takes its number by an atomic addition of 1 to the third
@@ -804,10 +807,10 @@ atomic it does:
                           the chunks and the values
 ```
 
-The orders of the link and the probe are those that the documentation
-of [`Table`](../../../crates/relhash/src/table/mod.rs) gives,
-and [Several processes at
-once](../relhash/design.md#several-processes-at-once) in its design
+The orders of the link and the probe are those that the documentation of
+[`Table`](https://github.com/musivum/relblocks/blob/relhash-v0.1.0/crates/relhash/src/table/mod.rs)
+gives, and "Several processes at once" in
+[relhash](https://github.com/musivum/relblocks/blob/relhash-v0.1.0/openspec/specs/relhash/design.md#several-processes-at-once)
 explains them.
 
 ## The words of a spill
@@ -820,15 +823,15 @@ number of partitions, since a record's partition is taken from its hash
 by that number. The second is which partitions are on disk, since each
 participant writes its own chunks of them.
 
-The decisions lie in the **words of a spill**: an array of 64-bit
-words, a head of five words and then five words for each partition. The
-layout is drawn by the crate's
-[`Spill`](../../../crates/relspill/src/shared_spill.rs), which [The
-words of a spill](../relspill/spec.md#requirement-the-words-of-a-spill)
-promises. A shared table keeps
-them in memory every participant maps, and changes them by atomic
-operations. A join or a grouping of one process keeps the same words in
-its own memory.
+The decisions lie in the **words of a spill**: an array of 64-bit words,
+a head of five words and then five words for each partition. The layout
+is drawn by the crate's
+[`Spill`](https://github.com/musivum/relblocks/blob/relspill-v0.1.0/crates/relspill/src/shared_spill.rs),
+which "The words of a spill" in
+[relspill](https://github.com/musivum/relblocks/blob/relspill-v0.1.0/openspec/specs/relspill/spec.md#requirement-the-words-of-a-spill)
+promises. A shared table keeps them in memory every participant maps,
+and changes them by atomic operations. A join or a grouping of one
+process keeps the same words in its own memory.
 
 One code serves both. In Rust it is written once, over a trait of the
 operations on a word, `Spill<W>` of `shared_spill.rs`, which has two
@@ -870,12 +873,12 @@ One rule, `tess_table_spill_evict`, chooses the next partition to send
 to disk, for every node. Each call chooses one, marks it on disk and
 returns it; the node writes what it holds of it and calls again, until
 the rule returns none. The nodes differ only in the weights they give,
-`TessSpillWeights`, which [Sending partitions to
-disk](../relspill/spec.md#requirement-sending-partitions-to-disk)
+`TessSpillWeights`, which "Sending partitions to disk" in
+[relspill](https://github.com/musivum/relblocks/blob/relspill-v0.1.0/openspec/specs/relspill/spec.md#requirement-sending-partitions-to-disk)
 promises and the crate's
-[`Spill::evict`](../../../crates/relspill/src/shared_spill.rs) writes
-out. The idea: the largest partition goes while the memory passes a
-share of the limit, and once a partition is on disk, those still in
+[`Spill::evict`](https://github.com/musivum/relblocks/blob/relspill-v0.1.0/crates/relspill/src/shared_spill.rs)
+writes out. The idea: the largest partition goes while the memory passes
+a share of the limit, and once a partition is on disk, those still in
 memory go too when they hold too few of the records.
 
 Each node gives its own weights, from its settings:
@@ -1004,16 +1007,16 @@ it stays so.
 
 ### A partition read back that splits
 
-A partition read back that is still too large splits into a level
-below, as "A partition too large for memory" says. Whether it does is
-one rule, `tess_table_spill_splits`, with two weights a node gives,
-`room` and `key`; its exact form is in [Sending partitions to
-disk](../relspill/spec.md#requirement-sending-partitions-to-disk). For
-example, a join with a limit of 900 kB, 300 kB in use and a `room` of
-two thirds splits a partition of 500 kB, since 500 passes two thirds of
-the 600 left. It does so only if its level leaves two bits of the hash
-for the level below, and if the partition holds fewer than nine tenths
-of its level's rows; more is one key, which no split parts.
+A partition read back that is still too large splits into a level below,
+as "A partition too large for memory" says. Whether it does is one rule,
+`tess_table_spill_splits`, with two weights a node gives, `room` and
+`key`; its exact form is in "Sending partitions to disk" in
+[relspill](https://github.com/musivum/relblocks/blob/relspill-v0.1.0/openspec/specs/relspill/spec.md#requirement-sending-partitions-to-disk).
+For example, a join with a limit of 900 kB, 300 kB in use and a `room`
+of two thirds splits a partition of 500 kB, since 500 passes two thirds
+of the 600 left. It does so only if its level leaves two bits of the
+hash for the level below, and if the partition holds fewer than nine
+tenths of its level's rows; more is one key, which no split parts.
 
 ## What the loom model shows
 
@@ -1097,51 +1100,35 @@ How a spilled chunk of records is written to disk is in
 
 ## Files
 
-- `crates/relhash/src/table/`: the table itself, whose files the
-  design of [relhash](../relhash/design.md) lists
+The table itself, the participant and the counters of a shared build,
+the words of a spill and the plan of a level are files of the crates,
+which the designs of
+[relhash](https://github.com/musivum/relblocks/blob/relhash-v0.1.0/openspec/specs/relhash/design.md)
+and
+[relspill](https://github.com/musivum/relblocks/blob/relspill-v0.1.0/openspec/specs/relspill/design.md)
+list. Tessera's own:
+
 - `crates/tessera-kernels/src/column_keys.rs`: the keys read from
   Tessera's columns
-- `crates/relspill/src/phases.rs`: the participant of a
-  shared build and of a round, the counters of a build and the stop
-  word
-- `crates/relspill/src/shared_spill.rs`: the words of a
-  spill, the split, the rule that sends partitions to disk, the
-  counters of the rounds and the rule of a split read back
-- `crates/relspill/src/loom.rs`: the models of a shared build,
-  of the rounds and of the words of a spill
 - `crates/tessera-capi/src/c/table.rs`: the C entry points
 - `crates/tessera-capi/src/c/shared_spill.rs`: the C entry points of a
   spill and of the rounds
-- `crates/relspill/src/plan.rs`: the plan of a level, its
-  partitions and the length of its chunks
 - `crates/tessera-capi/src/c/spill.rs`: the C entry points of the plan
   of a level, beside those of the format of a spill
 - `include/tessera/table.h`, `include/tessera/table_key.h`: the C API
 
 ## Tests
 
-- The unit tests in `crates/relhash/src/table/tests/`: the format and
-  every call, with damaged headers, chunks, references and chains, over
-  keys of their own; they also run under Miri, at smaller sizes.
-- The unit tests in `crates/relhash/src/table/tests.rs`: blocks
-  that are not chunks or an index, partitions, merges, and a shared
-  filter that threads race to build.
+The format and every call of the table, the phases of a build and of a
+round, the words of a spill and the plan of a level are tested with the
+crates, over damaged bytes, under Miri and under loom, as their designs
+say. Tessera's own:
+
 - `crates/tessera-kernels/tests/table.rs`: keys read from columns, and
   the states of groups folded into records and merged.
 - The unit tests in `crates/tessera-kernels/src/accumulate.rs`: the
   states of groups merged by their kinds, and a count past the int8
   range.
-- The unit tests in `crates/relspill/src/phases.rs`: the
-  actions of a participant alone, attached at every phase of a build
-  and of a round, and the counters of a build under threads.
-- The unit tests in `crates/relspill/src/shared_spill.rs`:
-  the split, the budget, the weights of each node, a process's own
-  words against shared ones, and the counters of the rounds.
-- `crates/relhash/src/table/loom/` and
-  `crates/relspill/src/loom.rs`, run by `make rust-loom`.
-- The unit tests in `crates/relspill/src/plan.rs`: the plan of a
-  level on examples, against the nodes' former rules, and the arguments
-  it refuses.
 - `crates/tessera-capi/tests/table.rs` and
   `crates/tessera-capi/tests/spill.rs`: the entry points as C calls
   them, Datum and dense key columns alike, and the arguments they

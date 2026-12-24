@@ -238,7 +238,7 @@ Tessera's PR B, after 6.2, from the `main` that holds PR A.
       its job in CI. Check:
       `.github/scripts/test-check-specs.sh`;
       `.github/scripts/check-specs.sh`
-- [ ] 7.4 The links of the specs and designs of `hash-table`,
+- [x] 7.4 The links of the specs and designs of `hash-table`,
       `spill-format`, `aggregate`, `table-memory`, `string-bytes`,
       `parquet-fdw`, `greengage` and `regexp-functions`, of `docs/`,
       of the C headers and of the open changes to a crate's files and

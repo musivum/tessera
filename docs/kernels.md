@@ -346,12 +346,13 @@ on `i128::MIN`. A sum counts its rows within an int64's most
 (`SUM_COUNT_MOST`), as C keeps the count: a state past it is refused on
 the way in, a term or a sum that would count past it goes to the rest,
 and the aggregate node adds its own counts by one function that fails
-with 22003 "bigint out of range". Proofs by Kani
-(`crates/relkernels/src/decimal/proofs.rs` and
-`crates/tessera-kernels/src/decimal_state/proofs.rs`) show the arithmetic
-of the integer terms for every state the entry points let in; property
-tests compare both loops with a model that adds row by row, and start
-from states near the bound, which no query of integers reaches.
+with 22003 "bigint out of range". Proofs by Kani, with the crate in its
+[decimal/proofs.rs](https://github.com/musivum/relblocks/blob/relkernels-v0.1.0/crates/relkernels/src/decimal/proofs.rs)
+and here in `crates/tessera-kernels/src/decimal_state/proofs.rs`, show
+the arithmetic of the integer terms for every state the entry points let
+in; property tests compare both loops with a model that adds row by row,
+and start from states near the bound, which no query of integers
+reaches.
 
 ## Calendar
 
