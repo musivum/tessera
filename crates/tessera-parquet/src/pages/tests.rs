@@ -3,7 +3,7 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 
 use arrow_array::types::Int64Type;
-use arrow_array::{ArrayRef, Int64Array, ListArray, RecordBatch, StringArray};
+use arrow_array::{ArrayRef, Int32Array, Int64Array, ListArray, RecordBatch, StringArray};
 use parquet::arrow::ArrowWriter;
 use parquet::arrow::arrow_reader::{
     ArrowReaderOptions, ParquetRecordBatchReaderBuilder, RowSelectionPolicy, RowSelector,
@@ -13,6 +13,7 @@ use parquet::file::metadata::{PageIndexPolicy, ParquetMetaDataReader};
 use parquet::file::properties::{EnabledStatistics, WriterProperties, WriterVersion};
 
 use super::*;
+use crate::delta::tests::{One, column, stream};
 use crate::file::ParquetFile;
 
 const ROWS: usize = 6_000;
@@ -20,6 +21,8 @@ const ROWS: usize = 6_000;
 thread_local! {
     /// The streams `whole` decompressed on this thread.
     pub(crate) static DECOMPRESSED: Cell<usize> = const { Cell::new(0) };
+    /// The pages `Skipped` laid out again on this thread.
+    pub(crate) static LAID_OUT: Cell<usize> = const { Cell::new(0) };
 }
 
 /// A file of strings, through a dictionary that grows past its limit and
@@ -135,6 +138,7 @@ fn both(path: &Path, selection: impl Fn(usize) -> RowSelection) {
             file: shared.clone(),
             metadata: Arc::clone(file.metadata()),
             group,
+            skips: false,
         };
         assert_eq!(one.num_rows(), rows);
         let mine: Vec<RecordBatch> = super::rows(&shared, &view, group, selection(rows), 128)
@@ -180,6 +184,233 @@ fn rows_are_read_as_the_crate_s_builder_reads_them() {
             });
         }
         both(&path, |_| RowSelection::from(vec![]));
+    }
+}
+
+/// Rows skipped inside pages of integers whose steps the crate cannot skip
+/// over, of 32 bits and of 64, with `NULL`s and without, in both versions
+/// of the format.
+#[test]
+fn rows_are_skipped_in_pages_the_crate_cannot_skip_values_of() {
+    let dir = tempfile::tempdir().unwrap();
+    let step = |i: usize| (i as i64 * 70_000_000) as i32;
+    let columns: [(&str, ArrayRef); 4] = [
+        (
+            "v",
+            Arc::new(Int32Array::from_iter_values((0..ROWS).map(step))),
+        ),
+        (
+            "n",
+            Arc::new(
+                (0..ROWS)
+                    .map(|i| (i / 500 % 3 != 1).then(|| step(i)))
+                    .collect::<Int32Array>(),
+            ),
+        ),
+        (
+            "w",
+            Arc::new(Int64Array::from_iter_values(
+                (0..ROWS as i64).map(|i| i.wrapping_mul(i64::MAX / 3)),
+            )),
+        ),
+        (
+            "few",
+            Arc::new(Int32Array::from_iter_values(
+                (0..ROWS).map(|i| i as i32 % 9),
+            )),
+        ),
+    ];
+    let batch = RecordBatch::try_from_iter_with_nullable(
+        columns.map(|(name, array)| (name, array, name == "n")),
+    )
+    .unwrap();
+    for version in [WriterVersion::PARQUET_1_0, WriterVersion::PARQUET_2_0] {
+        for compression in [Compression::SNAPPY, Compression::UNCOMPRESSED] {
+            let path = dir.path().join("steps.parquet");
+            let properties = WriterProperties::builder()
+                .set_compression(compression)
+                .set_writer_version(version)
+                .set_dictionary_enabled(false)
+                .set_column_dictionary_enabled("few".into(), true)
+                .set_encoding(Encoding::DELTA_BINARY_PACKED)
+                .set_data_page_row_count_limit(1_000)
+                .set_write_batch_size(1_000)
+                .build();
+            let to = File::create(&path).unwrap();
+            let mut writer = ArrowWriter::try_new(to, batch.schema(), Some(properties)).unwrap();
+            writer.write(&batch).unwrap();
+            writer.close().unwrap();
+            let file = ParquetFile::open(&path).unwrap();
+            let view = ArrowReaderMetadata::try_new(
+                Arc::clone(file.metadata()),
+                ArrowReaderOptions::new(),
+            )
+            .unwrap();
+            let mut runs = Vec::new();
+            let mut parts = Vec::new();
+            let mut at = 0;
+            for (skip, take) in [(40, 3), (70, 1), (1, 900), (33, 64), (2_100, 5)].repeat(2) {
+                at += skip;
+                let take = usize::min(take, ROWS.saturating_sub(at));
+                runs.extend([RowSelector::skip(skip), RowSelector::select(take)]);
+                if take > 0 {
+                    parts.push(batch.slice(at, take));
+                }
+                at += take;
+            }
+            let read = |runs: Vec<RowSelector>| {
+                LAID_OUT.with(|n| n.set(0));
+                let runs = RowSelection::from(runs);
+                let read: Vec<_> = super::rows(&SharedFile::of(&file), &view, 0, runs, ROWS)
+                    .unwrap()
+                    .map(Result::unwrap)
+                    .collect();
+                let read = arrow_select::concat::concat_batches(&batch.schema(), &read).unwrap();
+                (read, LAID_OUT.with(Cell::get))
+            };
+            let what = format!("{version:?} {compression:?}");
+            let (some, laid) = read(runs);
+            let parts = arrow_select::concat::concat_batches(&batch.schema(), &parts).unwrap();
+            assert_eq!(some, parts, "{what}");
+            assert!(laid > 0, "{what}");
+            // A read that skips no row takes the pages as they are.
+            let all = read(vec![RowSelector::select(ROWS)]);
+            assert_eq!(all, (batch.clone(), 0), "{what}");
+        }
+    }
+}
+
+/// The page `page` becomes in a read that skips rows of a group of `rows`.
+fn laid_out(page: Page, rows: usize, nullable: bool) -> Page {
+    let mut pages = Skipped {
+        pages: Box::new(One(Some(page))),
+        rows,
+        nullable,
+        narrow: false,
+    };
+    pages.next().unwrap().unwrap()
+}
+
+/// The levels before a page's values stay as they are, wherever each
+/// version of the format keeps them, and a page whose values are not
+/// found is left to the crate.
+#[test]
+fn a_page_keeps_its_levels() {
+    let values: Vec<i64> = (0..600).map(|i| i * i).collect();
+    let stream = stream(&values, false, 1, 256);
+    let page = |levels: &[u8], def_level_encoding| Page::DataPage {
+        buf: Bytes::from([levels, &stream].concat()),
+        num_values: 600,
+        encoding: Encoding::DELTA_BINARY_PACKED,
+        def_level_encoding,
+        rep_level_encoding: Encoding::RLE,
+        statistics: None,
+    };
+    let laid = |levels: &[u8], rows| {
+        let values = delta::skippable(&stream, 0, rows, false).unwrap();
+        Bytes::from([levels, &values].concat())
+    };
+    let levels = [3, 0, 0, 0, 7, 8, 9];
+    let rle = Encoding::RLE;
+    #[allow(deprecated)]
+    let packed = Encoding::BIT_PACKED;
+    let old = page(&levels, packed);
+    for (page, nullable, expected) in [
+        (page(&[], rle), false, laid(&[], 600)),
+        (page(&[], packed), false, laid(&[], 600)),
+        (page(&levels, rle), true, laid(&levels, 600)),
+        (old.clone(), true, old.buffer().clone()),
+        (
+            page(&[255, 255, 255, 255], rle),
+            true,
+            Bytes::from([&[255; 4], &stream[..]].concat()),
+        ),
+    ] {
+        assert_eq!(laid_out(page, 600, nullable).buffer(), &expected);
+    }
+    // No more values than the group has rows, whatever the page says, nor
+    // than the page says.
+    assert_eq!(laid_out(page(&[], rle), 9, false).buffer(), &laid(&[], 9));
+    let mut short = page(&[], rle);
+    if let Page::DataPage { num_values, .. } = &mut short {
+        *num_values = 9;
+    }
+    assert_eq!(laid_out(short, 600, false).buffer(), &laid(&[], 9));
+    let second = Page::DataPageV2 {
+        buf: Bytes::from([&levels, &stream[..]].concat()),
+        num_values: 600,
+        encoding: Encoding::DELTA_BINARY_PACKED,
+        num_nulls: 0,
+        num_rows: 600,
+        def_levels_byte_len: 5,
+        rep_levels_byte_len: 2,
+        is_compressed: false,
+        statistics: None,
+    };
+    assert_eq!(laid_out(second, 600, true).buffer(), &laid(&levels, 600));
+}
+
+/// Runs over `NULL`s and the ends of miniblocks of 256 deltas give the
+/// rows written, by the levels of either version's pages.
+#[test]
+fn rows_with_nulls_are_skipped_in_large_miniblocks() {
+    let rows: Vec<Option<i64>> = (0..4_096)
+        .map(|i| (i % 7 != 0 && i / 100 % 5 != 0).then_some(i * i * 1_000_003))
+        .collect();
+    let values: Vec<i64> = rows.iter().flatten().copied().collect();
+    assert!(values.len() > 2_048);
+    let stream = stream(&values, false, 8, 256);
+    // One run of 512 groups of eight levels, each a bit.
+    let mut levels = vec![0x81, 0x08];
+    levels.extend(rows.chunks(8).map(|eight| {
+        let bits = eight.iter().enumerate();
+        bits.fold(0, |byte, (i, row)| byte | u8::from(row.is_some()) << i)
+    }));
+    let first = Page::DataPage {
+        buf: [&(levels.len() as u32).to_le_bytes(), &levels[..], &stream]
+            .concat()
+            .into(),
+        num_values: 4_096,
+        encoding: Encoding::DELTA_BINARY_PACKED,
+        def_level_encoding: Encoding::RLE,
+        rep_level_encoding: Encoding::RLE,
+        statistics: None,
+    };
+    let second = Page::DataPageV2 {
+        buf: [&levels[..], &stream].concat().into(),
+        num_values: 4_096,
+        encoding: Encoding::DELTA_BINARY_PACKED,
+        num_nulls: (4_096 - values.len()) as u32,
+        num_rows: 4_096,
+        def_levels_byte_len: levels.len() as u32,
+        rep_levels_byte_len: 0,
+        is_compressed: false,
+        statistics: None,
+    };
+    for page in [first, second] {
+        let pages = Skipped {
+            pages: Box::new(One(Some(page))),
+            rows: 4_096,
+            nullable: true,
+            narrow: false,
+        };
+        let mut reader = column::<parquet::data_type::Int64Type>(Box::new(pages), true);
+        let mut row = 0;
+        for (skip, take) in [(3, 90), (170, 1), (500, 700), (1, 1_100), (1_400, 131)] {
+            row += reader.skip_records(skip).unwrap();
+            let (mut levels, mut values) = (Vec::new(), Vec::new());
+            reader
+                .read_records(take, Some(&mut levels), None, &mut values)
+                .unwrap();
+            let mut values = values.into_iter();
+            let read: Vec<Option<i64>> = levels
+                .iter()
+                .map(|&level| (level == 1).then(|| values.next().unwrap()))
+                .collect();
+            assert_eq!(read, rows[row..row + take], "{skip} skipped, {take} read");
+            row += take;
+        }
+        assert_eq!(row, rows.len());
     }
 }
 

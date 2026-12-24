@@ -229,8 +229,9 @@ pub struct Options {
     /// Whether a file of no rows holds no group, rather than one group of
     /// no rows.
     pub no_group: bool,
-    /// The encoding of the pages of the columns of bytes, of any length
-    /// or of one, not through a dictionary, where not the writer's own.
+    /// The encoding of the pages not through a dictionary, where not the
+    /// writer's own: `DELTA_BINARY_PACKED` of the columns of integers, any
+    /// other of the columns of bytes, of any length or of one.
     pub encoding: Option<Encoding>,
 }
 
@@ -296,10 +297,12 @@ pub fn write_with(path: &Path, columns: &[Column], options: Options) -> Result<(
             .set_write_batch_size(page_rows);
     }
     if let Some(encoding) = options.encoding {
-        for column in columns
-            .iter()
-            .filter(|c| matches!(c.values, Values::Bytes(_) | Values::Fixed(..)))
-        {
+        for column in columns.iter().filter(|c| match encoding {
+            Encoding::DELTA_BINARY_PACKED => {
+                matches!(c.values, Values::Int32(_) | Values::Int64(_))
+            }
+            _ => matches!(c.values, Values::Bytes(_) | Values::Fixed(..)),
+        }) {
             let path = ColumnPath::from(column.name.as_str());
             properties = properties.set_column_encoding(path, encoding);
         }

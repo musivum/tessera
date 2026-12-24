@@ -26,6 +26,7 @@ mod bytes;
 pub mod c;
 mod clause;
 mod column;
+mod delta;
 mod dictionary;
 mod error;
 mod file;

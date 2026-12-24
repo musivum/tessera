@@ -27,9 +27,9 @@
 //! `int64`, `uint8`, `uint16`, `uint32`, `uint64`, `timestamp_ms`,
 //! `timestamp_us`, `timestamp_ns` with `_utc` for one adjusted to UTC,
 //! `time_us`, `json`, `uuid` or `decimal:P:S`; its `converted` mark one of
-//! the format's converted types by name. `encoding`, `plain` or
-//! `delta_byte_array`, is that of the pages of the columns of bytes not
-//! through a dictionary.
+//! the format's converted types by name. `encoding` is that of the pages
+//! not through a dictionary: `plain` or `delta_byte_array` of the columns
+//! of bytes, `delta_binary_packed` of the columns of integers.
 
 use std::ffi::c_char;
 use std::panic::{self, AssertUnwindSafe};
@@ -318,6 +318,7 @@ fn options_of(spec: &Value, rows: usize) -> Result<Options, String> {
         None => None,
         Some("plain") => Some(Encoding::PLAIN),
         Some("delta_byte_array") => Some(Encoding::DELTA_BYTE_ARRAY),
+        Some("delta_binary_packed") => Some(Encoding::DELTA_BINARY_PACKED),
         Some(other) => return Err(format!("an unknown encoding {other}")),
     };
     if let Some(fields) = spec.get("arrow_schema").and_then(Value::as_array) {

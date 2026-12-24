@@ -8,7 +8,9 @@
 //! chunk the crate's page reader, over the chunk's metadata marked
 //! uncompressed when the chunk is compressed with Snappy, so that it
 //! hands the pages over as the file stores them. [`Snappy`] decompresses
-//! them by [`crate::snappy`].
+//! them by [`crate::snappy`]. To a read that skips rows, [`Skipped`] hands
+//! the pages of integers the crate cannot skip values of laid out again
+//! by [`crate::delta`].
 
 use std::sync::Arc;
 
@@ -17,14 +19,14 @@ use parquet::arrow::arrow_reader::{
     ArrowReaderMetadata, ParquetRecordBatchReader, RowGroups, RowSelection, RowSelector,
 };
 use parquet::arrow::{ProjectionMask, parquet_to_arrow_field_levels};
-use parquet::basic::Compression;
+use parquet::basic::{Compression, Encoding, Type as Physical};
 use parquet::column::page::{Page, PageIterator, PageMetadata, PageReader};
 use parquet::errors::{ParquetError, Result};
 use parquet::file::metadata::{ColumnChunkMetaData, ParquetMetaData, RowGroupMetaData};
 use parquet::file::serialized_reader::SerializedPageReader;
 
 use crate::reader::SharedFile;
-use crate::snappy;
+use crate::{delta, snappy};
 
 /// A reader of the rows `selection` holds of group `group` of `view`, a
 /// file's metadata cut to the column read, in batches of `batch` rows.
@@ -45,17 +47,18 @@ pub(crate) fn rows(
     )?;
     // As the crate's builder does, so as not to allocate past the file.
     let batch = batch.min(view.metadata().file_metadata().num_rows() as usize);
-    let group = Group {
-        file: file.clone(),
-        metadata: Arc::clone(view.metadata()),
-        group,
-    };
     // The crate's default policy reads a selection whose runs are short
     // on average by a mask, which decodes every row of a batch's span, a
     // long skip inside it too. A trailing skip, which the policy counts
     // when it chooses and the plan trims before it reads, makes it choose
     // selectors, which skip whole pages; a test sees it skip them.
     let mut runs: Vec<RowSelector> = selection.into();
+    let group = Group {
+        file: file.clone(),
+        metadata: Arc::clone(view.metadata()),
+        group,
+        skips: runs.iter().any(|run| run.skip),
+    };
     runs.push(RowSelector::skip(32 * (runs.len() + 1)));
     ParquetRecordBatchReader::try_new_with_row_groups(
         &levels,
@@ -96,6 +99,8 @@ struct Group {
     file: SharedFile,
     metadata: Arc<ParquetMetaData>,
     group: usize,
+    /// Whether the read skips rows.
+    skips: bool,
 }
 
 impl RowGroups for Group {
@@ -108,11 +113,16 @@ impl RowGroups for Group {
         let Some(chunk) = group.columns().get(i) else {
             return Err(ParquetError::General(format!("no column {i} in the group")));
         };
-        Ok(Box::new(Once(Some(open(
-            &self.file,
-            chunk,
-            self.num_rows(),
-        )?))))
+        let mut pages = open(&self.file, chunk, self.num_rows())?;
+        if self.skips {
+            pages = Box::new(Skipped {
+                pages,
+                rows: self.num_rows(),
+                nullable: chunk.column_descr().max_def_level() > 0,
+                narrow: chunk.column_type() == Physical::INT32,
+            });
+        }
+        Ok(Box::new(Once(Some(pages))))
     }
 
     fn row_groups(&self) -> Box<dyn Iterator<Item = &RowGroupMetaData> + '_> {
@@ -136,6 +146,92 @@ impl Iterator for Once {
 }
 
 impl PageIterator for Once {}
+
+/// The pages of a chunk of a flat column, decompressed, for a read that
+/// skips rows: a page of integers the crate cannot skip values of is laid
+/// out again, and any other handed on as it is.
+struct Skipped {
+    pages: Box<dyn PageReader>,
+    /// The rows of the group, the most values a page holds, whatever count
+    /// a damaged one gives.
+    rows: usize,
+    /// Whether the pages hold levels before their values.
+    nullable: bool,
+    /// Whether the values are of 32 bits.
+    narrow: bool,
+}
+
+impl Skipped {
+    fn lay_out(&self, page: &mut Page) {
+        let (buf, most, levels) = match page {
+            Page::DataPage {
+                buf,
+                num_values,
+                encoding: Encoding::DELTA_BINARY_PACKED,
+                def_level_encoding,
+                ..
+            } => {
+                // The levels' length, then the levels. Those of the older
+                // encoding, which writers of this one do not use, leave
+                // the page to the crate.
+                let levels = match buf.first_chunk() {
+                    _ if !self.nullable => 0,
+                    Some(&len) if *def_level_encoding == Encoding::RLE => {
+                        4 + u32::from_le_bytes(len) as usize
+                    }
+                    _ => return,
+                };
+                (buf, *num_values, levels)
+            }
+            Page::DataPageV2 {
+                buf,
+                num_values,
+                encoding: Encoding::DELTA_BINARY_PACKED,
+                def_levels_byte_len,
+                rep_levels_byte_len,
+                ..
+            } => {
+                let levels = *def_levels_byte_len as usize + *rep_levels_byte_len as usize;
+                (buf, *num_values, levels)
+            }
+            _ => return,
+        };
+        let most = self.rows.min(most as usize);
+        if let Some(laid) = delta::skippable(buf, levels, most, self.narrow) {
+            #[cfg(test)]
+            tests::LAID_OUT.with(|n| n.set(n.get() + 1));
+            *buf = Bytes::from(laid);
+        }
+    }
+}
+
+impl Iterator for Skipped {
+    type Item = Result<Page>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.get_next_page().transpose()
+    }
+}
+
+impl PageReader for Skipped {
+    fn get_next_page(&mut self) -> Result<Option<Page>> {
+        let mut page = self.pages.get_next_page()?;
+        if let Some(page) = &mut page {
+            self.lay_out(page);
+        }
+        Ok(page)
+    }
+
+    fn peek_next_page(&mut self) -> Result<Option<PageMetadata>> {
+        self.pages.peek_next_page()
+    }
+
+    fn skip_next_page(&mut self) -> Result<()> {
+        self.pages.skip_next_page()
+    }
+
+    // `at_record_boundary` is the trait's own, as for `Snappy`.
+}
 
 /// The pages of a Snappy chunk, as the file stores them, decompressed;
 /// `file` keeps the first bytes of the header of the page the crate's
