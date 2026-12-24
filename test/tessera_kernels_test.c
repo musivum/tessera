@@ -11,6 +11,7 @@
 PG_MODULE_MAGIC;
 
 PG_FUNCTION_INFO_V1(tessera_test_kernels_layout);
+PG_FUNCTION_INFO_V1(tessera_test_kernels_layout_refuses);
 PG_FUNCTION_INFO_V1(tessera_test_kernels_filter);
 PG_FUNCTION_INFO_V1(tessera_test_kernels_filter_int8);
 PG_FUNCTION_INFO_V1(tessera_test_kernels_errors);
@@ -109,6 +110,38 @@ tessera_test_kernels_layout(PG_FUNCTION_ARGS)
 {
 	/* The check the kernels module runs when it loads. */
 	PG_RETURN_BOOL(tess_kernels_layout_matches());
+}
+
+/* The values a check asked for so far, and which of them is changed. */
+static int	asked;
+static int	changed;
+
+/* The linked library but for one value, one more than it gives. */
+static Size
+ask_changed(TessLayoutProbe probe, int kind)
+{
+	return tess_layout_ask(probe, kind) + (asked++ == changed ? 1 : 0);
+}
+
+/*
+ * The check of the kernels module over a library with one value changed,
+ * each in turn: every constant, size, alignment and offset, and the 0 of
+ * the kind after the last. The check must refuse them all, and take the
+ * library only when the place of the change is past the last value.
+ * Returns the count of the values; -1 when a changed one was taken.
+ */
+Datum
+tessera_test_kernels_layout_refuses(PG_FUNCTION_ARGS)
+{
+	if (!tess_kernels_layout_matches())
+		PG_RETURN_INT32(-1);
+	for (changed = 0;; changed++)
+	{
+		asked = 0;
+		if (tess_layout_matches(ask_changed))
+			break;
+	}
+	PG_RETURN_INT32(asked == changed ? changed : -1);
 }
 
 Datum
