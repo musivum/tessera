@@ -11,7 +11,7 @@ The crate's page ([README](../../../crates/relkernels/README.md)) shows
 it at work, and the text of each item holds its rules and limits. The
 spec says what the crate promises ([spec.md](spec.md)), and the contract
 what its code must keep; the contract is kept with the crate, in
-[relblocks](https://github.com/musivum/relblocks/blob/main/openspec/specs/relkernels/contract.md).
+[relblocks](https://github.com/musivum/relblocks/blob/relkernels-v0.1.0/openspec/specs/relkernels/contract.md).
 This page says how the crate is built and why. How a word is taken whole
 by vector code is told where the code is, in
 `crates/relkernels/src/simd/mod.rs`, and what the kernels give to C in

@@ -1545,7 +1545,7 @@ it, and when a module of the list holds none. The paths are under
 
 The contract of `relhash` names the changes the crate is likely to see
 and what each would touch. It is kept with the crate, in
-[relblocks](https://github.com/musivum/relblocks/blob/main/openspec/specs/relhash/contract.md);
+[relblocks](https://github.com/musivum/relblocks/blob/relhash-v0.1.0/openspec/specs/relhash/contract.md);
 the rules of Tessera's code around the crate, and the halves of the
 forecast that name it, are in the contract of
 [hash-table](../hash-table/contract.md). A probe makes such a change on

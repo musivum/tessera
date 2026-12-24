@@ -457,6 +457,8 @@ jobs:
         run: npm install --global @fission-ai/openspec@1.13.2
       - name: The cases of the check of contracts
         run: .github/scripts/test-check-contracts.sh
+      - name: The cases of the check of the links to relblocks
+        run: .github/scripts/test-check-specs.sh
       - name: The cases of the check of trust points
         run: .github/scripts/test-check-trust.sh
       - name: The cases of the check of Greengage's rules
@@ -467,10 +469,14 @@ jobs:
         run: .github/scripts/test-sanitizer-sites.sh
       - name: The cases of the test of a change of documents alone
         run: .github/scripts/test-code-changed.sh
+      # The specs link to files of the crates' repository at its tags.
+      - name: The repository of the crates
+        run: git clone --quiet --bare https://github.com/musivum/relblocks "$RUNNER_TEMP/relblocks"
       - name: The specs against the repository
         env:
           DO_NOT_TRACK: "1"
           SPECS_BASE: ${{ github.event.pull_request.base.sha }}
+          RELBLOCKS: ${{ runner.temp }}/relblocks
         run: .github/scripts/check-specs.sh
 
   # The script that reads the stack frames of a built library, on its cases
