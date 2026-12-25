@@ -64,7 +64,7 @@ rust-check:
 # Every mutant of the Rust crates (.cargo/mutants.toml): hours; CI runs
 # the mutants of a pull request's changed lines, and all of them on request.
 rust-mutants:
-	$(CARGO) mutants --workspace --jobs 4
+	.github/scripts/mutants.sh --jobs 4
 
 # The loom model of the ranges of a Parquet file that processes reserve,
 # in tessera-parquet; a target directory of its own, since --cfg loom
