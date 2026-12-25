@@ -726,7 +726,8 @@ The constraints that look ahead and behind: `(?=...)`, `(?!...)`,
 ### regexp-brackets-and-escapes
 
 Ranges beyond ASCII letters and digits, `\` inside a bracket
-expression, and characters written by their codes.
+expression, and characters written by their codes; it is the change
+`regexp-brackets-and-escapes`.
 
 - **What:** The crate takes a range of any two characters, as
   `[а-яё]`, `[À-ÿ]`, `[A-z]` and `[^ -~]`; a `\` inside a bracket
