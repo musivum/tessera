@@ -2,12 +2,13 @@
 # .cargo/mutants.toml). A pull request that changes the crates gets the
 # mutants of its changed lines in six shards; a run by hand
 # (workflow_dispatch) takes every mutant in eight, or those of one
-# package, judged by its own tests alone. A missed mutant fails
-# the job: a change the tests do not notice. A timeout or a mutant that
-# does not build does not. The runners are arm64 Linux: the decoder of
-# Snappy's NEON code compiles on any aarch64, a runner has four cores and
-# 16 GB to macOS's three and 7, and an account runs twenty of them at
-# once to macOS's five.
+# package. .github/scripts/mutants.sh says whose tests judge a mutant. A
+# missed mutant fails the job: a change the tests do not notice. So do
+# mutants that mostly time out, which judges nothing; a few timeouts or
+# a mutant that does not build do not. The runners are arm64 Linux: the
+# decoder of Snappy's NEON code compiles on any aarch64, a runner has
+# four cores and 16 GB to macOS's three and 7, and an account runs
+# twenty of them at once to macOS's five.
 name: Mutants
 
 on:
@@ -20,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       package:
-        description: The package whose mutants run, judged by its own tests; every package when empty
+        description: The package whose mutants run; every package when empty
         default: ""
 
 concurrency:
@@ -35,15 +36,13 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      # A mutant takes its build and the tests of every crate of the
-      # product, two at once: 20 s when the 268 mutants of plan 9.17 took
-      # 7 to 10 minutes a shard; some 50 s for one of pg-regex and 120 s
-      # for one of tessera-capi when the 364 of regexp-constraints took 18
-      # to 27 minutes a shard of pg-regex and past 30 a shard of
-      # tessera-capi. The shards take the mutants in turn, so that a slow
-      # crate's spread over all six, and an hour holds such a pull
-      # request. Six shards leave fourteen of the account's twenty Linux
-      # runners to CI.
+      # A mutant takes its build and the tests that judge it, two at once:
+      # 20 s when the 268 mutants of plan 9.17 took 7 to 10 minutes a
+      # shard; some 50 s for one of pg-regex when the 364 of
+      # regexp-constraints took 18 to 27 minutes a shard. The shards take
+      # the mutants in turn, so that a slow crate's spread over all six,
+      # and an hour holds such a pull request. Six shards leave fourteen
+      # of the account's twenty Linux runners to CI.
       matrix:
         shard: [0, 1, 2, 3, 4, 5]
     steps:
@@ -70,13 +69,7 @@ jobs:
         env:
           TMPDIR: /dev/shm
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUNNER: prlimit --as=4294967296 --
-        run: |
-          # 3, a timeout, outranks 2, a missed mutant, in cargo-mutants'
-          # code: the list of the missed decides.
-          code=0
-          cargo mutants --in-diff target/pr.diff --shard ${{ matrix.shard }}/6 --sharding round-robin --no-shuffle --jobs 2 || code=$?
-          test "$code" -eq 0 || test "$code" -eq 3
-          test ! -s mutants.out/missed.txt
+        run: .github/scripts/mutants.sh --in-diff target/pr.diff --shard ${{ matrix.shard }}/6 --sharding round-robin --no-shuffle --jobs 2
       - name: The mutants' outcomes
         if: always()
         uses: actions/upload-artifact@v4
@@ -93,8 +86,9 @@ jobs:
     strategy:
       fail-fast: false
       # Six shards at once, as a pull request's: the CI of pull requests
-      # keeps its fourteen runners while the run goes, about an hour a
-      # shard by a mutant's 20 s.
+      # keeps its fourteen runners while the run goes. A shard took two and
+      # a half to three and a half hours when the crates of relblocks were
+      # among them.
       max-parallel: 6
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7]
@@ -107,10 +101,7 @@ jobs:
         with:
           tool: cargo-mutants
       - name: Every mutant of the shard
-        # As for the changed lines: in memory, each test program within 4
-        # GB, the list of the missed deciding. A crate meant for use
-        # outside Tessera, such as pg-regex, is judged by its own tests: they
-        # are all a caller of it has.
+        # As for the changed lines: in memory, each test program in 4 GB.
         env:
           TMPDIR: /dev/shm
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUNNER: prlimit --as=4294967296 --
@@ -118,12 +109,11 @@ jobs:
         run: |
           package=()
           if [ -n "$PACKAGE" ]; then
-            package=(--package "$PACKAGE" --test-package "$PACKAGE")
+            # cargo mutants finds no mutant in a package it does not know.
+            test -f "crates/$PACKAGE/Cargo.toml"
+            package=(--package "$PACKAGE")
           fi
-          code=0
-          cargo mutants "${package[@]}" --shard ${{ matrix.shard }}/8 --no-shuffle --jobs 2 || code=$?
-          test "$code" -eq 0 || test "$code" -eq 3
-          test ! -s mutants.out/missed.txt
+          .github/scripts/mutants.sh "${package[@]}" --shard ${{ matrix.shard }}/8 --no-shuffle --jobs 2
       - name: The mutants' outcomes
         if: always()
         uses: actions/upload-artifact@v4

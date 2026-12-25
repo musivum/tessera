@@ -301,6 +301,8 @@ jobs:
         run: .github/scripts/test-sanitizer-sites.sh
       - name: The cases of the test of a change of documents alone
         run: .github/scripts/test-code-changed.sh
+      - name: The cases of the judging of the mutants
+        run: .github/scripts/test-mutants.sh
       # The specs link to files of the crates' repository at its tags.
       - name: The repository of the crates
         run: git clone --quiet --bare https://github.com/musivum/relblocks "$RUNNER_TEMP/relblocks"

@@ -2,8 +2,11 @@
 # how the tests judge it. `make rust-mutants` runs every mutant; CI runs
 # those in the lines a pull request changes, and every one on request,
 # both on arm64 Linux, where the NEON code of tessera-parquet's decoder of
-# Snappy compiles. The crates relhash, relspill and relkernels have mutants
-# of their own in their repository, github.com/musivum/relblocks.
+# Snappy compiles. All go through .github/scripts/mutants.sh: a mutant is
+# judged by the tests of its own crate, cargo-mutants' default, and one of
+# tessera-core or tessera-kernels that they miss by tessera-capi's too.
+# The crates relhash, relspill and relkernels have mutants of their own in
+# their repository, github.com/musivum/relblocks.
 
 # The tools, the benchmark programs, the writer of tessera-parquet's
 # test files and its library for the suite's test module, and the loom
@@ -178,27 +181,11 @@ exclude_re = [
     "tessera-parquet/src/values\\.rs:(748|762):[0-9]+: ",
 ]
 
-# A mutant that makes a loop endless is stopped at three times the
-# baseline's test time.
+# A mutant that makes a loop endless is stopped at three times the time
+# of the mutated crates' tests, and not before a minute: the examples of a
+# crate's documentation are built while the tests run.
 timeout_multiplier = 3.0
-
-# The tests of every crate of the product judge a mutant, not only its
-# own crate's, cargo-mutants' default: a test of tessera-capi catches a
-# mutant of tessera-kernels. A mutant of the kernels then builds 24 test
-# programs for 11 and is caught sooner, the same 20 s in all (plan 9.21).
-# The tools' tests are left out: those that depend on one of these
-# crates check the tool, not the crate. pg-regex's tests run
-# second, by the packages' names, and add 4 to 5 s to a mutant of every
-# crate after it, though they catch none of theirs: a list of its own
-# would need a run of its own in each job.
-test_package = [
-    "tessera-core",
-    "tessera-kernels",
-    "tessera-capi",
-    "datum-arrow",
-    "tessera-parquet",
-    "pg-regex",
-]
+minimum_test_timeout = 60
 
 # Cargo.toml's profile of the tests without debug information: a mutant's
 # build takes 14 s for 22 on a CI runner.

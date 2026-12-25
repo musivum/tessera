@@ -5098,12 +5098,6 @@ becomes an entry, joins one, or is dropped.
   its answer, a count of 212, with Tessera on. Suggested: its plan and
   time with Tessera off, with the sanitizers and without them, before
   deciding whether the core is slow there or the limit is short.
-- **pg-regex's tests in every mutant's run** (`pg-regex`). They run
-  second, by the packages' names, and add 4 to 5 s to a mutant of each
-  crate after them, though they catch none of its mutants
-  (`.cargo/mutants.toml`). Suggested: a list of test packages of its
-  own for the crate, which needs a run of its own in each shard of the
-  mutants' job.
 - **TessAgg loses a tie of costs on a small estimate**
   (`parquet-forward-gaps`). Where the input's cost is most of a
   grouping's, as a scan whose clauses the planner estimates to pass 867

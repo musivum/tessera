@@ -228,7 +228,10 @@ query and links there; it keeps no exact timings.
 - Run the clean tests once after the loop, and install the release build
   again before any timing.
 - Judge a module's mutants by its own tests to stay within five minutes:
-  `cargo mutants -f <file> --test-package <crate> -- --lib <module>`.
+  `cargo mutants -f <file> -- --lib <module>`.
+- A pull request's mutants, as CI judges them:
+  `git diff origin/main...HEAD -- crates > target/pr.diff` and
+  `.github/scripts/mutants.sh --in-diff target/pr.diff --jobs 4`.
 
 ## Dependencies
 

@@ -2594,8 +2594,7 @@ first byte past ASCII, charged some 1.5 steps. Compiling took at most
   the locales of libc it makes for the comparison.
 - **`.github/workflows/mutants.yml`**: the job that runs the mutants of
   a change's lines.
-- **`.cargo/mutants.toml`**: the crate among the packages whose tests
-  judge mutants, its model left out.
+- **`.cargo/mutants.toml`**: the crate's model left out of the mutants.
 - **`openspec/specs/pg-regex/contract.md`**: the rules of the crate's
   build.
 - **`openspec/specs/pg-regex/public-api.txt`**: the snapshot of the
