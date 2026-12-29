@@ -52,11 +52,11 @@ requirement "regexp_replace in batches" states.
   its column of 200 rows built in C, under `"C"` and `pg_c_utf8`: with
   regard to case by `[^\x00-\x7F]`, `[а-яё]+`, `[一-鿿]` and
   `[\u0430-\u044F]`; and without it by `[^\x00-\x7F]`, `[а-яё]+`,
-  `[а-\я]`, the range `[Ѐ-ӿ]` written twenty times in one bracket, a
-  range across the surrogates, the range U+0080 to U+101F, whose 4 000
-  characters fill the table, the range longer by one character,
-  `[一-鿿]` and `\u00e9`; and compares each row of the tables of cases
-  with the core's cases
+  `[а-\я]`, `[é\\-ê]`, the range `[Ѐ-ӿ]` written twenty times in one
+  bracket, a range across the surrogates, the range U+0080 to U+101F,
+  whose 4 000 characters fill the table, the range longer by one
+  character, `[一-鿿]` and `\u00e9`; and compares each row of the tables
+  of cases with the core's cases
 - **THEN** every row equals the core's; the crate computes the rows of
   every pattern with regard to case, and without it of every one up to
   the range that fills the table; the core's function computes the rows
@@ -70,8 +70,8 @@ requirement "regexp_replace in batches" states.
 - **WHEN** a query computes `regexp_replace` and filters by `~` with
   `[z-a]`, `[я-а]`, `\x`, `\u00e` and `[a-\d]` that a subquery gives,
   once over rows and once over a table with no row
-- **THEN** the first raises the core's errors and SQLSTATE at the first
-  row evaluated, and the second raises none
+- **THEN** the first raises the core's errors and SQLSTATE, and the
+  second raises none
 - **Verified by:**
   `test/sql/types.sql::-- spec: regexp-functions/The core's errors
   of a range and a code`;

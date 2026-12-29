@@ -17,12 +17,12 @@ const FOLDED: usize = 4_128;
 /// The characters whose cases a caller gives for `pattern`, ascending, as
 /// Tessera gathers them without parsing it (`regex_cases` of
 /// `kernels/regexp.c`): those of ASCII, the pattern's own, and those from
-/// `x` to `y` wherever it holds `x-y` once every `\` is left out; the
-/// first two alone where all of them pass [`FOLDED`]. So a pattern lacks
-/// the cases of a character beyond ASCII written by its code, and of a
-/// range too long.
+/// `x` to `y` wherever it holds `x-y` once the `\` that begins each escape
+/// is left out; the first two alone where all of them pass [`FOLDED`]. So
+/// a pattern lacks the cases of a character beyond ASCII written by its
+/// code alone, and of a range too long.
 pub fn folded(pattern: &str) -> Vec<char> {
-    let own: Vec<char> = pattern.chars().filter(|&c| c != '\\').collect();
+    let own = unescaped(pattern);
     let mut few: Vec<(char, char)> = own.iter().map(|&c| (c, c)).collect();
     few.push(('\0', '\x7f'));
     let mut all = few.clone();
@@ -35,6 +35,17 @@ pub fn folded(pattern: &str) -> Vec<char> {
     let count: usize = all.iter().map(|&(lo, hi)| (lo..=hi).size_hint().0).sum();
     let ranges = if count <= FOLDED { all } else { few };
     ranges.iter().flat_map(|&(lo, hi)| lo..=hi).collect()
+}
+
+/// The characters of `pattern` without the `\` that begins each escape: of
+/// `\\`, one stays.
+fn unescaped(pattern: &str) -> Vec<char> {
+    let mut left = Vec::new();
+    let mut chars = pattern.chars();
+    while let Some(c) = chars.next() {
+        left.extend(if c == '\\' { chars.next() } else { Some(c) });
+    }
+    left
 }
 
 /// For each boundary of a character in the string, the boundaries a part

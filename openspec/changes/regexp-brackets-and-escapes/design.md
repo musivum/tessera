@@ -123,14 +123,15 @@ with a character that has no row. Today the step gives the rows of the
 pattern's own characters and of ASCII, so `[а-я]` would lack `б`.
 
 **Will be.** The step reads the pattern once more as a list of
-characters, with every `\` left out. Where it meets `x-y`, with `y`
-after `x` and beyond ASCII, it notes the range. It sorts and joins the
-ranges with ASCII and the pattern's own characters, so that each
-character counts once. If they are at most 4 128, today's bound of the
-table, each gets a row. If they are more, the table holds today's rows
-alone, and the crate refuses the pattern where it lacks one. The bound
-stays, so the C API does not change. Surrogates are no characters: they
-get no row and do not count, as the C API refuses a table with one.
+characters, with the `\` that begins each escape left out, so that of
+`\\` one stays. Where it meets `x-y`, with `y` after `x` and beyond
+ASCII, it notes the range. It sorts and joins the ranges with ASCII and
+the pattern's own characters, so that each character counts once. If
+they are at most 4 128, today's bound of the table, each gets a row. If
+they are more, the table holds today's rows alone, and the crate refuses
+the pattern where it lacks one. The bound stays, so the C API does not
+change. Surrogates are no characters: they get no row and do not count,
+as the C API refuses a table with one.
 
 | Range | Characters | With `i` |
 | --- | --- | --- |
@@ -144,14 +145,15 @@ get no row and do not count, as the C API refuses a table with one.
 The scan does not parse. It may note a range no bracket holds, as `а-я`
 outside brackets. That costs rows, two calls of the mapping each, and
 may send a pattern to the core that would have fitted. It never misses a
-range whose end is written as itself: a start written by an escape reads
+range whose end is written as itself: a start written by its code reads
 as a character of ASCII, whose rows are always there, and the range
 noted holds the true one. It does not read codes, so a character beyond
-ASCII by its code has no row. The crate then refuses the pattern and the
-core answers. No miss gives a wrong answer, as the crate looks up every
-character it folds. At most 4 128 rows make some 8 300 calls of the
-mapping a compiling; the probe of one class over Unicode, which the step
-makes today for `\w`, makes 1.1 million.
+ASCII by its code has no row, but where the pattern holds the character
+elsewhere. The crate then refuses the pattern and the core answers. No
+miss gives a wrong answer, as the crate looks up every character it
+folds. At most 4 128 rows make some 8 300 calls of the mapping a
+compiling; the probe of one class over Unicode, which the step makes
+today for `\w`, makes 1.1 million.
 
 In the crate the folding of a range changes. Today it looks up each
 character by itself and keeps both its cases. It will find the first

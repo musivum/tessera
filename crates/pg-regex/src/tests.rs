@@ -1980,6 +1980,9 @@ fn a_character_the_rows_lack() {
         for rows in &lacking {
             assert_eq!(refusal("x[а-я]", rows), (RefusalKind::Form, 2, lack));
         }
+        // An escaped backslash begins a range as any other character.
+        let from_backslash: Vec<_> = rows(r"[é\\-ê]", simple);
+        assert!(Regex::with_options(r"[é\\-ê]", options(&from_backslash)).is_ok());
         let lower = &ascii_rows[..usize::from(b'y')];
         assert_eq!(refusal("[x-z]", lower), (RefusalKind::Form, 1, lack));
         assert_eq!(
@@ -2625,8 +2628,8 @@ fn the_limit_of_ranges() {
     let mut with_a = vec![('a', 'a')];
     with_a.extend(&less);
     // `alnum` with `_` among its ranges, which `word` counts once more.
-    let mut with_bnderscore = vec![('_', '_')];
-    with_bnderscore.extend(&less);
+    let mut with_underscore = vec![('_', '_')];
+    with_underscore.extend(&less);
     let rows = rows("", ascii);
     let cases = Cases::new(&rows).expect("ascending");
     fn classes<'a>(digits: &'a [(char, char)], spaces: &'a [(char, char)]) -> Options<'a> {
@@ -2665,9 +2668,9 @@ fn the_limit_of_ranges() {
         // where `alnum` holds it and the join would hold the limit.
         taken(r"^x\w{0}$", alnum(&less));
         assert_eq!(refused(r"^\w$", alnum(&at_most)), limit(1));
-        assert_eq!(refused(r"^\w$", alnum(&with_bnderscore)), limit(1));
-        assert_eq!(refused("^[[:word:]]$", alnum(&with_bnderscore)), limit(2));
-        taken("^x[[:alnum:]]{0}$", alnum(&with_bnderscore));
+        assert_eq!(refused(r"^\w$", alnum(&with_underscore)), limit(1));
+        assert_eq!(refused("^[[:word:]]$", alnum(&with_underscore)), limit(2));
+        taken("^x[[:alnum:]]{0}$", alnum(&with_underscore));
         // Two classes: apart, and in a bracket expression joined after
         // each, refused at the one that passes the limit.
         taken(r"^x\d{0}\s{0}$", classes(&half, &other_half));
@@ -2731,6 +2734,29 @@ fn the_limit_of_ranges_folded() {
     let repeated = format!("[b{0}{0}]", range(&within));
     assert_eq!(outcome(repeated, &with_b), Ok(()));
     assert_eq!(outcome(after("[bd]"), &with_b), limit(4));
+}
+
+/// A class after a range may join what is before it into one range: such a
+/// bracket is taken with regard to case however many ranges it holds on
+/// the way, and without it up to the limit, whatever is before it.
+#[test]
+fn ranges_that_a_later_class_joins() {
+    let taken = |pattern: &str, digits: u32, folded: bool| {
+        let digits = spaced(0x1_0000, digits);
+        let classes = Classes::new().with(Class::Digit, &digits).expect("apart");
+        let rows = rows("", ascii);
+        let mut options = Options::new().classes(classes);
+        if folded {
+            options = options.case_insensitive(Cases::new(&rows).expect("ascending"));
+        }
+        parse_with(pattern, options).map(|_| ()).map_err(verdict)
+    };
+    let most = MAX_RANGES as u32 - 1;
+    assert_eq!(taken(r"[\da-zA-Z\D]", most, false), Ok(()));
+    // The digits, `a-a` and its case `A`: at the limit, then past it.
+    assert_eq!(taken(r"[!][\da-a\D]", most - 1, true), Ok(()));
+    let past = Err((RefusalKind::Limit, 3, "ranges past 16 384"));
+    assert_eq!(taken(r"[!][\da-a\D]", most, true), past);
 }
 
 /// A class of a caller's whose ranges pass the limit by far is refused

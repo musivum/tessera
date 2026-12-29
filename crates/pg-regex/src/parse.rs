@@ -925,10 +925,10 @@ impl Parser<'_> {
                         ranges.push((lo, hi));
                         self.fold(at, lo, hi, &mut ranges)?;
                         // The cases of many ranges, most of them the same.
-                        if ranges.len() > MAX_RANGES {
+                        if self.cases.is_some() && ranges.len() > MAX_RANGES {
                             self.joined(place, &mut ranges)?;
+                            debug_assert!(ranges.len() <= MAX_RANGES);
                         }
-                        debug_assert!(ranges.len() <= MAX_RANGES);
                     }
                     _ => return Err(form(at, "a range the forms leave out")),
                 }
@@ -970,11 +970,11 @@ impl Parser<'_> {
     /// Adds to `ranges`, the members of a bracket expression, the class
     /// `named` met at `place`, or every character outside it where
     /// `complemented`; then joins them ([`joined`](Parser::joined)). So
-    /// while a bracket expression is read they hold at most about three
-    /// times the limit: those joined at its last class, within it; the
-    /// members since, unjoined, which [`bracket`](Parser::bracket) joins
-    /// past it; and the class, or, without regard to case, the cases of
-    /// one range, two for each row its caller gave.
+    /// while a bracket expression is read they hold at most about twice
+    /// the limit, the members before, within it but for a few hundred with
+    /// regard to case, and the class; or, without regard to case, the
+    /// members within it and the cases of one range, two for each row the
+    /// caller gave ([`bracket`](Parser::bracket) joins them past it).
     fn member(
         &mut self,
         place: usize,

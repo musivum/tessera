@@ -386,7 +386,8 @@ impl Regex {
     ///   `\x41b` is the one character U+041B, and `\u0041b` is `Ab`. `\b`
     ///   is a backspace, not a bound of a word as in other engines. A code
     ///   that is no scalar value of Unicode, past U+10FFFF or a surrogate,
-    ///   is refused, though PostgreSQL takes it, as no string holds it;
+    ///   is refused, as no string holds it, though PostgreSQL takes such
+    ///   codes but the largest;
     ///   `\A` and `\Z` are anchors, below;
     /// - `.`, any character, a newline among them;
     /// - a bracket expression `[...]`, any one of its members, or with `^`

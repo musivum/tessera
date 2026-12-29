@@ -1252,11 +1252,14 @@ DROP FUNCTION source_word_queries();
 -- computes the rows of its second run, and its count of rows grows over
 -- each; the rows kept and the groups are the heap's. Then the core's
 -- errors over the source, with Tessera on and then off: [z-a], [я-а], \x,
--- \u00e and [a-\d], which a subquery gives, by regexp_replace and ~ at the
--- first row. No Datum value of w is asked.
+-- \u00e and [a-\d], which a subquery gives, by regexp_replace and ~, and
+-- none over a source of no row. No Datum value of w is asked.
 CREATE FOREIGN TABLE ft_words (a int4, w text OPTIONS (mod '12', words 'on', nulls '7'))
     SERVER scan_server
     OPTIONS (rows '1000', bytes 'dictionary', dictionary_batches '3');
+CREATE FOREIGN TABLE ft_words_none (a int4, w text OPTIONS (mod '12', words 'on', nulls '7'))
+    SERVER scan_server
+    OPTIONS (rows '0', bytes 'dictionary', dictionary_batches '3');
 CREATE TABLE ht_words AS
     SELECT i AS a, CASE WHEN i % 7 <> 0
                         THEN (ARRAY['', 'слово ёж ПРИВЕТ', 'Été café naïve', '[a](b)\c', E'tab\there\n\nend',
@@ -1297,16 +1300,16 @@ SELECT source_ci_same(ARRAY['"C"', 'pg_c_utf8'], source_ci_ranges(true), true);
 SELECT source_ci_same(ARRAY['"und-x-icu"', '"default"', 'source_tr'], source_ci_ranges(true), false);
 SELECT source_ci_same(ARRAY['"C"', 'pg_c_utf8', '"und-x-icu"', '"default"', 'source_tr'], source_ci_ranges(false), false);
 DROP FUNCTION source_ci_ranges(bool);
-SELECT pattern, source_error(format('SELECT regexp_replace(w, (SELECT %L), ''x''), count(*) FROM ft_words GROUP BY 1', pattern)) AS replaced,
-       source_error(format('SELECT count(*) FROM ft_words WHERE w ~ (SELECT %L)', pattern)) AS filtered
-FROM unnest(ARRAY['[z-a]', '[я-а]', '\x', '\u00e', '[a-\d]']) AS pattern;
+SELECT source, pattern, source_error(format('SELECT regexp_replace(w, (SELECT %L), ''x''), count(*) FROM %I GROUP BY 1', pattern, source)) AS replaced,
+       source_error(format('SELECT count(*) FROM %I WHERE w ~ (SELECT %L)', source, pattern)) AS filtered
+FROM unnest(ARRAY['ft_words', 'ft_words_none']) AS source, unnest(ARRAY['[z-a]', '[я-а]', '\x', '\u00e', '[a-\d]']) AS pattern;
 SET tessera.enable = off;
-SELECT pattern, source_error(format('SELECT regexp_replace(w, (SELECT %L), ''x''), count(*) FROM ft_words GROUP BY 1', pattern)) AS replaced,
-       source_error(format('SELECT count(*) FROM ft_words WHERE w ~ (SELECT %L)', pattern)) AS filtered
-FROM unnest(ARRAY['[z-a]', '[я-а]', '\x', '\u00e', '[a-\d]']) AS pattern;
+SELECT source, pattern, source_error(format('SELECT regexp_replace(w, (SELECT %L), ''x''), count(*) FROM %I GROUP BY 1', pattern, source)) AS replaced,
+       source_error(format('SELECT count(*) FROM %I WHERE w ~ (SELECT %L)', source, pattern)) AS filtered
+FROM unnest(ARRAY['ft_words', 'ft_words_none']) AS source, unnest(ARRAY['[z-a]', '[я-а]', '\x', '\u00e', '[a-\d]']) AS pattern;
 RESET tessera.enable;
 SELECT tessera_test_scan_source_asks();
-DROP FOREIGN TABLE ft_words;
+DROP FOREIGN TABLE ft_words, ft_words_none;
 DROP TABLE ht_words;
 DROP FUNCTION source_ci_same(text[], text[], bool);
 DROP FUNCTION source_ci_filters();

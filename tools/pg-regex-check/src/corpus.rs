@@ -1053,19 +1053,39 @@ fn hand_file(client: &mut Client) -> Result<String> {
     Ok(text)
 }
 
+/// The most characters beyond ASCII that Tessera gives the cases of: its
+/// `TESS_REGEX_CASES_MAX` rows but the 128 of ASCII.
+const PAST_ASCII: usize = 4_000;
+
 /// The characters of `pattern` whose cases a compiling without regard to
 /// case may read: its own, and those between the ends of each range, where
 /// the ends are written as themselves. A scan and no parser, as the one of
-/// `kernels/regexp.c`: with every `\` left out, `x-y` with `y` after `x` is
-/// a range, wherever it stands. A character it finds for nothing costs a
-/// row, and one it misses, as an end by its code beyond ASCII, a refusal.
+/// `kernels/regexp.c`: with the `\` that begins each escape left out, `x-y`
+/// with `y` after `x` is a range, wherever it stands. A character it finds
+/// for nothing costs a row, and one it misses, as an end by its code beyond
+/// ASCII, a refusal. As there, the ranges are left out where the characters
+/// beyond ASCII are more than [`PAST_ASCII`], so that a pattern of a range
+/// of all of Unicode asks no server for millions of answers.
 pub fn pattern_characters(pattern: &str) -> BTreeSet<char> {
-    let written: Vec<char> = pattern.chars().filter(|&c| c != '\\').collect();
-    let between = written
-        .windows(3)
-        .filter(|ends| ends[1] == '-' && ends[0] < ends[2])
-        .flat_map(|ends| ends[0]..=ends[2]);
-    pattern.chars().chain(between).collect()
+    let mut written = Vec::new();
+    let mut chars = pattern.chars();
+    while let Some(c) = chars.next() {
+        written.extend(if c == '\\' { chars.next() } else { Some(c) });
+    }
+    let own: BTreeSet<char> = pattern.chars().collect();
+    let mut all = own.clone();
+    let mut past = own.iter().filter(|c| !c.is_ascii()).count();
+    for ends in written.windows(3) {
+        if ends[1] == '-' && ends[0] < ends[2] {
+            for c in ends[0]..=ends[2] {
+                past += usize::from(all.insert(c) && !c.is_ascii());
+                if past > PAST_ASCII {
+                    return own;
+                }
+            }
+        }
+    }
+    all
 }
 
 /// The characters of `cases`, each a pattern, as [`pattern_characters`]
@@ -1391,5 +1411,11 @@ mod tests {
         assert_eq!(found("[а-г]"), "-[]абвг");
         assert_eq!(found(r"[\а-\г]"), r"-[\]абвг");
         assert_eq!(found("[г-а]"), "-[]аг");
+        // An escaped backslash is itself, and begins a range.
+        assert_eq!(pattern_characters(r"é\\-ê").len(), 1 + 0xEA - 0x5C + 1);
+        // U+0080 to U+101F are the most, and a longer range is left out.
+        assert_eq!(pattern_characters("\u{80}-\u{101f}").len(), 4_001);
+        assert_eq!(found("\u{80}-\u{1020}"), "-\u{80}\u{1020}");
+        assert_eq!(found("a-\u{10FFFF}"), "-a\u{10FFFF}");
     }
 }
