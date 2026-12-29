@@ -103,7 +103,9 @@ pub struct Bounds {
 /// The atoms of the patterns drawn: characters of one to four bytes, a
 /// `.`, escapes and bracket expressions; `a` and `b` twice, so that
 /// patterns match the strings drawn often; capitals, and letters whose
-/// cases differ by collation or leave the letter out.
+/// cases differ by collation or leave the letter out; ranges beyond ASCII,
+/// whose ends are written as themselves, by escapes and by codes, and
+/// characters by their codes, `b` and `€`.
 const ATOMS: &[&str] = &[
     "a",
     "a",
@@ -130,6 +132,14 @@ const ATOMS: &[&str] = &[
     "σ",
     "İ",
     "ı",
+    "[а-яё]",
+    "[À-ÿ]",
+    "[Ā-ſ]",
+    r"[^\x00-\x7F]",
+    r"[b-\u00E9]",
+    r"[\n.\]-a]",
+    r"\x62",
+    r"\u20ac",
 ];
 /// The constraints, each drawn as a part of its own and never followed by
 /// a quantifier, as PostgreSQL rejects one so: the anchors, and the
@@ -142,10 +152,12 @@ const QUANTIFIERS: &[&str] = &[
     "", "", "", "", "?", "*", "+", "{0}", "{1}", "{2}", "{1,}", "{0,2}",
 ];
 /// The characters of the strings drawn: of one to four bytes, a newline,
-/// capitals, and the cases of the letters of [`ATOMS`].
+/// capitals, the cases of the letters of [`ATOMS`], and characters of its
+/// ranges, with the `]` one begins at.
 const CHARACTERS: &[&str] = &[
     "a", "a", "b", "b", "c", "é", "€", "😀", "/", ".", "\n", "A", "B", "É", "s", "S", "ſ", "k",
-    "\u{212A}", "ǅ", "ǆ", "Ǆ", "σ", "ς", "Σ", "i", "I", "ı", "İ",
+    "\u{212A}", "ǅ", "ǆ", "Ǆ", "σ", "ς", "Σ", "i", "I", "ı", "İ", "я", "Я", "ё", "à", "ÿ", "Ÿ",
+    "]",
 ];
 /// The characters the strings of a pattern with classes draw beside those
 /// of [`CHARACTERS`], as often: of the classes of digits, of spaces, of
@@ -458,6 +470,20 @@ fn refused_by_words(
         Err(refusal) => bail!("the crate refuses {pattern:?}, not as {reason:?}: {refusal}"),
         Ok(_) => bail!("the crate takes {pattern:?}, whose bounds read {reason:?}"),
     }
+}
+
+/// The crate's reason for a character it folds that has no row of cases.
+const LACKING: &str = "a character whose cases the rows lack";
+
+/// Whether the atom `\x62` of `pattern` stands before a digit of hex, which
+/// PostgreSQL reads as a digit of the same code, as `\x62A`, U+062A: a
+/// character the run derives no cases of, so without regard to case the
+/// crate may refuse the pattern as [`LACKING`].
+fn longer_code(pattern: &str) -> bool {
+    pattern
+        .split(r"\x62")
+        .skip(1)
+        .any(|rest| rest.starts_with(|c: char| c.is_ascii_hexdigit()))
 }
 
 /// An answer as `answers` writes one: `-` without a match, else the
@@ -1046,12 +1072,14 @@ pub fn run(client: &mut Client, bounds: &Bounds, collation: &str, label: &str) -
     }
     // The cases and the classes of every character of the patterns, their
     // ranges and the strings compared, and of ASCII, under the collation,
-    // as the corpus derives them.
-    let characters = characters_of(
+    // as the corpus derives them; and of U+0080 to U+00FF, for the range of
+    // the atoms whose end is a code, which no scan of a pattern finds.
+    let mut characters = characters_of(
         cases
             .iter()
             .map(|(pattern, strings, ..)| (pattern.as_str(), &strings[..])),
     );
+    characters.extend('\u{80}'..='\u{ff}');
     let rows = derived_cases(client, collation, &characters)?;
     let Some(table) = Cases::new(&rows) else {
         bail!("the cases derived under {collation} out of order");
@@ -1111,6 +1139,9 @@ pub fn run(client: &mut Client, bounds: &Bounds, collation: &str, label: &str) -
                 "the crate counts {} groups in {pattern:?}, the forms {groups}",
                 regex.groups()
             ),
+            Err(refusal) if *insensitive && longer_code(pattern) && refusal.reason() == LACKING => {
+                report.refused += 1;
+            }
             Err(refusal) if is_fixed || refusal.kind() == RefusalKind::Form => {
                 bail!("the crate refuses {pattern:?}: {refusal}")
             }
@@ -1342,6 +1373,7 @@ mod tests {
         let mut draw = Draw::new(bounds.seed);
         let (mut taken, mut deep, mut bound) = (0, 0, 0);
         let mut counts = [0; DRAWN.len()];
+        let (mut ranged, mut coded) = (0, 0);
         let (mut quantified, mut captured, mut beside_a_bar) = (0, 0, 0);
         for _ in 0..bounds.patterns {
             let pattern = draw.pattern(&bounds);
@@ -1356,6 +1388,8 @@ mod tests {
             captured += usize::from(found.captured);
             beside_a_bar += usize::from(found.beside_a_bar);
             bound += usize::from(reading.bound);
+            ranged += usize::from(pattern.contains("[а-яё]"));
+            coded += usize::from(pattern.contains(r"\u"));
             let options = if reading.bound {
                 classes
             } else {
@@ -1378,9 +1412,30 @@ mod tests {
         assert!(captured > 20, "{captured} in a group that captures");
         assert!(beside_a_bar > 20, "{beside_a_bar} beside a | at the top");
         assert!(bound > 200, "{bound} with a bound of a word");
+        assert!(ranged > 50, "{ranged} with a range beyond ASCII");
+        assert!(coded > 50, "{coded} with a character by its code");
         let text: String = (0..100).map(|_| draw.string(12)).collect();
         assert!(text.contains('😀') && text.contains('€') && text.contains('é'));
         assert!(!text.contains('٣'), "a character of classes without them");
+    }
+
+    /// A digit of hex after the atom `\x62` lengthens its code, and the
+    /// crate refuses the character so read for its cases alone.
+    #[test]
+    fn a_code_the_next_atom_lengthens() {
+        let rows: Vec<_> = ('\0'..='\u{7f}').map(|c| (c, c, c)).collect();
+        let options = Options::new().case_insensitive(Cases::new(&rows).unwrap());
+        for pattern in [r"\x62A", r"é{0}\x62b", r"\x62[ab]|\x62a"] {
+            assert!(longer_code(pattern), "{pattern:?}");
+        }
+        for pattern in [r"\x62A", r"\x62b"] {
+            let refusal = Regex::with_options(pattern, options).unwrap_err();
+            assert_eq!(refusal.reason(), LACKING, "{pattern:?}");
+        }
+        for pattern in ["a", r"\x62", r"\x62{2}A", r"\x62[ab]", r"\x62(a)"] {
+            assert!(!longer_code(pattern), "{pattern:?}");
+            assert!(Regex::with_options(pattern, options).is_ok(), "{pattern:?}");
+        }
     }
 
     /// A draw of classes makes patterns of the forms with classes, most
