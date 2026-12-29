@@ -26,6 +26,11 @@ fn strings(list: &[&str]) -> Vec<String> {
     list.iter().map(|s| (*s).to_string()).collect()
 }
 
+/// Characters on both sides of the surrogates.
+const BESIDE_SURROGATES: &[&str] = &[
+    "\u{d7fd}", "\u{d7fe}", "\u{d7ff}", "\u{e000}", "\u{e001}", "\u{e002}",
+];
+
 /// The patterns that must be taken, each with the strings it is matched
 /// against.
 pub fn taken() -> Vec<(&'static str, Vec<String>)> {
@@ -228,6 +233,9 @@ pub fn taken() -> Vec<(&'static str, Vec<String>)> {
         ("[A-z]", strings(&["a", "Z", "_", "[", "5", "é"])),
         ("[^ -~]", strings(&["abc é", "\t", "\u{7f}", " ", "~"])),
         (r"[\x00-\U0010FFFF]", strings(&["a", "é", "😀", ""])),
+        // U+D7FF and U+E000 have no character between them.
+        ("[^\u{d7ff}\u{e000}]", strings(BESIDE_SURROGATES)),
+        (r"[^\uD7FE-\uD7FF\uE000-\uE001]", strings(BESIDE_SURROGATES)),
         // Escapes of one character as members and as ends of a range, and
         // the characters whose meaning hangs on their place.
         (r"[\[\]]", strings(&["a[0]", "]", "\\", "a"])),

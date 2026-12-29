@@ -1861,6 +1861,41 @@ fn folded_ranges_beyond_ascii() {
     assert_eq!(matching("[а-я]", ascii, "аАяЯ"), "ая");
 }
 
+/// U+D7FF and U+E000, the characters beside the surrogates, are
+/// neighbours: no character lies between them, so the complement of a set
+/// that holds both holds neither, however the set is written, of members,
+/// of ranges or of a class given in two ranges.
+#[test]
+fn a_complement_over_the_surrogates() {
+    let around = [('\u{d7fe}', '\u{d7ff}'), ('\u{e000}', '\u{e001}')];
+    let classes = Classes::new().with(Class::Digit, &around).expect("apart");
+    let options = Options::new().classes(classes);
+    let text = "a\u{d7fd}\u{d7fe}\u{d7ff}\u{e000}\u{e001}\u{e002}";
+    for (pattern, outside) in [
+        ("[^\u{d7ff}\u{e000}]", "a\u{d7fd}\u{d7fe}\u{e001}\u{e002}"),
+        (r"[^\uD7FE-\uD7FF\uE000-\uE001]", "a\u{d7fd}\u{e002}"),
+        (r"[^\uE000-\uE001\uD7FE-\uD7FF]", "a\u{d7fd}\u{e002}"),
+        (r"[^\d]", "a\u{d7fd}\u{e002}"),
+        (r"\D", "a\u{d7fd}\u{e002}"),
+        (r"[\D]", "a\u{d7fd}\u{e002}"),
+    ] {
+        for options in [options, options.without_groups(true)] {
+            let regex = Regex::with_options(pattern, options).expect(pattern);
+            let matched: String = text
+                .chars()
+                .filter(|c| {
+                    regex
+                        .find(c.to_string().as_bytes(), &mut [0; 1], &mut { u64::MAX })
+                        .expect("room enough")
+                        .matched()
+                        == Ok(true)
+                })
+                .collect();
+            assert_eq!(matched, outside, "{pattern:?}");
+        }
+    }
+}
+
 /// By a Turkish collation of libc the upper case of `i` is `İ` and the
 /// lower case of `I` is `ı`; by Unicode's simple mappings `I` is the upper
 /// case of `i` and of `ı`, and `i` the lower case of `I` and of `İ`.

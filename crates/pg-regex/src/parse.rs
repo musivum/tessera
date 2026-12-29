@@ -985,6 +985,7 @@ impl Parser<'_> {
         if complemented {
             let mut class = Vec::new();
             self.class(place, named, true, &mut class)?;
+            join(&mut class);
             ranges.extend(complement(&class));
         } else {
             self.class(place, named, false, ranges)?;
@@ -1048,13 +1049,16 @@ impl Parser<'_> {
 
 /// Sorts `ranges` and joins those that overlap or touch, as the automata
 /// read them: a folded range repeats the cases inside it, and a class may
-/// hold characters of other members. The sort is stable, so that ranges
-/// already sorted in runs, as the members before a class and the class,
-/// are merged in a pass.
+/// hold characters of other members. U+D7FF touches U+E000, as no character
+/// lies between them: were they apart, the complement that `regex-syntax`
+/// makes would hold both. The sort is stable, so that ranges already sorted
+/// in runs, as the members before a class and the class, are merged in a
+/// pass.
 pub(crate) fn join(ranges: &mut Vec<(char, char)>) {
     ranges.sort();
     ranges.dedup_by(|next, last| {
-        let joined = u32::from(next.0) <= u32::from(last.1) + 1;
+        let joined = u32::from(next.0) <= u32::from(last.1) + 1
+            || (last.1, next.0) == ('\u{D7FF}', '\u{E000}');
         if joined {
             last.1 = last.1.max(next.1);
         }
@@ -1062,8 +1066,8 @@ pub(crate) fn join(ranges: &mut Vec<(char, char)>) {
     });
 }
 
-/// The characters that none of `ranges` holds, as ranges ascending and
-/// apart, every scalar value of Unicode but those.
+/// The characters that none of `ranges`, joined ([`join`]), holds, as
+/// ranges ascending and apart, every scalar value of Unicode but those.
 fn complement(ranges: &[(char, char)]) -> Vec<(char, char)> {
     let mut class = ClassUnicode::new(
         ranges

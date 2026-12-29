@@ -6196,6 +6196,162 @@ replace	[\\x00-\\U0010FFFF]	a	x\\	x\\
 replace	[\\x00-\\U0010FFFF]	é	x\\	x\\
 replace	[\\x00-\\U0010FFFF]	😀	x\\	x\\
 replace	[\\x00-\\U0010FFFF]	\-	x\\	\-
+match	[^퟿]	퟽	0,3
+match	[^퟿]	퟾	0,3
+match	[^퟿]	퟿	-
+match	[^퟿]		-
+match	[^퟿]		0,3
+match	[^퟿]		0,3
+replace	[^퟿]	퟽	\\1	\-
+replace	[^퟿]	퟾	\\1	\-
+replace	[^퟿]	퟿	\\1	퟿
+replace	[^퟿]		\\1	
+replace	[^퟿]		\\1	\-
+replace	[^퟿]		\\1	\-
+replace	[^퟿]	퟽	\\2\\1	\-
+replace	[^퟿]	퟾	\\2\\1	\-
+replace	[^퟿]	퟿	\\2\\1	퟿
+replace	[^퟿]		\\2\\1	
+replace	[^퟿]		\\2\\1	\-
+replace	[^퟿]		\\2\\1	\-
+replace	[^퟿]	퟽	[\\&]	[퟽]
+replace	[^퟿]	퟾	[\\&]	[퟾]
+replace	[^퟿]	퟿	[\\&]	퟿
+replace	[^퟿]		[\\&]	
+replace	[^퟿]		[\\&]	[]
+replace	[^퟿]		[\\&]	[]
+replace	[^퟿]	퟽	\\&\\&	퟽퟽
+replace	[^퟿]	퟾	\\&\\&	퟾퟾
+replace	[^퟿]	퟿	\\&\\&	퟿
+replace	[^퟿]		\\&\\&	
+replace	[^퟿]		\\&\\&	
+replace	[^퟿]		\\&\\&	
+replace	[^퟿]	퟽	\\\\	\\
+replace	[^퟿]	퟾	\\\\	\\
+replace	[^퟿]	퟿	\\\\	퟿
+replace	[^퟿]		\\\\	
+replace	[^퟿]		\\\\	\\
+replace	[^퟿]		\\\\	\\
+replace	[^퟿]	퟽	\\\\1	\\1
+replace	[^퟿]	퟾	\\\\1	\\1
+replace	[^퟿]	퟿	\\\\1	퟿
+replace	[^퟿]		\\\\1	
+replace	[^퟿]		\\\\1	\\1
+replace	[^퟿]		\\\\1	\\1
+replace	[^퟿]	퟽	\\0	\\0
+replace	[^퟿]	퟾	\\0	\\0
+replace	[^퟿]	퟿	\\0	퟿
+replace	[^퟿]		\\0	
+replace	[^퟿]		\\0	\\0
+replace	[^퟿]		\\0	\\0
+replace	[^퟿]	퟽	\\9	\-
+replace	[^퟿]	퟾	\\9	\-
+replace	[^퟿]	퟿	\\9	퟿
+replace	[^퟿]		\\9	
+replace	[^퟿]		\\9	\-
+replace	[^퟿]		\\9	\-
+replace	[^퟿]	퟽	\\10	0
+replace	[^퟿]	퟾	\\10	0
+replace	[^퟿]	퟿	\\10	퟿
+replace	[^퟿]		\\10	
+replace	[^퟿]		\\10	0
+replace	[^퟿]		\\10	0
+replace	[^퟿]	퟽	\\x	\\x
+replace	[^퟿]	퟾	\\x	\\x
+replace	[^퟿]	퟿	\\x	퟿
+replace	[^퟿]		\\x	
+replace	[^퟿]		\\x	\\x
+replace	[^퟿]		\\x	\\x
+replace	[^퟿]	퟽	\\é	\\é
+replace	[^퟿]	퟾	\\é	\\é
+replace	[^퟿]	퟿	\\é	퟿
+replace	[^퟿]		\\é	
+replace	[^퟿]		\\é	\\é
+replace	[^퟿]		\\é	\\é
+replace	[^퟿]	퟽	x\\	x\\
+replace	[^퟿]	퟾	x\\	x\\
+replace	[^퟿]	퟿	x\\	퟿
+replace	[^퟿]		x\\	
+replace	[^퟿]		x\\	x\\
+replace	[^퟿]		x\\	x\\
+match	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟽	0,3
+match	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟾	-
+match	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟿	-
+match	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		-
+match	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		-
+match	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		0,3
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟽	\\1	\-
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟾	\\1	퟾
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟿	\\1	퟿
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\1	
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\1	
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\1	\-
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟽	\\2\\1	\-
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟾	\\2\\1	퟾
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟿	\\2\\1	퟿
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\2\\1	
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\2\\1	
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\2\\1	\-
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟽	[\\&]	[퟽]
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟾	[\\&]	퟾
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟿	[\\&]	퟿
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		[\\&]	
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		[\\&]	
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		[\\&]	[]
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟽	\\&\\&	퟽퟽
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟾	\\&\\&	퟾
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟿	\\&\\&	퟿
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\&\\&	
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\&\\&	
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\&\\&	
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟽	\\\\	\\
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟾	\\\\	퟾
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟿	\\\\	퟿
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\\\	
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\\\	
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\\\	\\
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟽	\\\\1	\\1
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟾	\\\\1	퟾
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟿	\\\\1	퟿
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\\\1	
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\\\1	
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\\\1	\\1
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟽	\\0	\\0
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟾	\\0	퟾
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟿	\\0	퟿
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\0	
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\0	
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\0	\\0
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟽	\\9	\-
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟾	\\9	퟾
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟿	\\9	퟿
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\9	
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\9	
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\9	\-
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟽	\\10	0
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟾	\\10	퟾
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟿	\\10	퟿
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\10	
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\10	
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\10	0
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟽	\\x	\\x
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟾	\\x	퟾
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟿	\\x	퟿
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\x	
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\x	
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\x	\\x
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟽	\\é	\\é
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟾	\\é	퟾
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟿	\\é	퟿
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\é	
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\é	
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		\\é	\\é
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟽	x\\	x\\
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟾	x\\	퟾
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]	퟿	x\\	퟿
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		x\\	
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		x\\	
+replace	[^\\uD7FE-\\uD7FF\\uE000-\\uE001]		x\\	x\\
 match	[\\[\\]]	a[0]	1,2
 match	[\\[\\]]	]	0,1
 match	[\\[\\]]	\\	-
