@@ -1486,14 +1486,59 @@ SELECT DISTINCT u, regexp_replace(u COLLATE "C", '\yab', 'X', 2, 0) AS replaced 
 SELECT regexp_crate_rows() > :crate_before AS crate_computed;
 DROP FUNCTION types_bound_queries();
 DROP TABLE types_re_bounds;
+-- spec: regexp-functions/Filters, matches and replacements with ranges and codes
+-- Ranges of any characters, escapes in brackets and characters by their
+-- codes in batches over Datum values, Tessera on against off, over the
+-- 3000 rows with URLs, whose rows of no URL hold instead words of Cyrillic,
+-- Latin, Greek and Chinese letters, brackets and backslashes, tabs and
+-- newlines; NULL rows, empty strings and the long compressed value. Each
+-- query is computed first over the same rows, so that the crate computes
+-- the rows of its second run, which a build with assertions compares with
+-- the core's function a row at a time. The filters ~, !~ and regexp_like,
+-- regexp_match and its subscript, substring, and regexp_replace without
+-- flags and with g, a start and a count, by [^\x00-\x7F], [а-яё]+,
+-- ([À-ÿ])([a-z]*), [^ -~], [\[\]\\], [\n\t]+ and \u043f, under "C",
+-- pg_c_utf8 and "und-x-icu"; a range means the same under each, so the
+-- crate's count of rows grows over each query under each of them.
+CREATE TABLE types_re_brackets AS
+SELECT id, CASE WHEN id % 11 = 3
+                THEN (ARRAY['слово ёж ПРИВЕТ', 'Été café naïve', '[a](b)\c', E'tab\there\n\nend',
+                            '日本語 ok 😀', 'ΩΜΕΓΑ λόγος', 'plain ascii ~', 'ÿ×÷ß', '] [-',
+                            E'\\\\\n'])[id % 10 + 1] || ' ' || id
+                ELSE u END AS u
+FROM types_re;
+ANALYZE types_re_brackets;
+EXPLAIN (COSTS OFF) SELECT id FROM types_re_brackets WHERE u COLLATE pg_c_utf8 ~ '[^\x00-\x7F]' AND regexp_like(u COLLATE pg_c_utf8, '[\[\]\\]');
+EXPLAIN (COSTS OFF) SELECT regexp_match(u COLLATE "C", '([а-яё]+)') AS k, regexp_replace(u COLLATE "C", '[^\x00-\x7F]', '', 'g') AS r, count(*) FROM types_re_brackets GROUP BY 1, 2;
+SELECT types_ci_same(ARRAY['"C"', 'pg_c_utf8', '"und-x-icu"'], ARRAY[
+    $q$SELECT id FROM types_re_brackets WHERE u COLLATE %1$s ~ '[^\x00-\x7F]'$q$,
+    $q$SELECT id FROM types_re_brackets WHERE u COLLATE %1$s !~ '[а-яё]+'$q$,
+    $q$SELECT id FROM types_re_brackets WHERE regexp_like(u COLLATE %1$s, '[\[\]\\]')$q$,
+    $q$SELECT id FROM types_re_brackets WHERE u COLLATE %1$s ~ '[^ -~]'$q$,
+    $q$SELECT id FROM types_re_brackets WHERE u COLLATE %1$s ~ '\u043f'$q$,
+    $q$SELECT regexp_match(u COLLATE %1$s, '([À-ÿ])([a-z]*)') AS k, count(*) FROM types_re_brackets GROUP BY 1$q$,
+    $q$SELECT (regexp_match(u COLLATE %1$s, '([а-яё]+)([^\x00-\x7F]?)'))[1] AS k, count(*) FROM types_re_brackets GROUP BY 1$q$,
+    $q$SELECT substring(u COLLATE %1$s FROM '[а-яё]+') AS k, count(*) FROM types_re_brackets GROUP BY 1$q$,
+    $q$SELECT regexp_replace(u COLLATE %1$s, '[\n\t]+', ' ') AS k, count(*) FROM types_re_brackets GROUP BY 1$q$,
+    $q$SELECT regexp_replace(u COLLATE %1$s, '[^\x00-\x7F]', '', 'g') AS k, count(*) FROM types_re_brackets GROUP BY 1$q$,
+    $q$SELECT regexp_replace(u COLLATE %1$s, '[\[\]\\]', '<\&>', 2, 0) AS k, count(*) FROM types_re_brackets GROUP BY 1$q$,
+    $q$SELECT regexp_replace(u COLLATE %1$s, '[^ -~]', '?', 3, 2) AS k, count(*) FROM types_re_brackets GROUP BY 1$q$,
+    $q$SELECT regexp_replace(u COLLATE %1$s, '\u043f', 'П', 'g') AS k, count(*) FROM types_re_brackets GROUP BY 1$q$], true);
+SELECT regexp_crate_rows() AS crate_before \gset
+SELECT DISTINCT regexp_replace(u COLLATE "C", '[^\x00-\x7F]', '', 'g') AS ascii, substring(u COLLATE "C" FROM '[а-яё]+') AS word
+FROM types_re_brackets WHERE id IN (190, 201) ORDER BY 1;
+SELECT regexp_crate_rows() > :crate_before AS crate_computed;
+DROP TABLE types_re_brackets;
 -- spec: regexp-functions/The core's errors of a constraint
+-- spec: regexp-functions/The core's errors of a range and a code
 -- The core's errors of a constraint, with Tessera on and then off, a
 -- line a statement: regexp_replace and a filter by ~ with ^*, \y+, a\z
 -- and [[:<:]a], which a subquery gives, raise the core's error and its
 -- SQLSTATE at the first row, and none over a table of no row; ^* as a
 -- constant pattern of ~, which the core's planner compiles for its
 -- estimate of the rows kept, raises it over a table of no row too, on and
--- off alike.
+-- off alike. Then those of a range and a code the same: [z-a], [я-а], \x,
+-- \u00e and [a-\d].
 CREATE FUNCTION types_error(query text) RETURNS text
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -1502,7 +1547,7 @@ BEGIN
 EXCEPTION WHEN OTHERS THEN
     RETURN SQLSTATE || ' ' || SQLERRM;
 END $$;
-CREATE FUNCTION types_constraint_errors() RETURNS SETOF text
+CREATE FUNCTION types_pattern_errors(patterns text[]) RETURNS SETOF text
 LANGUAGE plpgsql AS $$
 DECLARE
     pattern text;
@@ -1510,7 +1555,7 @@ DECLARE
     shape text;
     query text;
 BEGIN
-    FOREACH pattern IN ARRAY ARRAY['^*', '\y+', 'a\z', '[[:<:]a]'] LOOP
+    FOREACH pattern IN ARRAY patterns LOOP
         FOREACH tab IN ARRAY ARRAY['types_re', 'types_re_none'] LOOP
             FOREACH shape IN ARRAY ARRAY[
                 'SELECT regexp_replace(u, (SELECT %1$L), ''x'') AS k, count(*) FROM %2$s GROUP BY 1',
@@ -1520,15 +1565,15 @@ BEGIN
             END LOOP;
         END LOOP;
     END LOOP;
-    query := 'SELECT count(*) FROM types_re_none WHERE u ~ ''^*''';
-    RETURN NEXT query || ': ' || types_error(query);
 END $$;
 SELECT explain_neutral($$SELECT regexp_replace(u, (SELECT '^*'), 'x') AS k, count(*) FROM types_re GROUP BY 1$$, 'COSTS OFF');
-SELECT types_constraint_errors();
+SELECT types_pattern_errors(ARRAY['^*', '\y+', 'a\z', '[[:<:]a]', '[z-a]', '[я-а]', '\x', '\u00e', '[a-\d]']);
+SELECT types_error('SELECT count(*) FROM types_re_none WHERE u ~ ''^*''') AS constant;
 SET tessera.enable = off;
-SELECT types_constraint_errors();
+SELECT types_pattern_errors(ARRAY['^*', '\y+', 'a\z', '[[:<:]a]', '[z-a]', '[я-а]', '\x', '\u00e', '[a-\d]']);
+SELECT types_error('SELECT count(*) FROM types_re_none WHERE u ~ ''^*''') AS constant;
 RESET tessera.enable;
-DROP FUNCTION types_constraint_errors();
+DROP FUNCTION types_pattern_errors(text[]);
 DROP FUNCTION types_error(text);
 DROP FUNCTION types_ci_same(text[], text[], bool);
 DROP FUNCTION types_ci_filters();

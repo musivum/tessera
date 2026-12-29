@@ -222,6 +222,66 @@ fn the_world_of_refusals_by_tokens() {
     );
 }
 
+/// The crate against PostgreSQL over the world of brackets, every bracket
+/// expression of a few tokens, compiled by the classes of `C` and with
+/// none, with its groups and without them: each pattern PostgreSQL rejects
+/// is refused, each one of the forms is taken, where it names a class only
+/// with the classes given, and no other, and each one taken matches the
+/// strings PostgreSQL says.
+#[test]
+fn the_world_of_brackets() {
+    let lines = corpus("brackets.txt");
+    let (tokens, length, body) = world(&lines);
+    let (texts, body) = body.split_first().expect("the strings");
+    let texts: Vec<String> = texts
+        .strip_prefix("strings\t")
+        .expect("the strings")
+        .split('\t')
+        .map(unescape)
+        .collect();
+    assert_eq!(texts.len(), 32);
+    // The empty sequence is no pattern of the world.
+    let insides = strings(&tokens, length);
+    assert_eq!((insides.len() - 1, body.len()), (30_940, 30_940));
+    let c = class_world("classes-c.txt");
+    let classes = Options::new().classes(given(&c.classes));
+    let mut counts = HashMap::<&str, usize>::new();
+    for (inside, line) in insides[1..].iter().zip(body) {
+        let pattern = format!("[{inside}]");
+        let (written, answer) = line.split_once('\t').expect("an answer");
+        assert_eq!(unescape(written), pattern);
+        let (letter, expected) = answer.split_at(1);
+        *counts.entry(letter).or_default() += 1;
+        for (options, take) in [
+            (Options::new(), letter == "T"),
+            (classes, matches!(letter, "T" | "t")),
+        ] {
+            for options in [options, options.without_groups(true)] {
+                let regex = match Regex::with_options(&pattern, options) {
+                    Ok(regex) if take => regex,
+                    Ok(_) => panic!("{pattern:?} ({letter}) was taken"),
+                    Err(refusal) if take => panic!("{pattern:?} ({letter}): {refusal}"),
+                    Err(refusal) => {
+                        assert_eq!(refusal.kind(), RefusalKind::Form, "{pattern:?}");
+                        continue;
+                    }
+                };
+                let matched = texts.iter().fold(0_u32, |matched, text| {
+                    matched << 1 | u32::from(found(&regex, text) != "-")
+                });
+                assert_eq!(format!("{matched:08X}"), expected, "{pattern:?}");
+            }
+        }
+    }
+    // Each kind of verdict is met, so the world reaches what it means to.
+    assert!(
+        ["T", "t", "O", "S"]
+            .iter()
+            .all(|letter| counts.get(letter) > Some(&2_000)),
+        "{counts:?}"
+    );
+}
+
 /// The crate's match and groups against PostgreSQL's over the world of
 /// answers, whose patterns the generator of the forms makes and the crate
 /// takes, every one, and its match without the groups against
@@ -645,7 +705,7 @@ fn the_worlds_of_case() {
             .split('\t')
             .map(unescape)
             .collect();
-        assert_eq!(texts.len(), 52, "{name}");
+        assert_eq!(texts.len(), 60, "{name}");
         let rows: Vec<(char, char, char)> = lines
             .iter()
             .filter_map(|line| line.strip_prefix("cases\t"))
@@ -683,7 +743,7 @@ fn the_worlds_of_case() {
                 _ => replaced += 1,
             }
         }
-        assert_eq!((matched, replaced), (360, 360), "{name}");
+        assert_eq!((matched, replaced), (396, 396), "{name}");
     }
 }
 

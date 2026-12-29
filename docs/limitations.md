@@ -97,6 +97,20 @@ whose classes Tessera does not build there, and under a collation whose
 `alnum` among the characters of ASCII is not exactly the letters and
 the digits, which no provider known here has; so do the flags `n`, `p`
 and `w` everywhere.
+The crate takes in a bracket expression a range of any two characters in
+order, as `[а-яё]` or `[^\x00-\x7F]`, a `[` as itself, as `[[(]`, and
+the escapes of one character, as `[\n\t]` or `[\[\]]`; and, there and
+outside, a character by its code: `\x`, `\u`, `\U`, and `\0` with up to
+two octal digits. It leaves to the core's function the escapes `\cX`
+and `\1` to `\9`, which PostgreSQL reads as control characters, octal
+codes or references back, the collating elements `[.x.]` and `[=x=]`,
+and a code that is not a Unicode scalar value. Without regard to case,
+a range that holds a character past ASCII, as `[а-я]`, and a character
+past ASCII written by its code leave the rows to the core's function:
+the crate would need the case of each such character, and Tessera gives
+it the cases of ASCII and of the characters the pattern itself holds.
+`[^\x00-\x7F]`, whose range ends within ASCII, runs in the crate either
+way.
 
 ## Aggregation
 

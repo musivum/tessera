@@ -1,6 +1,7 @@
 //! The cases of a collation for counts with no server: the lower and
-//! the upper case of the characters of given patterns and of ASCII, made
-//! by a running server and written to a file that `count --cases` reads.
+//! the upper case of the characters of given patterns, those of their
+//! ranges among them, and of ASCII, made by a running server and written
+//! to a file that `count --cases` reads.
 //!
 //! The corpus and the live comparison derive a character's cases among
 //! the characters they compare, which suffices for those strings alone.
@@ -22,7 +23,10 @@ use anyhow::{Context, Result, bail};
 use pg_regex::Cases;
 use postgres::Client;
 
-use crate::corpus::{case_characters, case_row, case_rows, derived_cases, identifier};
+use crate::corpus::{
+    NUL_ROW, case_characters, case_row, case_rows, derived_cases, identifier, mapped,
+    pattern_characters,
+};
 use crate::hand::COLLATIONS;
 
 /// A row of a table: a character, its lower and its upper case.
@@ -50,8 +54,8 @@ pub fn tailored(client: &mut Client, collation: &str) -> Result<Option<String>> 
     Ok((provider == "i" && locale.as_deref() != Some("und")).then(|| locale.unwrap_or_default()))
 }
 
-/// The cases of `characters` and of ASCII but U+0000 under `collation`,
-/// each found by the probe among its candidates, ascending: an error
+/// The cases of `characters` and of ASCII under `collation`, each found by
+/// the probe among its candidates, ascending, but [`NUL_ROW`]: an error
 /// under a collation of ICU but the root, [`tailored`], and for a
 /// character the probe finds no case of among its candidates, or more
 /// than two. A character one of whose two cases lies outside its
@@ -76,16 +80,8 @@ pub fn table(
         .iter()
         .map(char::to_string)
         .collect();
-    let mapped = client.query(
-        &format!(
-            "SELECT lower(c COLLATE {x}) || upper(c COLLATE {x}) || initcap(c COLLATE {x}) \
-             FROM unnest($1::text[]) WITH ORDINALITY AS t(c, i) ORDER BY i"
-        ),
-        &[&asked],
-    )?;
     let (mut probed, mut candidates) = (Vec::new(), Vec::new());
-    for (c, row) in asked.iter().zip(&mapped) {
-        let mapping: String = row.get(0);
+    for (c, mapping) in asked.iter().zip(mapped(client, collation, &asked)?) {
         let each: BTreeSet<char> = c.chars().chain(mapping.chars()).chain(ascii()).collect();
         for d in each {
             probed.push(c.as_str());
@@ -99,7 +95,8 @@ pub fn table(
         ),
         &[&probed, &candidates],
     )?;
-    let mut rows = Vec::with_capacity(asked.len());
+    let mut rows = Vec::with_capacity(1 + asked.len());
+    rows.push(NUL_ROW);
     let mut at = 0;
     for c in &asked {
         let mut found = Vec::new();
@@ -124,16 +121,17 @@ pub fn table(
 }
 
 /// Writes to `out` the table of the cases of the characters of
-/// `patterns` and of ASCII under `collation`: a line `collation`, then a
-/// line for each row, its three characters as code points in hex. A
-/// collation whose name would break its line is refused.
+/// `patterns`, as [`pattern_characters`] finds them, and of ASCII under
+/// `collation`: a line `collation`, then a line for each row, its three
+/// characters as code points in hex. A collation whose name would break
+/// its line is refused.
 pub fn write(client: &mut Client, collation: &str, patterns: &[String], out: &Path) -> Result<()> {
     if collation.contains(['\n', '\r']) {
         bail!("the name of the collation {collation:?} holds the end of a line");
     }
     let characters = patterns
         .iter()
-        .flat_map(|pattern| pattern.chars())
+        .flat_map(|pattern| pattern_characters(pattern))
         .collect();
     let rows = table(client, collation, &characters)?;
     let mut text = format!(

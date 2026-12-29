@@ -50,7 +50,7 @@ use libfuzzer_sys::fuzz_target;
 use pg_regex::count::{
     Count, bound, counted, every_bound, every_replacement_bound, replacement_bound,
 };
-use pg_regex::model::Model;
+use pg_regex::model::{Model, folded};
 use pg_regex::{
     CallError, Captures, Cases, Class, Classes, Options, Refusal, RefusalKind, Regex, Replacement,
 };
@@ -89,13 +89,10 @@ fn pieces(answer: &Captures, groups: usize) -> Option<Vec<Option<(usize, usize)>
     })
 }
 
-/// The rows of the pattern's characters and of ASCII but U+0000,
+/// The rows of the characters whose cases a caller gives for `pattern`,
 /// ascending, each with the cases `case` gives it by its place.
 fn rows(pattern: &str, case: impl Fn(usize, char) -> (char, char)) -> Vec<(char, char, char)> {
-    let mut chars: Vec<char> = pattern.chars().chain('\u{1}'..='\u{7f}').collect();
-    chars.sort_unstable();
-    chars.dedup();
-    chars
+    folded(pattern)
         .into_iter()
         .enumerate()
         .map(|(place, c)| {
@@ -189,6 +186,14 @@ fn bound_refused(compiled: &Result<Regex, Refusal>) -> bool {
     compiled.as_ref().is_err_and(|refusal| {
         refusal.kind() == RefusalKind::Form && refusal.reason().starts_with("a bound of a word")
     })
+}
+
+/// Whether a refusal is for a character whose cases the rows lack: one
+/// beyond ASCII written by its code, or one of a range too long.
+fn cases_lacked(compiled: &Result<Regex, Refusal>) -> bool {
+    compiled
+        .as_ref()
+        .is_err_and(|refusal| refusal.reason() == "a character whose cases the rows lack")
 }
 
 /// Whether a refusal is for a bound of memory, of the automata or of the
@@ -290,13 +295,14 @@ fuzz_target!(|data: &[u8]| {
     for ((options, (compiled, tested)), at) in readings.into_iter().zip(&compiled).zip(0..) {
         // Read without regard to case by rows that hold each character, or
         // by other classes each given, a pattern is taken and refused as by
-        // the classes of `C` with regard to case, but for the bounds of
-        // memory of its automata and of its ranges; and, by other classes
+        // the classes of `C` with regard to case, but for a character the
+        // rows lack and the bounds of memory of its automata and of its
+        // ranges; and, by other classes
         // whose `alnum` is not the letters and digits of ASCII, for a bound
         // of a word, which the classes of `C` take.
         let other_words = at == 3 && !ascii_words(&joined[0]);
         for (folded, plain) in [(compiled, by_c), (tested, by_c_tested)] {
-            if other_words && bound_refused(folded) {
+            if (other_words && bound_refused(folded)) || cases_lacked(folded) {
                 continue;
             }
             if at >= 2 && !past_memory(folded) && !past_memory(plain) {

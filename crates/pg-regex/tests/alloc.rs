@@ -36,10 +36,11 @@ fn quiet<T>(calls: impl FnOnce() -> T) -> T {
     out
 }
 
-/// The rows of the rules of `C` for ASCII, as a caller gives them for a
-/// pattern of ASCII read without regard to case.
-fn ascii_rows() -> Vec<(char, char, char)> {
-    ('\u{1}'..='\u{7f}')
+/// The rows of the rules of `C` for ASCII and the characters of two bytes
+/// after it, as a caller gives them for a pattern of them read without
+/// regard to case.
+fn rows_of_c() -> Vec<(char, char, char)> {
+    ('\0'..='\u{7ff}')
         .map(|c| (c, c.to_ascii_lowercase(), c.to_ascii_uppercase()))
         .collect()
 }
@@ -80,7 +81,7 @@ fn c_classes() -> Vec<(Class, Vec<(char, char)>)> {
 /// budget of one step may answer the first string, as for a pattern read
 /// without regard to case, or for any where `loose`.
 fn four_ways(with_groups: &[&str], without_groups: &[&str], loose: bool) -> Vec<(Regex, bool)> {
-    let rows = ascii_rows();
+    let rows = rows_of_c();
     let cases = Cases::new(&rows).unwrap();
     let c = c_classes();
     let classes = c.iter().fold(Classes::new(), |classes, (class, ranges)| {
@@ -153,6 +154,9 @@ fn a_call_takes_no_memory() {
             r"\yexample\y",
             r"(\w+)\M",
             r"[[:<:]]w\Y",
+            // Ranges past ASCII and characters by their codes.
+            r"[^\x00-\x7F]+",
+            r"([а-яё]*)[\x2D-\]\n]",
         ],
         &[
             r"(\d)+",
@@ -397,6 +401,7 @@ fn every_match_takes_no_memory() {
             r"\y\w+\y",
             r"\Y",
             r"[[:<:]]\w",
+            r"[^\x00-\x7F]",
         ],
         &[r"(\d|\s)+", r"(\w)|(\D)", r"(^)+\w", r"(\Y.)+"],
         true,

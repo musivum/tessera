@@ -223,15 +223,16 @@ impl Reader<'_> {
             }
             '[' => self.bracket().then_some(false),
             '\\' => {
+                if self.character().is_some() {
+                    return Some(false);
+                }
                 let next = self.peek()?;
                 self.at += 1;
                 let class = CLASS_ESCAPES.contains(&next);
                 let bound = matches!(next, 'y' | 'Y' | 'm' | 'M');
                 self.reading.named |= class;
                 self.reading.bound |= bound;
-                let taken = matches!(next, 'n' | 'r' | 't' | 'A' | 'Z')
-                    || (next.is_ascii() && !next.is_ascii_alphanumeric())
-                    || (self.classes && (class || bound));
+                let taken = matches!(next, 'A' | 'Z') || (self.classes && (class || bound));
                 taken.then_some(false)
             }
             '.' | '^' | '$' => Some(false),
@@ -240,12 +241,56 @@ impl Reader<'_> {
         }
     }
 
+    /// The character an escape of one character stands for, read past it
+    /// from after its `\`; none, and nothing read, where another escape or
+    /// none follows, or a code of too few digits or of no character. A
+    /// code reads as many digits as it may, `\x` up to 255 of them.
+    fn character(&mut self) -> Option<char> {
+        let (&letter, rest) = self.chars.get(self.at..)?.split_first()?;
+        // The base of a code's digits, the fewest it needs and the most it
+        // reads.
+        let code = match letter {
+            'x' => Some((16, 1, 255)),
+            'u' => Some((16, 4, 4)),
+            'U' => Some((16, 8, 8)),
+            '0' => Some((8, 0, 2)),
+            _ => None,
+        };
+        let mut digits = String::new();
+        let stands = if let Some((radix, least, most)) = code {
+            digits.extend(rest.iter().take(most).take_while(|c| c.is_digit(radix)));
+            if digits.len() < least {
+                return None;
+            }
+            char::from_u32(u32::from_str_radix(&format!("0{digits}"), radix).ok()?)?
+        } else {
+            match letter {
+                'a' => '\u{7}',
+                'b' => '\u{8}',
+                't' => '\u{9}',
+                'n' => '\u{A}',
+                'v' => '\u{B}',
+                'f' => '\u{C}',
+                'r' => '\u{D}',
+                'e' => '\u{1B}',
+                'B' => '\\',
+                other if !other.is_ascii_alphanumeric() => other,
+                _ => return None,
+            }
+        };
+        self.at += 1 + digits.len();
+        Some(stands)
+    }
+
     /// A bracket expression after its `[`, split into members and the `-`
     /// of ranges as PostgreSQL's lexer splits it: a `]` is a member when
     /// it is first, first after `^`, and closes it elsewhere; a `-` is a
     /// member when it is first, first after `^`, or before the closing
     /// `]`, and makes a range elsewhere, whatever the members before it
-    /// hold. Then read as members and ranges, a class never an end of one.
+    /// hold; a `[` begins a name before `:`, `.` or `=`, and is a member
+    /// elsewhere; and a character by an escape is a member anywhere. Then
+    /// read as members and ranges, a class never an end of one, a `-`
+    /// after the `-` of a range its end.
     fn bracket(&mut self) -> bool {
         if self.peek() == Some('^') {
             self.at += 1;
@@ -262,35 +307,40 @@ impl Reader<'_> {
                 ']' if !first => break,
                 '-' if !first && self.peek() != Some(']') => Member::Dash,
                 '\\' => {
-                    let escape = self.peek();
-                    self.at += 1;
-                    if !(self.classes && escape.is_some_and(|e| CLASS_ESCAPES.contains(&e))) {
-                        return false;
+                    if let Some(character) = self.character() {
+                        Member::Char(character)
+                    } else {
+                        let escape = self.peek();
+                        self.at += 1;
+                        if !(self.classes && escape.is_some_and(|e| CLASS_ESCAPES.contains(&e))) {
+                            return false;
+                        }
+                        self.reading.named = true;
+                        Member::Class
                     }
-                    self.reading.named = true;
-                    Member::Class
                 }
                 '[' if self.class_name() => Member::Class,
-                // Any other `[`: a plain member, a collating element or an
-                // equivalence class, none of them forms.
-                '[' => return false,
+                // A name not taken, a collating element or an equivalence
+                // class, none of them forms.
+                '[' if matches!(self.peek(), Some(':' | '.' | '=')) => return false,
                 c => Member::Char(c),
             });
         }
-        let mut i = 0;
-        while i < members.len() {
-            match (&members[i], members.get(i + 1), members.get(i + 2)) {
-                (Member::Char(low), Some(Member::Dash), Some(Member::Char(high))) => {
-                    if !range(*low, *high) {
-                        return false;
-                    }
-                    i += 3;
-                }
-                (Member::Dash, ..) | (_, Some(Member::Dash), _) => return false,
-                _ => i += 1,
-            }
+        let mut left = &members[..];
+        loop {
+            left = match left {
+                [] => return true,
+                [
+                    Member::Char(low),
+                    Member::Dash,
+                    Member::Char(high),
+                    rest @ ..,
+                ] if low <= high => rest,
+                [Member::Char(low), Member::Dash, Member::Dash, rest @ ..] if *low <= '-' => rest,
+                [Member::Dash, ..] | [_, Member::Dash, ..] => return false,
+                [_, rest @ ..] => rest,
+            };
         }
-        true
     }
 
     /// Whether a name of a class taken in this reading follows the `[`
@@ -324,23 +374,6 @@ enum Member {
     Class,
     /// A `-` that makes a range.
     Dash,
-}
-
-/// Whether `low-high` is a range of the forms: two letters of one case or
-/// two digits of ASCII, in order.
-fn range(low: char, high: char) -> bool {
-    let kind = |c: char| {
-        if c.is_ascii_lowercase() {
-            1
-        } else if c.is_ascii_uppercase() {
-            2
-        } else if c.is_ascii_digit() {
-            3
-        } else {
-            0
-        }
-    };
-    kind(low) != 0 && kind(low) == kind(high) && low <= high
 }
 
 /// The patterns of the world of answers: one to three pieces, every way
@@ -546,15 +579,19 @@ pub fn replacement_world() -> Vec<String> {
 
 /// The atoms of a world of case of one piece: letters whose cases differ
 /// by collation or leave the letter out, as the Kelvin sign, `ſ` and `ǅ`,
-/// a `.`, a range, a single member and a bracket expression with `^`.
+/// a `.`, a range, a single member, a bracket expression with `^`, and
+/// ranges beyond ASCII: of `ǅ` alone, which its cases join and do not
+/// replace, of letters of Latin-1, and of letters whose cases lie outside
+/// the range, those of `ı`, `İ` and `ſ` in ASCII.
 pub const CASE_ATOMS: &[&str] = &[
-    "a", "A", "é", "ſ", "\u{212A}", "ǅ", "σ", "ς", ".", "[a-c]", "[ǅ]", "[^A]",
+    "a", "A", "é", "ſ", "\u{212A}", "ǅ", "σ", "ς", ".", "[a-c]", "[ǅ]", "[^A]", "[ǅ-ǅ]", "[à-þ]",
+    "[Ā-ſ]",
 ];
 /// The atoms of a world of case of two pieces.
 pub const CASE_PAIRS: &[&str] = &["a", "ſ", "ǅ"];
 
 /// The patterns of a world of case: each atom of [`CASE_ATOMS`] with `?`,
-/// `*` or none, inside a group that captures or not, 144; and two of
+/// `*` or none, inside a group that captures or not, 180; and two of
 /// [`CASE_PAIRS`], each with `*` or none, with a group that captures
 /// around one or none, 216; each with both anchors and without.
 pub fn case_world() -> Vec<String> {
@@ -837,10 +874,39 @@ mod tests {
             r"a\\$",
             r"a\$",
             r"\n",
+            r"\é",
+            r"\B+\b",
+            r"\x7F",
+            r"\x000000000000000000041",
+            r"\u0436",
+            r"\U0001F600{2}",
+            r"\0",
+            r"\0123",
+            "[A-z]",
+            "[+--]",
+            "[--a]",
+            "[]-a]",
+            "[^]-]",
+            "[а-яё]+",
+            "[[]",
+            "[[-a]",
+            "[a[]",
+            "[[a]",
+            r"[\]]",
+            r"[\]-a]",
+            r"[a\-z]",
+            r"[\^a]",
+            r"[^\x00-\x7F]",
+            r"[\n\\]",
         ] {
             assert!(recognize(pattern, false).is_some(), "{pattern:?}");
+            assert!(recognize_without_groups(pattern, false), "{pattern:?}");
         }
         assert_eq!(recognize("(a)(?:b(c))", false), Some(2));
+        // A code greedy in its digits, and the longest `\x`.
+        assert!(recognize(r"\x10FFFFa", false).is_none());
+        assert!(recognize(r"\x10FFFFg", false).is_some());
+        assert!(recognize(&format!(r"\x{}41", "0".repeat(253)), false).is_some());
         for pattern in [
             "",
             "(a)|b",
@@ -852,9 +918,15 @@ mod tests {
             "a{256}",
             r"\d",
             "[a-c-e]",
-            "[A-z]",
-            "[--a]",
+            "[z-A]",
+            "[é-a]",
+            "[.--]",
+            "[a--]",
             "[]",
+            r"[\]",
+            r"[\x",
+            r"[\x]",
+            r"[a-\]",
             "()",
             "a|",
             "(?=a)",
@@ -868,7 +940,19 @@ mod tests {
             r"[\A]",
             r"[a\Z]",
             r"\z",
-            r"\b",
+            r"\",
+            r"\x",
+            r"\xg",
+            r"\u043",
+            r"\U0001F60",
+            r"\uD800",
+            r"\x110000",
+            r"\x100000041",
+            r"\1",
+            r"\9",
+            r"\cA",
+            r"[\cA]",
+            r"[\1]",
         ] {
             assert!(recognize(pattern, false).is_none(), "{pattern:?}");
             assert!(
@@ -988,7 +1072,6 @@ mod tests {
         assert!(recognize(r"(\y)+", true).is_none());
         assert!(recognize_without_groups(r"(\y)+", true));
         for pattern in [
-            r"\x",
             r"\y+",
             r"a\M?",
             "[[:<:]]*",
@@ -998,13 +1081,11 @@ mod tests {
             "[[:<:]",
             r"[\y]",
             r"[\m]",
-            r"[\n]",
-            r"[\x]",
             r"[\]",
             "[[:foo:]]",
             "[[.a.]]",
             "[[=a=]]",
-            "[[a]",
+            "[a[.]",
             "[[:alpha:]",
             "[[:alpha]]",
             r"[\w-z]",
@@ -1162,13 +1243,20 @@ mod tests {
     #[test]
     fn the_world_of_case_is_of_the_forms_once() {
         let world = case_world();
-        assert_eq!(world.len(), 144 + 216);
+        assert_eq!(world.len(), 180 + 216);
         let seen: std::collections::HashSet<&str> = world.iter().map(String::as_str).collect();
         assert_eq!(seen.len(), world.len());
         for pattern in &world {
             assert!(recognize(pattern, false).is_some(), "{pattern:?}");
         }
-        for pattern in ["^([ǅ]*)$", "[^A]?", "\u{212A}", "^ſ*(ǅ)$", "(a*)ſ"] {
+        for pattern in [
+            "^([ǅ]*)$",
+            "[Ā-ſ]*",
+            "[^A]?",
+            "\u{212A}",
+            "^ſ*(ǅ)$",
+            "(a*)ſ",
+        ] {
             assert!(seen.contains(pattern), "{pattern:?}");
         }
     }

@@ -55,7 +55,7 @@
 //! test's patterns, compiled by the classes the server gives, taken or
 //! refused as the test pins where those classes are the test's.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::path::Path;
 
@@ -66,8 +66,8 @@ use tessera_pgtool::run::splitmix;
 
 use crate::classes::{self, ClassFile, NamedClass};
 use crate::corpus::{
-    Asked, CLASS_COLLATIONS, Verdict, answers, class_characters, derived_cases, every_answers,
-    replaced_every, verdicts, verdicts_function,
+    Asked, CLASS_COLLATIONS, Verdict, answers, characters_of, class_characters, derived_cases,
+    every_answers, replaced_every, verdicts, verdicts_function,
 };
 use crate::forms::{CLASS_ATOMS, Reading, reads, recognize};
 use crate::gate::{THE_GATE, spelled};
@@ -1044,17 +1044,14 @@ pub fn run(client: &mut Client, bounds: &Bounds, collation: &str, label: &str) -
             cases.push((pattern, strings, insensitive, draw.classes));
         }
     }
-    // The cases and the classes of every character of the patterns and
-    // strings compared, and of ASCII, under the collation, as the corpus
-    // derives them.
-    let characters: BTreeSet<char> = cases
-        .iter()
-        .flat_map(|(pattern, strings, ..)| {
-            pattern
-                .chars()
-                .chain(strings.iter().flat_map(|string| string.chars()))
-        })
-        .collect();
+    // The cases and the classes of every character of the patterns, their
+    // ranges and the strings compared, and of ASCII, under the collation,
+    // as the corpus derives them.
+    let characters = characters_of(
+        cases
+            .iter()
+            .map(|(pattern, strings, ..)| (pattern.as_str(), &strings[..])),
+    );
     let rows = derived_cases(client, collation, &characters)?;
     let Some(table) = Cases::new(&rows) else {
         bail!("the cases derived under {collation} out of order");

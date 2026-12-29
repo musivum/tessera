@@ -3124,6 +3124,103 @@ SELECT tessera_test_scan_source_asks();
 (1 row)
 
 DROP FUNCTION source_word_queries();
+-- spec: regexp-functions/Filters, matches and replacements with ranges and codes
+-- spec: regexp-functions/The core's errors of a range and a code
+-- Ranges of any characters, escapes in brackets and characters by their
+-- codes read w in the bytes form: words of Cyrillic, Latin, Greek and
+-- Chinese letters, a URL, brackets and a backslash, a tab and newlines,
+-- the empty string and NULL rows. ~, !~ and regexp_like, regexp_match and
+-- its subscript, substring and regexp_replace without flags and with g, a
+-- start and a count, by [^\x00-\x7F], [а-яё]+, ([À-ÿ])([a-z]*), [^ -~],
+-- [\[\]\\], [\n\t]+ and \u043f, under "C", pg_c_utf8 and "und-x-icu". Each
+-- query is computed first over the source itself, so that the crate
+-- computes the rows of its second run, and its count of rows grows over
+-- each; the rows kept and the groups are the heap's. Then the core's
+-- errors over the source, with Tessera on and then off: [z-a], [я-а], \x,
+-- \u00e and [a-\d], which a subquery gives, by regexp_replace and ~ at the
+-- first row. No Datum value of w is asked.
+CREATE FOREIGN TABLE ft_words (a int4, w text OPTIONS (mod '11', words 'on', nulls '7'))
+    SERVER scan_server
+    OPTIONS (rows '1000', bytes 'dictionary', dictionary_batches '3');
+CREATE TABLE ht_words AS
+    SELECT i AS a, CASE WHEN i % 7 <> 0
+                        THEN (ARRAY['', 'слово ёж ПРИВЕТ', 'Été café naïve', '[a](b)\c', E'tab\there\n\nend',
+                                    '日本語 ok 😀', 'ΩΜΕΓΑ λόγος', 'plain ascii ~', 'http://www.пример.рф/путь',
+                                    'ÿ×÷ß', '] [-'])[i % 11 + 1] END AS w
+    FROM generate_series(1, 1000) AS i;
+SELECT source_same('SELECT a, w FROM ft_words');
+   source_same   
+-----------------
+ same, 1000 rows
+(1 row)
+
+SELECT tessera_test_scan_source_asks();
+            tessera_test_scan_source_asks             
+------------------------------------------------------
+ datum 64, bytes 0, checked 0, through a projection 0
+(1 row)
+
+EXPLAIN (COSTS OFF) SELECT regexp_replace(w COLLATE "C", '[^\x00-\x7F]', '', 'g') AS k, count(*) FROM ft_words GROUP BY 1;
+                                    QUERY PLAN                                     
+-----------------------------------------------------------------------------------
+ Custom Scan (TessAgg)
+   Group Key: regexp_replace((w)::text, '[^\x00-\x7F]'::text, ''::text, 'g'::text)
+   ->  Custom Scan (TessTestSource) on ft_words
+         Foreign Path: first
+(4 rows)
+
+SELECT source_ci_same(ARRAY['"C"', 'pg_c_utf8', '"und-x-icu"'], ARRAY[
+    $q$SELECT a %% 11 AS k, count(*) FROM ft_words WHERE w COLLATE %1$s ~ '[^\x00-\x7F]' AND w COLLATE %1$s !~ '[а-яё]+'
+       GROUP BY 1$q$,
+    $q$SELECT a %% 11 AS k, count(*) FROM ft_words WHERE regexp_like(w COLLATE %1$s, '[\[\]\\]') OR w COLLATE %1$s ~ '\u043f'
+       GROUP BY 1$q$,
+    $q$SELECT a %% 11 AS k, count(*) FROM ft_words WHERE w COLLATE %1$s ~ '^[^ -~]' GROUP BY 1$q$,
+    $q$SELECT regexp_match(w COLLATE %1$s, '([À-ÿ])([a-z]*)'), (regexp_match(w COLLATE %1$s, '([^ -~]+)'))[1],
+       substring(w COLLATE %1$s FROM '[а-яё]+'), count(*) FROM ft_words GROUP BY 1, 2, 3$q$,
+    $q$SELECT regexp_replace(w COLLATE %1$s, '[\n\t]+', ' '), regexp_replace(w COLLATE %1$s, '[^\x00-\x7F]', '', 'g'),
+       regexp_replace(w COLLATE %1$s, '[\[\]\\]', '<\&>', 2, 0), regexp_replace(w COLLATE %1$s, '\u043f', 'П', 1, 2),
+       count(*) FROM ft_words GROUP BY 1, 2, 3, 4$q$], true);
+         source_ci_same          
+---------------------------------
+ "C": same, by the crate
+ pg_c_utf8: same, by the crate
+ "und-x-icu": same, by the crate
+(3 rows)
+
+SELECT pattern, source_error(format('SELECT regexp_replace(w, (SELECT %L), ''x''), count(*) FROM ft_words GROUP BY 1', pattern)) AS replaced,
+       source_error(format('SELECT count(*) FROM ft_words WHERE w ~ (SELECT %L)', pattern)) AS filtered
+FROM unnest(ARRAY['[z-a]', '[я-а]', '\x', '\u00e', '[a-\d]']) AS pattern;
+ pattern |                           replaced                           |                           filtered                           
+---------+--------------------------------------------------------------+--------------------------------------------------------------
+ [z-a]   | 2201B: invalid regular expression: invalid character range   | 2201B: invalid regular expression: invalid character range
+ [я-а]   | 2201B: invalid regular expression: invalid character range   | 2201B: invalid regular expression: invalid character range
+ \x      | 2201B: invalid regular expression: invalid escape \ sequence | 2201B: invalid regular expression: invalid escape \ sequence
+ \u00e   | 2201B: invalid regular expression: invalid escape \ sequence | 2201B: invalid regular expression: invalid escape \ sequence
+ [a-\d]  | 2201B: invalid regular expression: invalid character range   | 2201B: invalid regular expression: invalid character range
+(5 rows)
+
+SET tessera.enable = off;
+SELECT pattern, source_error(format('SELECT regexp_replace(w, (SELECT %L), ''x''), count(*) FROM ft_words GROUP BY 1', pattern)) AS replaced,
+       source_error(format('SELECT count(*) FROM ft_words WHERE w ~ (SELECT %L)', pattern)) AS filtered
+FROM unnest(ARRAY['[z-a]', '[я-а]', '\x', '\u00e', '[a-\d]']) AS pattern;
+ pattern |                           replaced                           |                           filtered                           
+---------+--------------------------------------------------------------+--------------------------------------------------------------
+ [z-a]   | 2201B: invalid regular expression: invalid character range   | 2201B: invalid regular expression: invalid character range
+ [я-а]   | 2201B: invalid regular expression: invalid character range   | 2201B: invalid regular expression: invalid character range
+ \x      | 2201B: invalid regular expression: invalid escape \ sequence | 2201B: invalid regular expression: invalid escape \ sequence
+ \u00e   | 2201B: invalid regular expression: invalid escape \ sequence | 2201B: invalid regular expression: invalid escape \ sequence
+ [a-\d]  | 2201B: invalid regular expression: invalid character range   | 2201B: invalid regular expression: invalid character range
+(5 rows)
+
+RESET tessera.enable;
+SELECT tessera_test_scan_source_asks();
+              tessera_test_scan_source_asks               
+----------------------------------------------------------
+ datum 288, bytes 1162, checked 0, through a projection 0
+(1 row)
+
+DROP FOREIGN TABLE ft_words;
+DROP TABLE ht_words;
 DROP FUNCTION source_ci_same(text[], text[], bool);
 DROP FUNCTION source_ci_filters();
 DROP COLLATION source_lc;

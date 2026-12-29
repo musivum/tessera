@@ -48,6 +48,48 @@ pub const TOKENS: &[&str] = &[
     r"\y",
 ];
 pub const TOKENS_LENGTH: usize = 5;
+/// The world of brackets: `[`, one to four of these tokens and `]`, every
+/// sequence of them. They are the characters whose meaning in a bracket
+/// expression hangs on their place, `-`, `]`, `[` and `^`, those and `\`
+/// escaped, a `]` by its code, two letters and two characters past ASCII,
+/// one by its code, and a class. `\x5D` before one, two or three `a` is
+/// another character, as it reads every hexadecimal digit after it.
+pub const BRACKET_TOKENS: &[&str] = &[
+    "a", "z", "-", "]", "[", "^", r"\]", r"\-", r"\\", r"\x5D", "é", r"\u044F", r"\d",
+];
+pub const BRACKET_LENGTH: usize = 4;
+/// The strings of the world of brackets of one character: those of the
+/// tokens; characters between, before and after them, the ends of a range
+/// among them; the ones `\x5D` and the `a` after it mean; and those a
+/// misread escape would hold, as `x` and `D`.
+pub const BRACKET_CHARACTERS: &[&str] = &[
+    "a",
+    "z",
+    "-",
+    "]",
+    "[",
+    "^",
+    "\\",
+    "é",
+    "я",
+    "5",
+    "x",
+    "D",
+    "m",
+    "Z",
+    "~",
+    "!",
+    "А",
+    "ѐ",
+    "\u{5DA}",
+    "\u{5DAA}",
+    "\u{5DAAA}",
+    "€",
+    "😀",
+];
+/// The characters of its strings of two, every pair of them, for the
+/// patterns of two bracket expressions, as `[a][z]`.
+pub const BRACKET_PAIRED: &[&str] = &["a", "z", "-"];
 /// The characters of the strings of the world of answers.
 pub const STRING_ALPHABET: &[&str] = &["a", "b", "é", "\n"];
 /// The longest string of the world of answers, in characters.
@@ -70,7 +112,8 @@ pub const CONSTRAINT_ALPHABET: &[&str] = &["a", " ", "é"];
 pub const CONSTRAINT_LENGTH: usize = 3;
 /// The strings of a world of case of one character.
 pub const CASE_LETTERS: &[&str] = &[
-    "a", "A", "é", "É", "s", "S", "ſ", "k", "\u{212A}", "ǅ", "ǆ", "Ǆ", "σ", "ς", "Σ",
+    "a", "A", "é", "É", "s", "S", "ſ", "k", "\u{212A}", "ǅ", "ǆ", "Ǆ", "σ", "ς", "Σ", "i", "I",
+    "ı", "İ", "à", "À", "ÿ", "Ÿ",
 ];
 /// The characters of its strings of two, every pair of them.
 pub const CASE_PAIRED: &[&str] = &["a", "A", "ſ", "S", "ǅ", "ǆ"];
@@ -446,6 +489,7 @@ pub fn write(client: &mut Client, out: &Path) -> Result<()> {
             "refusals-tokens.txt",
             refusals(client, TOKENS, TOKENS_LENGTH)?,
         ),
+        ("brackets.txt", brackets_file(client)?),
         ("answers.txt", answers_file(client)?),
         ("tests.txt", tests_file(client)?),
         ("replacements.txt", replacements_file(client)?),
@@ -473,20 +517,19 @@ pub fn write(client: &mut Client, out: &Path) -> Result<()> {
     Ok(())
 }
 
-/// A file of a world of refusals: a letter for each pattern, in the order
-/// of [`strings`], of its forms read with no class given and with the
-/// classes of the collation `C`, the database's: `T`, PostgreSQL compiles
-/// it and it is of the forms; `W`, PostgreSQL compiles it and it is of
-/// the forms only with its groups read as groups that do not capture;
-/// `O`, PostgreSQL compiles it and it is of neither; `t` and `w`, as `T`
-/// and `W` with the classes given and as `O` with none; `S`, PostgreSQL
-/// rejects it for its syntax. PostgreSQL reads a pattern's syntax before
-/// it drops the groups of a caller that asks for none, and knows its
-/// classes whatever they hold, so its verdict is one for every reading.
-fn refusals(client: &mut Client, tokens: &[&str], length: usize) -> Result<String> {
-    let patterns = strings(tokens, length);
-    let verdicts = verdicts(client, &patterns, &vec![""; patterns.len()])?;
-    let mut letters = String::with_capacity(patterns.len());
+/// The letter of PostgreSQL's verdict on each of `patterns` and of its
+/// forms, read with no class given and with the classes of the collation
+/// `C`, the database's: `T`, PostgreSQL compiles it and it is of the
+/// forms; `W`, PostgreSQL compiles it and it is of the forms only with its
+/// groups read as groups that do not capture; `O`, PostgreSQL compiles it
+/// and it is of neither; `t` and `w`, as `T` and `W` with the classes given
+/// and as `O` with none; `S`, PostgreSQL rejects it for its syntax.
+/// PostgreSQL reads a pattern's syntax before it drops the groups of a
+/// caller that asks for none, and knows its classes whatever they hold, so
+/// its verdict is one for every reading.
+fn letters(client: &mut Client, patterns: &[String]) -> Result<Vec<char>> {
+    let verdicts = verdicts(client, patterns, &vec![""; patterns.len()])?;
+    let mut letters = Vec::with_capacity(patterns.len());
     for (pattern, verdict) in patterns.iter().zip(&verdicts) {
         let forms = |classes| {
             (
@@ -513,6 +556,76 @@ fn refusals(client: &mut Client, tokens: &[&str], length: usize) -> Result<Strin
             (Verdict::TooComplex, ..) => bail!("PostgreSQL finds {pattern:?} too complex"),
         });
     }
+    Ok(letters)
+}
+
+/// The strings of the world of brackets: each of [`BRACKET_CHARACTERS`],
+/// and every pair of [`BRACKET_PAIRED`], 32 in all.
+pub fn bracket_strings() -> Vec<String> {
+    let mut all: Vec<String> = BRACKET_CHARACTERS.iter().map(|&c| c.to_string()).collect();
+    for first in BRACKET_PAIRED {
+        all.extend(
+            BRACKET_PAIRED
+                .iter()
+                .map(|second| format!("{first}{second}")),
+        );
+    }
+    all
+}
+
+/// `brackets.txt`: after the tokens and the length of the world, a line
+/// `strings`, its strings joined by tabs; then a line for each pattern, in
+/// the order of [`strings`], the empty sequence left out: the pattern, a
+/// tab, its letter as [`letters`] gives it, and, where PostgreSQL compiles
+/// it, which of the strings it matches, a bit each, the first string the
+/// highest, in eight hexadecimal digits.
+fn brackets_file(client: &mut Client) -> Result<String> {
+    let texts = bracket_strings();
+    let patterns: Vec<String> = strings(BRACKET_TOKENS, BRACKET_LENGTH)
+        .iter()
+        .skip(1)
+        .map(|inside| format!("[{inside}]"))
+        .collect();
+    let letters = letters(client, &patterns)?;
+    let compiled: Vec<&str> = patterns
+        .iter()
+        .zip(&letters)
+        .filter(|(_, letter)| **letter != 'S')
+        .map(|(pattern, _)| pattern.as_str())
+        .collect();
+    let mut answers = Vec::with_capacity(compiled.len());
+    for chunk in compiled.chunks(CHUNK) {
+        let rows = client.query(
+            "SELECT (SELECT string_agg((s ~ p)::int::text, '' ORDER BY j)                      FROM unnest($2::text[]) WITH ORDINALITY AS u(s, j))              FROM unnest($1::text[]) WITH ORDINALITY AS t(p, i) ORDER BY i",
+            &[&chunk, &texts],
+        )?;
+        for row in rows {
+            answers.push(u32::from_str_radix(row.get(0), 2)?);
+        }
+    }
+    let mut lines = world(BRACKET_TOKENS, BRACKET_LENGTH);
+    let fields: Vec<String> = texts.iter().map(|text| escape(text)).collect();
+    lines.push(format!("strings\t{}", fields.join("\t")));
+    let mut text = header(
+        "the verdict on every pattern of the world of brackets, and the strings it matches",
+        &lines,
+    );
+    let mut answers = answers.into_iter();
+    for (pattern, letter) in patterns.iter().zip(letters) {
+        write!(text, "{}\t{letter}", escape(pattern))?;
+        if letter != 'S' {
+            let answer = answers.next().context("an answer a pattern compiled")?;
+            write!(text, "{answer:08X}")?;
+        }
+        text.push('\n');
+    }
+    Ok(text)
+}
+
+/// A file of a world of refusals: the letter of each pattern, as
+/// [`letters`] gives it, in the order of [`strings`].
+fn refusals(client: &mut Client, tokens: &[&str], length: usize) -> Result<String> {
+    let letters: String = letters(client, &strings(tokens, length))?.iter().collect();
     let mut text = header(
         "the verdict on every pattern of a world of refusals, a letter each",
         &world(tokens, length),
@@ -829,16 +942,11 @@ fn hand_file(client: &mut Client) -> Result<String> {
     let list = hand::case_insensitive();
     let (refused, refused_strings) = hand::CASE_REFUSED;
     let refused_strings: Vec<String> = refused_strings.iter().map(|&s| s.into()).collect();
-    let characters: BTreeSet<char> = list
-        .iter()
-        .flat_map(|(pattern, strings)| {
-            pattern
-                .chars()
-                .chain(strings.iter().flat_map(|s| s.chars()))
-        })
-        .chain(refused.chars())
-        .chain(refused_strings.iter().flat_map(|s| s.chars()))
-        .collect();
+    let characters = characters_of(
+        list.iter()
+            .map(|(pattern, strings)| (*pattern, &strings[..]))
+            .chain([(refused, &refused_strings[..])]),
+    );
     for collation in hand::COLLATIONS {
         let rows = derived_cases(client, collation, &characters)?;
         for row in case_rows(&rows) {
@@ -887,14 +995,10 @@ fn hand_file(client: &mut Client) -> Result<String> {
         }
     }
     let list = hand::with_classes();
-    let characters: BTreeSet<char> = list
-        .iter()
-        .flat_map(|(pattern, strings, _)| {
-            pattern
-                .chars()
-                .chain(strings.iter().flat_map(|s| s.chars()))
-        })
-        .collect();
+    let characters = characters_of(
+        list.iter()
+            .map(|(pattern, strings, _)| (*pattern, &strings[..])),
+    );
     for (collation, _) in CLASS_COLLATIONS {
         for row in case_rows(&derived_cases(client, collation, &characters)?) {
             writeln!(text, "cases-c\t{collation}\t{row}")?;
@@ -949,13 +1053,60 @@ fn hand_file(client: &mut Client) -> Result<String> {
     Ok(text)
 }
 
-/// The cases of `characters` and of ASCII but U+0000 under `collation`,
+/// The characters of `pattern` whose cases a compiling without regard to
+/// case may read: its own, and those between the ends of each range, where
+/// the ends are written as themselves. A scan and no parser, as the one of
+/// `kernels/regexp.c`: with every `\` left out, `x-y` with `y` after `x` is
+/// a range, wherever it stands. A character it finds for nothing costs a
+/// row, and one it misses, as an end by its code beyond ASCII, a refusal.
+pub fn pattern_characters(pattern: &str) -> BTreeSet<char> {
+    let written: Vec<char> = pattern.chars().filter(|&c| c != '\\').collect();
+    let between = written
+        .windows(3)
+        .filter(|ends| ends[1] == '-' && ends[0] < ends[2])
+        .flat_map(|ends| ends[0]..=ends[2]);
+    pattern.chars().chain(between).collect()
+}
+
+/// The characters of `cases`, each a pattern, as [`pattern_characters`]
+/// finds them, and the strings it is matched against.
+pub fn characters_of<'a>(cases: impl Iterator<Item = (&'a str, &'a [String])>) -> BTreeSet<char> {
+    cases
+        .flat_map(|(pattern, strings)| {
+            pattern_characters(pattern)
+                .into_iter()
+                .chain(strings.iter().flat_map(|string| string.chars()))
+        })
+        .collect()
+}
+
+/// The row of U+0000, its own lower and upper case: no `text` holds it, so
+/// PostgreSQL cannot be asked, and a range from `\x00` reads it.
+pub const NUL_ROW: (char, char, char) = ('\0', '\0', '\0');
+
+/// For each of `characters`, its lower case, its upper case and its
+/// initial capital under `collation`, one after another, among which its
+/// two cases in a pattern lie.
+pub fn mapped(client: &mut Client, collation: &str, characters: &[String]) -> Result<Vec<String>> {
+    let x = identifier(collation);
+    let rows = client.query(
+        &format!(
+            "SELECT lower(c COLLATE {x}) || upper(c COLLATE {x}) || initcap(c COLLATE {x}) \
+             FROM unnest($1::text[]) WITH ORDINALITY AS t(c, i) ORDER BY i"
+        ),
+        &[&characters],
+    )?;
+    Ok(rows.iter().map(|row| row.get(0)).collect())
+}
+
+/// The cases of `characters` and of ASCII under `collation`,
 /// as PostgreSQL's compiler folds a pattern with the flag `i`, derived by
 /// the quoted probe: `regexp_like(d COLLATE x, c, 'iq')` asks whether the
 /// character `d` lies in the cases of the pattern of the one character
-/// `c`, read as a literal, for each pair of them. Rows of a character,
-/// its lower and its upper case, ascending, as `pg_regex::Cases` takes
-/// them, each made by [`case_row`] from the characters found.
+/// `c`, read as a literal, for each `c` of them and each `d` of them and
+/// of their cases by [`mapped`]. Rows of a character, its lower and its
+/// upper case, ascending, as `pg_regex::Cases` takes them, each made by
+/// [`case_row`] from the characters found, but [`NUL_ROW`].
 pub fn derived_cases(
     client: &mut Client,
     collation: &str,
@@ -964,24 +1115,27 @@ pub fn derived_cases(
     let asked: BTreeSet<char> = ('\u{1}'..='\u{7f}')
         .chain(characters.iter().copied().filter(|&c| c != '\0'))
         .collect();
-    if asked.contains(&NO_CASE) {
+    let texts: Vec<String> = asked.iter().map(char::to_string).collect();
+    let cases = mapped(client, collation, &texts)?;
+    let candidates: BTreeSet<char> = asked
+        .into_iter()
+        .chain(cases.iter().flat_map(|cases| cases.chars()))
+        .collect();
+    if candidates.contains(&NO_CASE) {
         bail!("the character {NO_CASE:?} of no case is among those compared");
     }
-    let texts: Vec<String> = asked.iter().map(char::to_string).collect();
+    let candidates: Vec<String> = candidates.iter().map(char::to_string).collect();
     let query = format!(
-        "SELECT c, array_agg(d) FILTER (WHERE regexp_like(d COLLATE {}, c, 'iq')) \
-         FROM unnest($1::text[]) AS a(c), unnest($1::text[]) AS b(d) GROUP BY c",
+        "SELECT c, ARRAY(SELECT d FROM unnest($2::text[]) AS b(d) WHERE regexp_like(d COLLATE {}, c, 'iq')) \
+         FROM unnest($1::text[]) AS a(c)",
         identifier(collation)
     );
-    let mut rows = Vec::with_capacity(texts.len());
-    for row in client.query(&query, &[&texts])? {
+    let mut rows = Vec::with_capacity(1 + texts.len());
+    rows.push(NUL_ROW);
+    for row in client.query(&query, &[&texts, &candidates])? {
         let c: String = row.get(0);
-        let found: Option<Vec<String>> = row.get(1);
-        let found: Vec<char> = found
-            .unwrap_or_default()
-            .iter()
-            .flat_map(|d| d.chars())
-            .collect();
+        let found: Vec<String> = row.get(1);
+        let found: Vec<char> = found.iter().flat_map(|d| d.chars()).collect();
         let Some(c) = c.chars().next() else {
             bail!("an empty character");
         };
@@ -1037,11 +1191,12 @@ pub fn case_strings() -> Vec<String> {
 
 /// The characters of the patterns and the strings of a world of case.
 pub fn case_characters() -> BTreeSet<char> {
-    case_world()
-        .iter()
-        .chain(&case_strings())
-        .flat_map(|text| text.chars())
-        .collect()
+    let strings = case_strings();
+    characters_of(
+        case_world()
+            .iter()
+            .map(|pattern| (pattern.as_str(), &strings[..])),
+    )
 }
 
 /// A file of a world of case under `collation`: a line `collation`; a
@@ -1214,7 +1369,27 @@ mod tests {
     #[test]
     fn the_strings_of_a_world_of_case() {
         let strings = case_strings();
-        assert_eq!(strings.len(), 52);
+        assert_eq!(strings.len(), 60);
         assert!(strings.iter().all(|s| !s.contains(NO_CASE)));
+    }
+
+    /// The strings of the world of brackets are as many as the bits of an
+    /// answer, each once.
+    #[test]
+    fn the_strings_of_the_world_of_brackets() {
+        let strings = bracket_strings();
+        let once: BTreeSet<&String> = strings.iter().collect();
+        assert_eq!((strings.len(), once.len()), (32, 32));
+    }
+
+    /// The characters of a range between ends written as themselves, a `\`
+    /// before either left out, are found, and none of a range out of order
+    /// or by its codes.
+    #[test]
+    fn the_characters_of_a_pattern() {
+        let found = |pattern: &str| pattern_characters(pattern).into_iter().collect::<String>();
+        assert_eq!(found("[а-г]"), "-[]абвг");
+        assert_eq!(found(r"[\а-\г]"), r"-[\]абвг");
+        assert_eq!(found("[г-а]"), "-[]аг");
     }
 }

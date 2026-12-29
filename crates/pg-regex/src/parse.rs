@@ -26,6 +26,10 @@ pub(crate) const MAX_COUNT: u32 = 255;
 pub(crate) const MAX_RANGES: usize = 16_384;
 /// The reason of a refusal past [`MAX_RANGES`].
 const PAST_RANGES: &str = "ranges past 16 384";
+/// The reason of a refusal for a member of a bracket expression.
+const LEFT_OUT: &str = "a member the forms leave out";
+/// The reason of a refusal for a character that the cases given lack.
+const LACKING: &str = "a character whose cases the rows lack";
 /// The largest measure of a pattern that names a class, which
 /// [`Regex::new`](crate::Regex::new) defines with its limits. The
 /// automata of a class of Unicode's size grow, and take longer to build
@@ -637,11 +641,7 @@ impl Parser<'_> {
     /// case, and a refusal where the cases lack `c`.
     fn cases_of(&self, place: usize, c: char) -> Result<Option<(char, char)>, Refusal> {
         self.cases
-            .map(|cases| {
-                cases
-                    .of(c)
-                    .ok_or_else(|| form(place, "a character whose cases the rows lack"))
-            })
+            .map(|cases| cases.of(c).ok_or_else(|| form(place, LACKING)))
             .transpose()
     }
 
@@ -700,7 +700,8 @@ impl Parser<'_> {
         Ok(())
     }
 
-    /// The character, the class or the constraint after a `\`.
+    /// The character, the class or the constraint after a `\`, read as
+    /// PostgreSQL's `lexescape` reads it; a refusal is at `place`.
     fn escape(&mut self, place: usize) -> Result<Escape, Refusal> {
         let c = match self.bump()? {
             Some('A') => return Ok(Escape::Constraint(Constraint::Start)),
@@ -709,10 +710,23 @@ impl Parser<'_> {
             Some('Y') => return Ok(Escape::Constraint(Constraint::NotBound)),
             Some('m') => return Ok(Escape::Constraint(Constraint::WordStart)),
             Some('M') => return Ok(Escape::Constraint(Constraint::WordEnd)),
+            Some('a') => '\x07',
+            // A backspace and a backslash, not the bounds of a word that
+            // other engines read.
+            Some('b') => '\x08',
+            Some('B') => '\\',
+            Some('e') => '\x1b',
+            Some('f') => '\x0c',
             Some('n') => '\n',
             Some('r') => '\r',
             Some('t') => '\t',
-            Some(c) if c.is_ascii() && !c.is_ascii_alphanumeric() => c,
+            Some('v') => '\x0b',
+            Some('x') => self.code(place, 16, 1, 255)?,
+            Some('u') => self.code(place, 16, 4, 4)?,
+            Some('U') => self.code(place, 16, 8, 8)?,
+            // The `0` and two digits at most: PostgreSQL reads three.
+            Some('0') => self.code(place, 8, 0, 2)?,
+            Some(c) if !c.is_ascii_alphanumeric() => c,
             Some(c) => {
                 let (named, complemented) =
                     escaped(c).ok_or_else(|| form(place, "an escape the forms leave out"))?;
@@ -721,6 +735,34 @@ impl Parser<'_> {
             None => return Err(form(place, "a \\ at the end")),
         };
         Ok(Escape::Char(c))
+    }
+
+    /// The character whose code the digits that come next write in base
+    /// `radix`: every digit up to the first other character or `most` of
+    /// them, as PostgreSQL's `lexdigits` reads them. Refused at `place`
+    /// where they are fewer than `least`, PostgreSQL's error, or their
+    /// code is no scalar value of Unicode, which no string of UTF-8 holds;
+    /// PostgreSQL keeps the low 32 bits of a longer code.
+    fn code(
+        &mut self,
+        place: usize,
+        radix: u32,
+        least: usize,
+        most: usize,
+    ) -> Result<char, Refusal> {
+        let mut code: u32 = 0;
+        let mut digits = 0;
+        while digits < most
+            && let Some(digit) = self.peek()?.and_then(|c| c.to_digit(radix))
+        {
+            self.at += 1;
+            digits += 1;
+            code = code.saturating_mul(radix).saturating_add(digit);
+        }
+        if digits < least {
+            return Err(form(place, "a code of too few digits"));
+        }
+        char::from_u32(code).ok_or_else(|| form(place, "a code of no character"))
     }
 
     /// Adds to `ranges` the characters of the class `named`, met at
@@ -765,15 +807,21 @@ impl Parser<'_> {
             .ok_or_else(|| form(place, "a class whose characters are not given"))
     }
 
-    /// The class escape whose `\` was just read inside a bracket
-    /// expression, its letter read; none where another character follows,
-    /// which the forms leave out there.
-    fn bracketed_escape(&mut self) -> Result<Option<(&'static Named, bool)>, Refusal> {
-        let Some(class) = self.chars.get(self.at).and_then(|&(_, c)| escaped(c)) else {
-            return Ok(None);
-        };
-        self.bump()?;
-        Ok(Some(class))
+    /// What the character `c` just read inside a bracket expression
+    /// begins there, read whole: an escape after a `\`, a class after
+    /// `[:`, or the character itself, a `[` too. A refusal is at `place`;
+    /// refused are a collating element and an equivalence class, after
+    /// `[.` and `[=`, and a name PostgreSQL does not know.
+    fn element(&mut self, place: usize, c: char) -> Result<Escape, Refusal> {
+        match c {
+            '\\' => self.escape(place),
+            '[' if matches!(self.peek()?, Some('.' | '=' | ':')) => {
+                let named = self.named_class()?;
+                let named = named.ok_or_else(|| form(place, LEFT_OUT))?;
+                Ok(Escape::Class(named, false))
+            }
+            c => Ok(Escape::Char(c)),
+        }
     }
 
     /// The class `[:name:]` whose `[` was just read inside a bracket
@@ -781,10 +829,10 @@ impl Parser<'_> {
     /// PostgreSQL knows follows, which the forms leave out there. A name
     /// ends at the first `:]`, as PostgreSQL's lexer reads it, and no name
     /// it knows holds one.
-    fn named_class(&mut self) -> Result<Option<(&'static Named, bool)>, Refusal> {
+    fn named_class(&mut self) -> Result<Option<&'static Named>, Refusal> {
         for named in &NAMES {
             if self.follows(":".chars().chain(named.name.chars()).chain(":]".chars()))? {
-                return Ok(Some((named, false)));
+                return Ok(Some(named));
             }
         }
         Ok(None)
@@ -827,16 +875,18 @@ impl Parser<'_> {
     /// A bracket expression, after its `[`, read in one pass as
     /// PostgreSQL's lexer reads it: a `-` is a member when it is first,
     /// first after `^`, or before the closing `]`, and between two members
-    /// it makes a range; whether a member is first is told by its place,
-    /// whatever the members before it added, as a class given with no
-    /// character adds none. Without regard to case, as PostgreSQL's
-    /// `brackpart` reads it, a single member is the lower and the upper
-    /// case of its character, as `allcases` folds it, and a range keeps
-    /// its characters and gains the cases of each, as `range` folds it; a
-    /// class adds its characters, not folded, and a complemented one,
-    /// `\D`, `\S` or `\W`, every character outside its class, as
-    /// PostgreSQL adds it after the other members; `negated` complements
-    /// the members so read.
+    /// it makes a range, whose end it may be itself, as in `[+--]`; an
+    /// escape of one character is that character and nothing more, so
+    /// `\]` closes nothing and `\-` makes no range. Whether a member is
+    /// first is told by its place, whatever the members before it added,
+    /// as a class given with no character adds none. Without regard to
+    /// case, as PostgreSQL's `brackpart` reads it, a single member is the
+    /// lower and the upper case of its character, as `allcases` folds it,
+    /// and a range keeps its characters and gains the cases of each, as
+    /// `range` folds it ([`fold`](Parser::fold)); a class adds its
+    /// characters, not folded, and a complemented one, `\D`, `\S` or `\W`,
+    /// every character outside its class, as PostgreSQL adds it after the
+    /// other members; `negated` complements the members so read.
     fn bracket(&mut self, place: usize) -> Result<Node, Refusal> {
         let negated = self.peek()? == Some('^');
         if negated {
@@ -847,40 +897,40 @@ impl Parser<'_> {
         loop {
             let at = self.place();
             let first = self.at == opened;
-            let lo = match self.bump()? {
+            let member = match self.bump()? {
                 None => return Err(form(place, "a bracket expression not closed")),
                 Some(']') if !first => break,
                 Some('-') if !first && self.peek()? != Some(']') => {
                     return Err(form(at, "a - the forms leave out"));
                 }
-                Some(c @ ('\\' | '[')) => {
-                    let class = if c == '\\' {
-                        self.bracketed_escape()?
-                    } else {
-                        self.named_class()?
-                    };
-                    let Some((named, complemented)) = class else {
-                        return Err(form(at, "a member the forms leave out"));
-                    };
+                Some(c) => self.element(at, c)?,
+            };
+            let lo = match member {
+                Escape::Char(c) => c,
+                Escape::Class(named, complemented) => {
                     self.member(at, named, complemented, &mut ranges)?;
                     continue;
                 }
-                Some(c) => c,
+                Escape::Constraint(_) => return Err(form(at, LEFT_OUT)),
             };
             if self.peek()? == Some('-') && self.peek2() != Some(']') {
                 self.at += 1;
+                // Every refusal of a range is at its first end.
                 let hi = match self.bump()? {
                     None => return Err(form(place, "a bracket expression not closed")),
-                    Some(hi) => hi,
+                    Some(c) => self.element(at, c)?,
                 };
-                if !range_taken(lo, hi) {
-                    return Err(form(at, "a range the forms leave out"));
-                }
-                ranges.push((lo, hi));
-                for c in lo..=hi {
-                    if let Some((lower, upper)) = self.cases_of(at, c)? {
-                        ranges.extend([(lower, lower), (upper, upper)]);
+                match hi {
+                    Escape::Char(hi) if lo <= hi => {
+                        ranges.push((lo, hi));
+                        self.fold(at, lo, hi, &mut ranges)?;
+                        // The cases of many ranges, most of them the same.
+                        if ranges.len() > MAX_RANGES {
+                            self.joined(place, &mut ranges)?;
+                        }
+                        debug_assert!(ranges.len() <= MAX_RANGES);
                     }
+                    _ => return Err(form(at, "a range the forms leave out")),
                 }
             } else {
                 match self.cases_of(at, lo)? {
@@ -892,14 +942,39 @@ impl Parser<'_> {
         self.kept(place, ranges, negated)
     }
 
+    /// Adds to `ranges`, the members of a bracket expression, the lower
+    /// and the upper case of each character of the range `lo-hi`, met at
+    /// `place`, that lie outside it, as PostgreSQL's `range` adds them;
+    /// none with regard to case, and a refusal where the cases lack a
+    /// character of the range.
+    fn fold(
+        &self,
+        place: usize,
+        lo: char,
+        hi: char,
+        ranges: &mut Vec<(char, char)>,
+    ) -> Result<(), Refusal> {
+        let Some(cases) = self.cases else {
+            return Ok(());
+        };
+        let rows = cases.range(lo, hi).ok_or_else(|| form(place, LACKING))?;
+        ranges.extend(
+            rows.iter()
+                .flat_map(|&(_, lower, upper)| [lower, upper])
+                .filter(|c| !(lo..=hi).contains(c))
+                .map(|c| (c, c)),
+        );
+        Ok(())
+    }
+
     /// Adds to `ranges`, the members of a bracket expression, the class
     /// `named` met at `place`, or every character outside it where
-    /// `complemented`; then joins them, and refuses them where they pass
-    /// [`MAX_RANGES`] with the ranges of the pattern before them. So while
-    /// a bracket expression is read they hold at most about three times
-    /// the limit: those joined at its last class, within it; the members
-    /// since, unjoined and, without regard to case, folded, which the
-    /// limit of characters keeps near it; and the class.
+    /// `complemented`; then joins them ([`joined`](Parser::joined)). So
+    /// while a bracket expression is read they hold at most about three
+    /// times the limit: those joined at its last class, within it; the
+    /// members since, unjoined, which [`bracket`](Parser::bracket) joins
+    /// past it; and the class, or, without regard to case, the cases of
+    /// one range, two for each row its caller gave.
     fn member(
         &mut self,
         place: usize,
@@ -914,6 +989,13 @@ impl Parser<'_> {
         } else {
             self.class(place, named, false, ranges)?;
         }
+        self.joined(place, ranges)
+    }
+
+    /// Joins `ranges`, the members of a bracket expression read so far, and
+    /// refuses them at `place` where they pass [`MAX_RANGES`] with the
+    /// ranges of the pattern before them.
+    fn joined(&self, place: usize, ranges: &mut Vec<(char, char)>) -> Result<(), Refusal> {
         join(ranges);
         if self.ranges + ranges.len() > MAX_RANGES {
             return Err(limit(place, PAST_RANGES));
@@ -969,7 +1051,7 @@ impl Parser<'_> {
 /// hold characters of other members. The sort is stable, so that ranges
 /// already sorted in runs, as the members before a class and the class,
 /// are merged in a pass.
-fn join(ranges: &mut Vec<(char, char)>) {
+pub(crate) fn join(ranges: &mut Vec<(char, char)>) {
     ranges.sort();
     ranges.dedup_by(|next, last| {
         let joined = u32::from(next.0) <= u32::from(last.1) + 1;
@@ -994,13 +1076,4 @@ fn complement(ranges: &[(char, char)]) -> Vec<(char, char)> {
         .iter()
         .map(|range| (range.start(), range.end()))
         .collect()
-}
-
-/// Whether `lo-hi` is a range the forms take: two ASCII letters of one
-/// case or two digits, `lo` not after `hi`.
-fn range_taken(lo: char, hi: char) -> bool {
-    let same = (lo.is_ascii_lowercase() && hi.is_ascii_lowercase())
-        || (lo.is_ascii_uppercase() && hi.is_ascii_uppercase())
-        || (lo.is_ascii_digit() && hi.is_ascii_digit());
-    same && lo <= hi
 }

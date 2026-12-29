@@ -165,7 +165,19 @@ typedef struct ColumnGen
 	bool		compress;
 	/* A text column the source never gives in the bytes form (bytes 'none'). */
 	bool		no_bytes;
+	/* A text column's values are of column_words (words 'on'). */
+	bool		words;
 } ColumnGen;
+
+/*
+ * The strings of a column of words, by their value: words of several
+ * scripts, and the characters a pattern gives a meaning to.
+ */
+static const char *const column_words[] = {
+	"", "слово ёж ПРИВЕТ", "Été café naïve", "[a](b)\\c", "tab\there\n\nend",
+	"日本語 ok 😀", "ΩΜΕΓΑ λόγος", "plain ascii ~", "http://www.пример.рф/путь",
+	"ÿ×÷ß", "] [-"
+};
 
 /* The rows of a table, taken group by group. */
 typedef struct Generator
@@ -386,6 +398,8 @@ generator_init(Generator *gen, Relation rel)
 				gen->columns[i].width = (int64) option_number(def);
 			else if (strcmp(def->defname, "compress") == 0)
 				gen->columns[i].compress = defGetBoolean(def);
+			else if (strcmp(def->defname, "words") == 0)
+				gen->columns[i].words = defGetBoolean(def);
 			else if (strcmp(def->defname, "bytes") == 0 &&
 					 strcmp(defGetString(def), "none") == 0)
 				gen->columns[i].no_bytes = true;
@@ -454,7 +468,7 @@ column_integer(const ColumnGen *column, int64 i, int64 *value)
  * the empty string for 0 and otherwise the decimal followed by
  * (value * 7919) % width bytes of 'x', so that the values of a column
  * differ in their bytes, the decimal standing for the value, and run past
- * the width.
+ * the width.  Of a column of words, the word of the value's place.
  */
 static text *
 column_text(const ColumnGen *column, int64 value)
@@ -463,7 +477,9 @@ column_text(const ColumnGen *column, int64 value)
 	text	   *result;
 
 	initStringInfo(&buf);
-	if (column->width <= 0 || value != 0)
+	if (column->words)
+		appendStringInfoString(&buf, column_words[value % lengthof(column_words)]);
+	else if (column->width <= 0 || value != 0)
 		appendStringInfo(&buf, INT64_FORMAT, value);
 	if (column->width > 0 && value != 0)
 		for (int64 n = value * 7919 % column->width; n > 0; n--)

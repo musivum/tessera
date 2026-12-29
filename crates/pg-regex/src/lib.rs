@@ -64,8 +64,10 @@ pub struct Regex {
 ///
 /// The rows hold the characters a pattern folds, as
 /// [`Regex::with_options`] states; a row of a character the pattern does
-/// not fold is read by nothing. The rows of the pattern's characters and
-/// of the 128 ASCII characters hold every character the forms fold.
+/// not fold is read by nothing. The rows of the 128 ASCII characters and
+/// of those written in the pattern are enough for a pattern with no range
+/// beyond ASCII and no character beyond ASCII by its code; a range needs a
+/// row for each of its characters, U+0000 of `[\x00-\x7F]` among them.
 ///
 /// # Examples
 ///
@@ -108,6 +110,18 @@ impl<'a> Cases<'a> {
     pub(crate) fn of(self, c: char) -> Option<(char, char)> {
         let at = self.rows.binary_search_by_key(&c, |&(c, _, _)| c).ok()?;
         self.rows.get(at).map(|&(_, lower, upper)| (lower, upper))
+    }
+
+    /// The rows of the characters from `lo` to `hi`, `lo` not after `hi`;
+    /// none where the rows lack one of them. The rows ascend, so they hold
+    /// every character of the range where the first is of `lo` and the one
+    /// as many rows on as the range has characters is of `hi`.
+    pub(crate) fn range(self, lo: char, hi: char) -> Option<&'a [(char, char, char)]> {
+        let at = self.rows.partition_point(|row| row.0 < lo);
+        // Exact, the surrogates left out.
+        let characters = (lo..=hi).size_hint().0;
+        let rows = self.rows.get(at..)?.get(..characters)?;
+        (rows.first()?.0 == lo && rows.last()?.0 == hi).then_some(rows)
     }
 }
 
@@ -312,7 +326,9 @@ impl<'a> Options<'a> {
     /// Without regard to case, by the lower and the upper case of the
     /// characters `cases` gives, as PostgreSQL reads a pattern with the
     /// flag `i` under the collation they come from (see
-    /// [`Regex::with_options`]).
+    /// [`Regex::with_options`], which says whose rows a pattern needs). A
+    /// range of characters reads its rows in one walk, so the ranges of a
+    /// pattern, at most some 330, read up to as many times the rows given.
     #[must_use]
     pub const fn case_insensitive(self, cases: Cases<'a>) -> Options<'a> {
         Options {
@@ -360,21 +376,34 @@ impl Regex {
     ///
     /// - a character other than `\ ^ $ . [ ] ( ) | * + ? { }`, standing
     ///   for itself;
-    /// - `\` followed by an ASCII character that is neither a letter nor
-    ///   a digit, standing for that character, and `\n`, `\r`, `\t`,
-    ///   standing for a newline, a carriage return and a tab; `\A` and
-    ///   `\Z` are anchors, below;
+    /// - an escape of one character: `\` followed by a character that is
+    ///   not an ASCII letter or digit, standing for that character; `\a`,
+    ///   `\b`, `\e`, `\f`, `\n`, `\r`, `\t` and `\v`, standing for U+0007,
+    ///   U+0008, U+001B, U+000C, a newline, a carriage return, a tab and
+    ///   U+000B; `\B`, a backslash; and a character by its code: `\x` and 1
+    ///   to 255 hexadecimal digits, `\u` and 4, `\U` and 8, and `\0` and up
+    ///   to 2 octal digits more. `\x` reads every digit that follows, so
+    ///   `\x41b` is the one character U+041B, and `\u0041b` is `Ab`. `\b`
+    ///   is a backspace, not a bound of a word as in other engines. A code
+    ///   that is no scalar value of Unicode, past U+10FFFF or a surrogate,
+    ///   is refused, though PostgreSQL takes it, as no string holds it;
+    ///   `\A` and `\Z` are anchors, below;
     /// - `.`, any character, a newline among them;
     /// - a bracket expression `[...]`, any one of its members, or with `^`
     ///   first, `[^...]`, any character that is none of them, a newline
-    ///   among them; a member is a character other than `\` and `[`, a
-    ///   range `x-y` of two ASCII letters of one case or two digits, `x`
-    ///   not after `y`, or a class PostgreSQL fixes whatever the collation:
+    ///   among them; a member is a character, an escape of one character,
+    ///   a range `x-y` of any two of these, `x` not after `y`, which holds
+    ///   every character whose code lies between theirs whatever the
+    ///   collation, or a class PostgreSQL fixes whatever the collation:
     ///   `[:ascii:]`, U+0000 to U+007F; `[:blank:]`, a tab and a space;
     ///   `[:cntrl:]`, U+0000 to U+001F and U+007F to U+009F; and
     ///   `[:xdigit:]`, `0-9`, `A-F` and `a-f`; a `]` first, or first after
     ///   `^`, is a member, and a `-` is a member when it is first, first
-    ///   after `^`, or last; a class is never an end of a range;
+    ///   after `^`, or last, and may be an end of a range, as in `[+--]`;
+    ///   a `[` is a member but before `.`, `=` or `:`; a character escaped
+    ///   is that character and nothing more, so `[\]a]` holds `]` and `a`,
+    ///   and `[a\-z]` holds `a`, `-` and `z`; a class is never an end of a
+    ///   range;
     /// - a quantifier after a character, a `.`, a bracket expression or a
     ///   group with no group that captures inside it, never after an
     ///   anchor, PostgreSQL's error, though a group around one may have
@@ -424,7 +453,9 @@ impl Regex {
     ///   one where it is complemented, are more than 16 384, though they
     ///   may join into fewer: `\w` by an `alnum` that holds `_` and 16 383
     ///   other ranges is refused. A bracket expression is checked after
-    ///   each class, its members joined, with the ranges before it; so
+    ///   each class, and after a range whose cases, read without regard to
+    ///   case, take it past the limit, its members joined, with the ranges
+    ///   before it; so
     ///   `[\d\D]`, which joins into one range, is taken where `digit` has
     ///   fewer ranges than the limit. Each range weighs one sequence of
     ///   UTF-8 at least in the measure below, so a pattern that names a
@@ -476,7 +507,10 @@ impl Regex {
     ///   expression never tells apart, gets a share divided by a quarter of
     ///   their number, as its building takes time with the classes. This
     ///   bounds the time of compiling to about a tenth of a second for the
-    ///   patterns the crate's tests time. A
+    ///   patterns the crate's tests time, but for large sets of characters
+    ///   past U+FFFF that name no class, complemented or counted: one of
+    ///   dozens of ranges scattered over their planes, as
+    ///   `[^...]{1,12}`, takes up to some three tenths. A
     ///   pattern whose automata are small may need much memory to build
     ///   them: unanchored, `(?:a{100}){100}` is refused, as the automaton
     ///   that finds its leftmost start keeps, while it is built, sets of
@@ -535,9 +569,10 @@ impl Regex {
     /// [`place`](Refusal::place) is the byte where the reason was met, from
     /// 0 to the pattern's length: where the form not taken was read, such
     /// as the quantifier of a group that captures or of an anchor, the
-    /// first end of a range
-    /// the forms leave out, a `-` that is neither a member nor makes a
-    /// range, the `(` or `[` of a group or a bracket expression not closed,
+    /// `\` of an escape, the first end of a range that the forms leave out
+    /// or either end of which they do, a `-` that is neither a member nor
+    /// makes a range, the `(` or `[` of a group or a bracket expression not
+    /// closed,
     /// or the pattern's length after an empty last branch; where a limit of
     /// a count is passed, the first character past 1 000, the parenthesis
     /// past 16 deep, the group past 32, the `\` or the `[` of the class, or
@@ -564,6 +599,11 @@ impl Regex {
     /// assert_eq!(found(b"ab")?.get(0), Some(0..1));
     /// assert_eq!(found(b"/b")?.get(0), Some(1..2));
     /// assert!(!found(b"/a")?.matched()?);
+    ///
+    /// // What is not ASCII, by the codes of a range.
+    /// let beyond = Regex::new(r"[^\x00-\x7F]+")?;
+    /// let found = beyond.find("a é".as_bytes(), &mut [0; 1], &mut { u64::MAX })?;
+    /// assert_eq!(found.get(0), Some(2..4));
     ///
     /// // A quantifier right after an anchor, PostgreSQL's error: refused
     /// // at the quantifier.
@@ -670,7 +710,9 @@ impl Regex {
     ///   character itself only where it is one of them. A character that is
     ///   both its cases, as a digit, stands for itself.
     /// - A range `x-y` stands for its characters and for the lower and the
-    ///   upper case of each.
+    ///   upper case of each. A class does not gain them: by a mapping whose
+    ///   upper case of `i` is `İ`, `[^\x00-\x7F]` does not match `İ`, and
+    ///   `[^[:ascii:]]` does.
     /// - A bracket expression with `^` stands for every character that none
     ///   of its members, read so, stands for.
     /// - `.` stands for any character, as with regard to case.
@@ -681,18 +723,19 @@ impl Regex {
     /// `k`; the Kelvin sign matches `k` and itself; `ſ`, whose upper case
     /// is `S`, matches `ſ` and `S`, not `s`; and `ǅ`, a letter of title
     /// case whose lower case is `ǆ` and upper case `Ǆ`, matches `ǆ` and
-    /// `Ǆ` but not `ǅ`, as `[ǅ]` does. PostgreSQL's range `[ǅ-ǅ]`
-    /// matches all three; it is beyond ASCII, a range the forms leave
-    /// out. By a Turkish collation of libc, whose upper case of `i` is `İ`
+    /// `Ǆ` but not `ǅ`, as `[ǅ]` does, where the range `[ǅ-ǅ]` matches
+    /// all three. By a Turkish collation of libc, whose upper case of `i` is `İ`
     /// and lower case of `I` is `ı`, `i` matches `i` and `İ`, not `I`.
     ///
     /// The rows hold each character read so: each character outside a
     /// range, and each character of each range. A pattern with a character
     /// the rows lack is refused, so that its caller leaves it to
-    /// PostgreSQL. The rows of the pattern's characters and of the 128
-    /// ASCII characters hold every one, as the ranges the forms take are of
-    /// ASCII. The cases are read only while compiling: no code of the
-    /// caller runs then, and the compiled pattern keeps nothing of them.
+    /// PostgreSQL. The rows of the 128 ASCII characters and of the
+    /// characters written in the pattern hold every one but for two kinds,
+    /// which a caller that wants them adds: those between the ends of a
+    /// range beyond ASCII, and one beyond ASCII written by its code. The
+    /// cases are read only while compiling: no code of the caller runs
+    /// then, and the compiled pattern keeps nothing of them.
     ///
     /// # The classes of a collation
     ///
@@ -733,8 +776,8 @@ impl Regex {
     /// PostgreSQL's error; any other name, as `[[:foo:]]`, and `[:<:]` and
     /// `[:>:]` inside a larger bracket expression, as `[[:<:]a]`,
     /// PostgreSQL's error; a collating element or an equivalence class, as
-    /// `[[.a.]]` or `[[=a=]]`; a `[` as a plain member; and any other `\`
-    /// inside a bracket expression, as `[\n]` or `[\y]`.
+    /// `[[.a.]]` or `[[=a=]]`; and a constraint inside a bracket
+    /// expression, as `[\y]` or `[\A]`, PostgreSQL's error.
     ///
     /// # The bounds of a word
     ///
@@ -843,6 +886,15 @@ impl Regex {
     /// let i = Regex::with_options("i", turkish)?;
     /// assert!(i.find("İ".as_bytes(), &mut scratch, &mut { u64::MAX })?.matched()?);
     /// assert!(!i.find(b"I", &mut scratch, &mut { u64::MAX })?.matched()?);
+    ///
+    /// // A range beyond ASCII, by a row for each of its characters.
+    /// let rows: Vec<_> = ('а'..='я')
+    ///     .map(|c| (c, c, c.to_uppercase().next().unwrap_or(c)))
+    ///     .collect();
+    /// let cyrillic = Options::new().case_insensitive(Cases::new(&rows).ok_or("out of order")?);
+    /// let word = Regex::with_options("[а-я]+", cyrillic)?;
+    /// let found = word.find("- СЛОВО -".as_bytes(), &mut scratch, &mut { u64::MAX })?;
+    /// assert_eq!(found.get(0), Some(2..12));
     ///
     /// // `é` has no row among those of ASCII: refused, for PostgreSQL.
     /// let refusal = Regex::with_options("caf[eé]", c).unwrap_err();
