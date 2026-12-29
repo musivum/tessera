@@ -1504,7 +1504,7 @@ CREATE TABLE types_re_brackets AS
 SELECT id, CASE WHEN id % 11 = 3
                 THEN (ARRAY['слово ёж ПРИВЕТ', 'Été café naïve', '[a](b)\c', E'tab\there\n\nend',
                             '日本語 ok 😀', 'ΩΜΕΓΑ λόγος', 'plain ascii ~', 'ÿ×÷ß', '] [-',
-                            E'\\\\\n'])[id % 10 + 1] || ' ' || id
+                            E'\\\\\n', 'Āā ſıİ s', 'Straße ĳ'])[id % 12 + 1] || ' ' || id
                 ELSE u END AS u
 FROM types_re;
 ANALYZE types_re_brackets;
@@ -1524,9 +1524,32 @@ SELECT types_ci_same(ARRAY['"C"', 'pg_c_utf8', '"und-x-icu"'], ARRAY[
     $q$SELECT regexp_replace(u COLLATE %1$s, '[\[\]\\]', '<\&>', 2, 0) AS k, count(*) FROM types_re_brackets GROUP BY 1$q$,
     $q$SELECT regexp_replace(u COLLATE %1$s, '[^ -~]', '?', 3, 2) AS k, count(*) FROM types_re_brackets GROUP BY 1$q$,
     $q$SELECT regexp_replace(u COLLATE %1$s, '\u043f', 'П', 'g') AS k, count(*) FROM types_re_brackets GROUP BY 1$q$], true);
+-- spec: regexp-functions/Ranges and codes without regard to case
+-- The same calls by ~*, !~* and the flag i over the same rows, by [а-яё]+,
+-- [а-\я]+, [\u0430-\u044F]+, [Ā-ſ], \u00e9 and [一-鿿], under the same
+-- collations, the database's default and the Turkish collation of libc,
+-- types_tr. The rows of the first two and of [Ā-ſ] are the crate's under
+-- "C" and pg_c_utf8; the others need the cases of characters the step does
+-- not give, so the core computes them.
+CREATE FUNCTION types_ci_ranges(taken bool) RETURNS text[]
+LANGUAGE sql AS $f$ SELECT array_agg(replace(q, 'PATTERN', p)) FROM unnest(
+    CASE WHEN taken THEN ARRAY['([а-яё]+)', '([а-\я]+)', '([Ā-ſ])']
+         ELSE ARRAY['([\u0430-\u044F]+)', '(\u00e9)', '([一-鿿])'] END) AS p,
+unnest(ARRAY[
+    $q$SELECT id FROM types_re_brackets WHERE u COLLATE %1$s ~* 'PATTERN'$q$,
+    $q$SELECT id FROM types_re_brackets WHERE u COLLATE %1$s !~* 'PATTERN'$q$,
+    $q$SELECT id FROM types_re_brackets WHERE regexp_like(u COLLATE %1$s, 'PATTERN$', 'i')$q$,
+    $q$SELECT regexp_match(u COLLATE %1$s, 'PATTERN .*PATTERN', 'i') AS k, count(*) FROM types_re_brackets GROUP BY 1$q$,
+    $q$SELECT (regexp_match(u COLLATE %1$s, 'PATTERN', 'i'))[1] AS k, count(*) FROM types_re_brackets GROUP BY 1$q$,
+    $q$SELECT regexp_replace(u COLLATE %1$s, 'PATTERN', '<\1>', 'gi') AS k, count(*) FROM types_re_brackets GROUP BY 1$q$,
+    $q$SELECT regexp_replace(u COLLATE %1$s, 'PATTERN', '#', 3, 2, 'i') AS k, count(*) FROM types_re_brackets GROUP BY 1$q$]) AS q $f$;
+SELECT types_ci_same(ARRAY['"C"', 'pg_c_utf8'], types_ci_ranges(true), true);
+SELECT types_ci_same(ARRAY['"und-x-icu"', '"default"', 'types_tr'], types_ci_ranges(true), false);
+SELECT types_ci_same(ARRAY['"C"', 'pg_c_utf8', '"und-x-icu"', '"default"', 'types_tr'], types_ci_ranges(false), false);
+DROP FUNCTION types_ci_ranges(bool);
 SELECT regexp_crate_rows() AS crate_before \gset
 SELECT DISTINCT regexp_replace(u COLLATE "C", '[^\x00-\x7F]', '', 'g') AS ascii, substring(u COLLATE "C" FROM '[а-яё]+') AS word
-FROM types_re_brackets WHERE id IN (190, 201) ORDER BY 1;
+FROM types_re_brackets WHERE id IN (25, 36) ORDER BY 1;
 SELECT regexp_crate_rows() > :crate_before AS crate_computed;
 DROP TABLE types_re_brackets;
 -- spec: regexp-functions/The core's errors of a constraint

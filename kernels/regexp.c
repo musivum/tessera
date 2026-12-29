@@ -27,12 +27,13 @@
  * compiles the pattern alike for empty flags, for g and for flags whose
  * last of i and c is c, and ~* and !~* the value of regexp_like with i. A
  * pattern without regard to case is compiled by its table of cases, the
- * lower and upper case of its characters and of ASCII under the call's
- * collation, built once a compiling (regex_cases), on PostgreSQL 18 by a
- * copy of its strategies. A pattern that names a class whose characters
- * depend on the collation, \d, \s, \w, their complements or [:name:] of
- * one of the nine, or a bound of a word, which reads alnum, as a scan of
- * its bytes finds (regex_classes_named), is compiled first with no class,
+ * lower and upper case of its characters, of those of its ranges and of
+ * ASCII under the call's collation, built once a compiling (regex_cases),
+ * on PostgreSQL 18 by a copy of its strategies. A pattern that names a
+ * class whose characters depend on the collation, \d, \s, \w, their
+ * complements or [:name:] of one of the nine, or a bound of a word, which
+ * reads alnum, as a scan of its bytes finds (regex_classes_named), is
+ * compiled first with no class,
  * and, where the crate refuses it so, again by the characters of the
  * classes it names under the call's collation, built once a compiling by
  * the core's test of one character over every character, or alnum over
@@ -557,17 +558,6 @@ regex_cases_given(Oid collation)
 #endif
 }
 
-static int
-regex_case_cmp(const void *a, const void *b)
-{
-	/* A case's first word, read with no cast: gcc's -Wcast-qual takes a
-	 * cast to a pointer to a const array as one that drops the const. */
-	const uint32 *x = a;
-	const uint32 *y = b;
-
-	return pg_cmp_u32(x[0], y[0]);
-}
-
 /* Whether c is a Unicode scalar value: not a surrogate, nor past U+10FFFF. */
 static inline bool
 unicode_scalar(pg_wchar c)
@@ -575,30 +565,75 @@ unicode_scalar(pg_wchar c)
 	return c <= 0x10FFFF && (c < 0xD800 || c > 0xDFFF);
 }
 
+/* A range of characters, its first and its last. */
+typedef struct CaseRange
+{
+	pg_wchar	first;
+	pg_wchar	last;
+} CaseRange;
+
+static int
+case_range_cmp(const void *a, const void *b)
+{
+	return pg_cmp_u32(((const CaseRange *) a)->first, ((const CaseRange *) b)->first);
+}
+
+/*
+ * The characters of ranges, which it sorts, ascending with no repeat and
+ * no surrogate: the first words of rows, or, with rows NULL, their count
+ * alone, which stops at the first past TESS_REGEX_CASES_MAX.
+ */
+static Size
+case_characters(CaseRange *ranges, int nranges, RegexCase *rows)
+{
+	pg_wchar	c = 0;
+	Size		n = 0;
+
+	qsort(ranges, nranges, sizeof(CaseRange), case_range_cmp);
+	for (int r = 0; r < nranges; r++)
+		for (c = Max(c, ranges[r].first); c <= ranges[r].last && n <= TESS_REGEX_CASES_MAX; c++)
+			if (unicode_scalar(c))
+			{
+				if (rows != NULL)
+					rows[n][0] = c;
+				n++;
+			}
+	return n;
+}
+
 /*
  * The table of cases of a pattern compiled without regard to case, the
  * one place that reaches a collation's rules of characters: the code
- * points of pattern, where it is valid UTF-8, and the 128 of ASCII, which
- * the crate's ranges of letters and digits lie in, ascending with no
- * repeat, each with its lower and its upper case by the collation's
- * mapping of one character, the one the core's allcases and range fold
- * by: pg_towlower and pg_towupper on PostgreSQL 19 and later, the copy of
- * 18's strategies on 18 (case_of). The rows are made in context, *nrows of
- * them, at most TESS_REGEX_CASES_MAX for a pattern of REGEXP_KEY_LONGEST
- * bytes; the caller frees them once the pattern is compiled. False, with
- * no rows, where Tessera does not give the crate the collation's cases
- * (regex_cases_given) or the mapping gives a case that is not a Unicode
- * scalar value, which the C API refuses and no library known gives: the
- * entry's rows are then the core's, which answers by its own sets.
+ * points of pattern, where it is valid UTF-8, the 128 of ASCII, and those
+ * of its ranges beyond ASCII, ascending with no repeat, each with its
+ * lower and its upper case by the collation's mapping of one character,
+ * the one the core's allcases and range fold by: pg_towlower and
+ * pg_towupper on PostgreSQL 19 and later, the copy of 18's strategies on
+ * 18 (case_of).
+ *
+ * A range is what the pattern, its backslashes left out, writes as x-y
+ * with y beyond ASCII and after x. That is no parse of it: it may note a
+ * range no bracket holds, at the cost of its rows, and an x written by an
+ * escape is read as a character of ASCII, whose rows are there. Where all
+ * the characters are more than TESS_REGEX_CASES_MAX, the ranges are left
+ * out: the crate refuses a pattern that needs a row it lacks.
+ *
+ * The rows are made in context, *nrows of them; the caller frees them once
+ * the pattern is compiled. False, with no rows, where Tessera does not
+ * give the crate the collation's cases (regex_cases_given) or the mapping
+ * gives a case that is not a Unicode scalar value, which the C API refuses
+ * and no library known gives: the entry's rows are then the core's, which
+ * answers by its own sets.
  */
 static bool
 regex_cases(Oid collation, const char *pattern, int pattern_len, MemoryContext context,
 			RegexCase **rows, Size *nrows)
 {
 	pg_locale_t locale;
+	CaseRange  *ranges;
+	int			nranges = 0;
 	RegexCase  *table;
-	Size		n = 0;
-	Size		kept = 0;
+	Size		n;
 
 #if PG_VERSION_NUM < 190000
 	CaseStrategy strategy = case_strategy(collation, &locale);
@@ -608,21 +643,45 @@ regex_cases(Oid collation, const char *pattern, int pattern_len, MemoryContext c
 #else
 	locale = pg_newlocale_from_collation(collation);
 #endif
-	table = MemoryContextAlloc(context, (128 + pattern_len) * sizeof(RegexCase));
-	for (pg_wchar c = 0; c < 128; c++)
-		table[n++][0] = c;
+	ranges = MemoryContextAlloc(context, (1 + pattern_len) * sizeof(CaseRange));
+	ranges[nranges++] = (CaseRange) {0, 127};
 	if (pg_verifymbstr(pattern, pattern_len, true))
+	{
+		/* The two characters before c, backslashes left out. */
+		pg_wchar	start = PG_UINT32_MAX;
+		pg_wchar	dash = PG_UINT32_MAX;
+
 		for (int at = 0; at < pattern_len; at += pg_utf_mblen((const unsigned char *) pattern + at))
-			table[n++][0] = utf8_to_unicode((const unsigned char *) pattern + at);
-	qsort(table, n, sizeof(RegexCase), regex_case_cmp);
+		{
+			pg_wchar	c = utf8_to_unicode((const unsigned char *) pattern + at);
+
+			if (c == '\\')
+				continue;
+			if (c > 127)
+				ranges[nranges++] = (CaseRange) {dash == '-' && start < c ? start : c, c};
+			start = dash;
+			dash = c;
+		}
+	}
+	n = case_characters(ranges, nranges, NULL);
+	if (n > TESS_REGEX_CASES_MAX)
+	{
+		/* Each range past the first ends at a character of the pattern. */
+		for (int r = 0; r < nranges; r++)
+			if (ranges[r].last > 127)
+				ranges[r].first = ranges[r].last;
+		n = case_characters(ranges, nranges, NULL);
+	}
+	Assert(n <= TESS_REGEX_CASES_MAX);
+	table = MemoryContextAlloc(context, n * sizeof(RegexCase));
+	case_characters(ranges, nranges, table);
+	pfree(ranges);
 	for (Size i = 0; i < n; i++)
 	{
 		pg_wchar	c = table[i][0];
 		pg_wchar	lower;
 		pg_wchar	upper;
 
-		if (kept > 0 && table[kept - 1][0] == c)
-			continue;
 #if PG_VERSION_NUM >= 190000
 		lower = pg_towlower(c, locale);
 		upper = pg_towupper(c, locale);
@@ -635,14 +694,11 @@ regex_cases(Oid collation, const char *pattern, int pattern_len, MemoryContext c
 			pfree(table);
 			return false;
 		}
-		table[kept][0] = c;
-		table[kept][1] = lower;
-		table[kept][2] = upper;
-		kept++;
+		table[i][1] = lower;
+		table[i][2] = upper;
 	}
-	Assert(kept <= TESS_REGEX_CASES_MAX);
 	*rows = table;
-	*nrows = kept;
+	*nrows = n;
 	return true;
 }
 

@@ -104,13 +104,14 @@ outside, a character by its code: `\x`, `\u`, `\U`, and `\0` with up to
 two octal digits. It leaves to the core's function the escapes `\cX`
 and `\1` to `\9`, which PostgreSQL reads as control characters, octal
 codes or references back, the collating elements `[.x.]` and `[=x=]`,
-and a code that is not a Unicode scalar value. Without regard to case,
-a range that holds a character past ASCII, as `[а-я]`, and a character
-past ASCII written by its code leave the rows to the core's function:
-the crate would need the case of each such character, and Tessera gives
-it the cases of ASCII and of the characters the pattern itself holds.
-`[^\x00-\x7F]`, whose range ends within ASCII, runs in the crate either
-way.
+and a code that is not a Unicode scalar value. Without regard to case
+the crate needs the cases of every character of a range, and Tessera
+gives it at most 4 128: those of ASCII, of the pattern's own characters
+and of its ranges, each once. So `[а-яё]` runs in the crate, and a
+pattern with a longer range, as `[一-鿿]`, leaves the rows to the core's
+function. So does a character past ASCII written by its code, alone or
+as the end of a range, as `\u00e9` and `[\u0430-\u044F]`, for Tessera
+reads no codes of a pattern when it gathers the cases.
 
 ## Aggregation
 

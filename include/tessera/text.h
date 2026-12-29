@@ -201,7 +201,8 @@ typedef struct TessRegex TessRegex;
 
 /*
  * The most rows of a table of cases: the characters of a pattern of 4 000
- * bytes and the 128 of ASCII.
+ * bytes and the 128 of ASCII. Tessera's step gives the characters between
+ * the ends of the pattern's ranges too where all of them fit, each once.
  */
 #define TESS_REGEX_CASES_MAX 4128
 

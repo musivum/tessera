@@ -1254,29 +1254,49 @@ DROP FUNCTION source_word_queries();
 -- errors over the source, with Tessera on and then off: [z-a], [я-а], \x,
 -- \u00e and [a-\d], which a subquery gives, by regexp_replace and ~ at the
 -- first row. No Datum value of w is asked.
-CREATE FOREIGN TABLE ft_words (a int4, w text OPTIONS (mod '11', words 'on', nulls '7'))
+CREATE FOREIGN TABLE ft_words (a int4, w text OPTIONS (mod '12', words 'on', nulls '7'))
     SERVER scan_server
     OPTIONS (rows '1000', bytes 'dictionary', dictionary_batches '3');
 CREATE TABLE ht_words AS
     SELECT i AS a, CASE WHEN i % 7 <> 0
                         THEN (ARRAY['', 'слово ёж ПРИВЕТ', 'Été café naïve', '[a](b)\c', E'tab\there\n\nend',
                                     '日本語 ok 😀', 'ΩΜΕΓΑ λόγος', 'plain ascii ~', 'http://www.пример.рф/путь',
-                                    'ÿ×÷ß', '] [-'])[i % 11 + 1] END AS w
+                                    'ÿ×÷ß', '] [-', 'Āā ſıİ s'])[i % 12 + 1] END AS w
     FROM generate_series(1, 1000) AS i;
 SELECT source_same('SELECT a, w FROM ft_words');
 SELECT tessera_test_scan_source_asks();
 EXPLAIN (COSTS OFF) SELECT regexp_replace(w COLLATE "C", '[^\x00-\x7F]', '', 'g') AS k, count(*) FROM ft_words GROUP BY 1;
 SELECT source_ci_same(ARRAY['"C"', 'pg_c_utf8', '"und-x-icu"'], ARRAY[
-    $q$SELECT a %% 11 AS k, count(*) FROM ft_words WHERE w COLLATE %1$s ~ '[^\x00-\x7F]' AND w COLLATE %1$s !~ '[а-яё]+'
+    $q$SELECT a %% 12 AS k, count(*) FROM ft_words WHERE w COLLATE %1$s ~ '[^\x00-\x7F]' AND w COLLATE %1$s !~ '[а-яё]+'
        GROUP BY 1$q$,
-    $q$SELECT a %% 11 AS k, count(*) FROM ft_words WHERE regexp_like(w COLLATE %1$s, '[\[\]\\]') OR w COLLATE %1$s ~ '\u043f'
+    $q$SELECT a %% 12 AS k, count(*) FROM ft_words WHERE regexp_like(w COLLATE %1$s, '[\[\]\\]') OR w COLLATE %1$s ~ '\u043f'
        GROUP BY 1$q$,
-    $q$SELECT a %% 11 AS k, count(*) FROM ft_words WHERE w COLLATE %1$s ~ '^[^ -~]' GROUP BY 1$q$,
+    $q$SELECT a %% 12 AS k, count(*) FROM ft_words WHERE w COLLATE %1$s ~ '^[^ -~]' GROUP BY 1$q$,
     $q$SELECT regexp_match(w COLLATE %1$s, '([À-ÿ])([a-z]*)'), (regexp_match(w COLLATE %1$s, '([^ -~]+)'))[1],
        substring(w COLLATE %1$s FROM '[а-яё]+'), count(*) FROM ft_words GROUP BY 1, 2, 3$q$,
     $q$SELECT regexp_replace(w COLLATE %1$s, '[\n\t]+', ' '), regexp_replace(w COLLATE %1$s, '[^\x00-\x7F]', '', 'g'),
        regexp_replace(w COLLATE %1$s, '[\[\]\\]', '<\&>', 2, 0), regexp_replace(w COLLATE %1$s, '\u043f', 'П', 1, 2),
        count(*) FROM ft_words GROUP BY 1, 2, 3, 4$q$], true);
+-- spec: regexp-functions/Ranges and codes without regard to case
+-- By ~*, !~* and the flag i over the same source: [а-яё]+, [а-\я]+ and
+-- [Ā-ſ], the crate's under "C" and pg_c_utf8, and [\u0430-\u044F]+, \u00e9
+-- and [一-鿿], the core's; under "und-x-icu", the database's default and
+-- the Turkish collation of libc too.
+CREATE FUNCTION source_ci_ranges(taken bool) RETURNS text[]
+LANGUAGE sql AS $f$ SELECT array_agg(replace(q, 'PATTERN', p)) FROM unnest(
+    CASE WHEN taken THEN ARRAY['([а-яё]+)', '([а-\я]+)', '([Ā-ſ])']
+         ELSE ARRAY['([\u0430-\u044F]+)', '(\u00e9)', '([一-鿿])'] END) AS p,
+unnest(ARRAY[
+    $q$SELECT a %% 12 AS k, count(*) FROM ft_words WHERE w COLLATE %1$s ~* 'PATTERN' GROUP BY 1$q$,
+    $q$SELECT a %% 12 AS k, count(*) FROM ft_words WHERE w COLLATE %1$s !~* 'PATTERN'
+       OR regexp_like(w COLLATE %1$s, 'PATTERN$', 'i') GROUP BY 1$q$,
+    $q$SELECT regexp_match(w COLLATE %1$s, 'PATTERN .*PATTERN', 'i'), (regexp_match(w COLLATE %1$s, 'PATTERN', 'i'))[1],
+       regexp_replace(w COLLATE %1$s, 'PATTERN', '<\1>', 'gi'), regexp_replace(w COLLATE %1$s, 'PATTERN', '#', 3, 2, 'i'),
+       count(*) FROM ft_words GROUP BY 1, 2, 3, 4$q$]) AS q $f$;
+SELECT source_ci_same(ARRAY['"C"', 'pg_c_utf8'], source_ci_ranges(true), true);
+SELECT source_ci_same(ARRAY['"und-x-icu"', '"default"', 'source_tr'], source_ci_ranges(true), false);
+SELECT source_ci_same(ARRAY['"C"', 'pg_c_utf8', '"und-x-icu"', '"default"', 'source_tr'], source_ci_ranges(false), false);
+DROP FUNCTION source_ci_ranges(bool);
 SELECT pattern, source_error(format('SELECT regexp_replace(w, (SELECT %L), ''x''), count(*) FROM ft_words GROUP BY 1', pattern)) AS replaced,
        source_error(format('SELECT count(*) FROM ft_words WHERE w ~ (SELECT %L)', pattern)) AS filtered
 FROM unnest(ARRAY['[z-a]', '[я-а]', '\x', '\u00e', '[a-\d]']) AS pattern;
