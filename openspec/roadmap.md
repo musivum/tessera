@@ -111,7 +111,9 @@ of turn, first, and placed after it, in this order, `agg-derived-keys`,
 what Greengage's plans leave to the core, he took three entries out of
 turn and first, in this order: `greengage-not-in`,
 `greengage-two-stage-aggregates` and `greengage-setop-columns` (done,
-by the change greengage-core-shapes). The queue:
+by the change greengage-core-shapes). On 2026-12-29 the maintainer
+placed `pg-regex-repository` right after `regexp-brackets-and-escapes`,
+before the other entries of regular expressions. The queue:
 
 1. `whole-word-decisions`: When and where a driver takes a word whole,
    on both machines
@@ -305,6 +307,8 @@ is wanted; several wait for a measured case.
 - `regexp-lookaround`: The constraints that look ahead and behind
 - `regexp-brackets-and-escapes`: Ranges beyond ASCII letters and
   digits, `\` inside brackets, and characters by their codes
+- `pg-regex-repository`: `pg-regex` in a repository of its own, right
+  after `regexp-brackets-and-escapes`
 - `regexp-more-functions`: `regexp_count`, `regexp_instr`,
   `regexp_substr`, the splits and `regexp_matches`
 
@@ -762,6 +766,40 @@ expression, and characters written by their codes; it is the change
   takes them.
 - **Depends on:** nothing.
 - **Capabilities:** pg-regex, regexp-functions
+- **Size:** an OpenSpec change.
+
+### pg-regex-repository
+
+`pg-regex` in a repository of its own, as the crates of `relblocks`, and
+published on crates.io.
+
+- **What:** The crate, the corpus of PostgreSQL's answers, the fuzz
+  target, the tool `pg-regex-check` and the documents of the capability
+  pg-regex move to a repository of their own with their history, and
+  Tessera takes the crate from crates.io. The rest of the regular
+  expressions stays in Tessera: the step of `kernels/regexp.c`, its
+  cache of patterns, the tables of cases and classes it reads from a
+  collation, and the entry points of `tessera-capi`.
+- **Why:** Asked by the maintainer on 2026-12-29, for users outside
+  Tessera. After `regexp-brackets-and-escapes`, whose plan is one pull
+  request over the crate and the step and changes no public item, and
+  whose forms a first release should have: a caller with no PostgreSQL
+  beside it has nowhere to send a refused pattern. Before the other
+  entries of regular expressions, so that the crate does not wait for
+  all of them.
+- **Known:** The crate depends on `regex-automata` and `regex-syntax`
+  alone, and CI tests it unpacked from its package. The tool depends on
+  `tessera-pgtool`, for a cluster of its own and a generator of numbers.
+  Its checks need PostgreSQL 18, 19 and master built in the new
+  repository's CI, which `relblocks` does not need. `tessera-ab` and
+  `tessera-bench` need a checkout of the crate for each side, as for
+  `relblocks`. Each later change of the crate and the step takes two
+  pull requests and a release. To settle: the repository's name,
+  `musivum/pg-regex` proposed; its license, PostgreSQL's here and
+  BSD-2-Clause in `relblocks`; and where the tool's part of
+  `tessera-pgtool` goes.
+- **Depends on:** `regexp-brackets-and-escapes`.
+- **Capabilities:** pg-regex, regexp-functions, tools
 - **Size:** an OpenSpec change.
 
 ### regexp-more-functions
