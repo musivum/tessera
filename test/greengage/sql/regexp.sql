@@ -73,3 +73,16 @@ SELECT tess_same_rows('SELECT k, regexp_match(t, ''([[:alpha:]]+)\W*(\d*)'') FRO
 SELECT tess_same_rows('SELECT k, regexp_replace(t, ''\y'', ''|'', ''g'') FROM rx');
 SELECT tess_same_rows('SELECT k, regexp_match(t COLLATE "C", ''\m(\w+)\M\s*(\d*)\Z'') FROM rx');
 SELECT tess_same_rows('SELECT k, regexp_replace(t, ''\A\s+|(^|x)_'', ''#'', ''g'') FROM rx');
+-- Ranges of any characters, escapes in brackets and characters by their
+-- codes, over strings that hold them, under the default collation.
+CREATE TABLE rx_brackets (k int, t text) DISTRIBUTED BY (k);
+INSERT INTO rx_brackets
+SELECT i, (ARRAY['слово ёж', 'ПРИВЕТ', 'Été 2020', '[a](b)', E'a\\b', 'a-b', 'a+b', 'x,y', 'x.y',
+	'Лb Ab', 'plain', '', NULL])[1 + i % 13]
+FROM generate_series(1, 1300) i;
+ANALYZE rx_brackets;
+SELECT tess_same_rows('SELECT k, regexp_replace(t, ''[^\x00-\x7F]'', '''', ''g'') FROM rx_brackets');
+SELECT tess_same_rows('SELECT k, regexp_match(t, ''([а-яё]+) *([^\x00-\x7F]*)'') FROM rx_brackets');
+SELECT tess_same_rows('SELECT k, regexp_replace(t, ''[\[\]\\-]'', ''#'', ''g'') FROM rx_brackets');
+SELECT tess_same_rows('SELECT k, regexp_replace(t, ''[+--]'', ''#'', ''g'') FROM rx_brackets');
+SELECT tess_same_rows('SELECT k, regexp_match(t, ''\x41b'') FROM rx_brackets');

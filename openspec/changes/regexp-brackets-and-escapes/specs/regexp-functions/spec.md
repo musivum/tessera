@@ -29,7 +29,11 @@ requirement "regexp_replace in batches" states.
   `([À-ÿ])([a-z]*)`, `[^ -~]`, `[\[\]\\]`, `[\n\t]+` and `\u043f`,
   under the collations `"C"`, `pg_c_utf8` and `"und-x-icu"`
 - **THEN** their results are those of the core
-- **Verified by:** pending
+- **Verified by:**
+  `test/sql/types.sql::-- spec: regexp-functions/Filters, matches
+  and replacements with ranges and codes`;
+  `test/sql/source_scan.sql::-- spec: regexp-functions/Filters, matches
+  and replacements with ranges and codes`
 
 #### Scenario: Ranges and codes without regard to case
 - **WHEN** the same queries compute by `~*`, `!~*` and the flag `i` with
@@ -62,4 +66,8 @@ requirement "regexp_replace in batches" states.
   once over rows and once over a table with no row
 - **THEN** the first raises the core's errors and SQLSTATE at the first
   row evaluated, and the second raises none
-- **Verified by:** pending
+- **Verified by:**
+  `test/sql/types.sql::-- spec: regexp-functions/The core's errors
+  of a range and a code`;
+  `test/sql/source_scan.sql::-- spec: regexp-functions/The core's errors
+  of a range and a code`

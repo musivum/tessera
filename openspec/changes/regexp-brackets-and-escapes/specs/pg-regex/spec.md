@@ -21,7 +21,9 @@ be refused.
   recognizer of the forms, written apart from the crate's parser, calls
   a form is taken, and no other, and each one taken matches the
   strings PostgreSQL says, read from its corpus of answers
-- **Verified by:** pending
+- **Verified by:**
+  `crates/pg-regex/tests/corpus.rs::the_world_of_brackets`;
+  `.github/workflows/ci.yml::diff -ru crates/pg-regex/tests/corpus`
 
 #### Scenario: Ranges and codes by hand, and past the corpus
 - **WHEN** a list written by hand is matched: `[^\x00-\x7F]` with every
@@ -46,7 +48,11 @@ be refused.
 - **THEN** the answers of the first are PostgreSQL's, read from its
   corpus; `[^[:ascii:]]` matches `İ` and `[^\x00-\x7F]` does not; and
   the last pattern is refused as a form, where its range begins
-- **Verified by:** pending
+- **Verified by:**
+  `crates/pg-regex/tests/corpus.rs::the_worlds_of_case`;
+  `crates/pg-regex/src/tests.rs::one_set_one_parsed_pattern`;
+  `crates/pg-regex/src/tests.rs::folded_ranges_beyond_ascii`;
+  `.github/workflows/ci.yml::diff -ru crates/pg-regex/tests/corpus`
 
 #### Scenario: Codes and members refused
 - **WHEN** `\x`, `\xg`, `\u00e`, `\U0010FFF`, `\ud800`, `\x110000`,
@@ -55,7 +61,8 @@ be refused.
   are compiled
 - **THEN** each is refused as a form, at the byte
   [`Regex::new`](../../../crates/pg-regex/src/lib.rs) names
-- **Verified by:** pending
+- **Verified by:**
+  `crates/pg-regex/src/tests.rs::forms_refused`
 
 #### Scenario: As the model, at the limits, no memory, no panic
 - **WHEN** patterns with ranges beyond ASCII and escapes, drawn at
@@ -70,7 +77,14 @@ be refused.
 - **THEN** the answers are what the reference apart from the engine
   says; each of the long patterns is taken, or refused as past a limit,
   as its pin says; no call allocates and none panics
-- **Verified by:** pending
+- **Verified by:**
+  `crates/pg-regex/src/properties.rs::the_crate_answers_as_the_model`;
+  `crates/pg-regex/src/properties.rs::case_as_the_model_with_groups`;
+  `crates/pg-regex/src/properties.rs::case_as_the_model_without_groups`;
+  `crates/pg-regex/src/tests.rs::many_ranges`;
+  `crates/pg-regex/tests/alloc.rs::a_call_takes_no_memory`;
+  `crates/pg-regex/tests/alloc.rs::every_match_takes_no_memory`;
+  `crates/pg-regex/fuzz/fuzz_targets/pattern.rs::fuzz_target!`
 
 ## MODIFIED Requirements
 
@@ -99,7 +113,7 @@ with `i`.
   both anchors and without, is compiled without regard to case, with
   its groups and without them, by the cases the core gives under each
   of the collations `C`, `pg_c_utf8` and `und-x-icu`, and matched
-  against the empty string, each of fifteen letters and their cases,
+  against the empty string, each of twenty-three letters and their cases,
   and the pairs of six of them, also for every match replaced by
   `[\&]`
 - **THEN** the match, the bounds of every group and the strings

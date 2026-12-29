@@ -2,6 +2,7 @@
 # Written by tools/pg-regex-check (cargo pg-regex-check corpus); do not edit.
 collation	C
 strings	\-	a	Z	5	_	 	\t	.	-	é	ǅ	ª	٣	²	Ⅷ	 	€		中	　	𝟘	aa	a5	a 	aé	a٣	a中	5a	55	5 	5é	5٣	5中	 a	 5	  	 é	 ٣	 中	éa	é5	é 	éé	é٣	é中	٣a	٣5	٣ 	٣é	٣٣	٣中	中a	中5	中 	中é	中٣	中中
+cases	0000	0000	0000
 cases	0001	0001	0001
 cases	0002	0002	0002
 cases	0003	0003	0003

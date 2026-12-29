@@ -127,6 +127,43 @@ const FORMS: &[&str] = &[
     "(?:^a)*b",
     "(?:$|a)+",
     "(?:^){2}x",
+    // Ranges of any two characters in order, a plain `[`, and the escapes
+    // of one character in a bracket expression and at an end of a range.
+    "[A-z]",
+    "[0-a]",
+    "[+-0]",
+    "[ -~]",
+    "[^ -~]",
+    "[а-яё]+",
+    "[À-ÿ]",
+    "[^é-ї]",
+    "[]-a]",
+    "[^]-a]",
+    "[--a]",
+    "[---]",
+    "[+--]",
+    "[--/]",
+    "[a[]",
+    "[[]",
+    "[[(]",
+    "[[-a]",
+    "[+-[]",
+    r"[\[\]]",
+    r"[\]]",
+    r"[a\-z]",
+    r"[\^a]",
+    r"[\\]",
+    r"[\n\t ]",
+    r"[\b]",
+    r"[\é-я]",
+    r"[^\x00-\x7F]",
+    r"[\x5d-a]",
+    r"[\--\/]",
+    // The escapes of one character, those by a code of ASCII among them.
+    r"\a\b\B\e\f\v",
+    r"\x41\u0041\U00000041\0\012\08",
+    r"a\é\ü",
+    r"\bword\b",
 ];
 
 #[test]
@@ -194,6 +231,9 @@ fn refusals() -> Vec<(&'static str, usize, &'static str)> {
     let nothing_before = "a quantifier with nothing before it";
     let bound = "a bound the forms leave out";
     let escape = "an escape the forms leave out";
+    let digits = "a code of too few digits";
+    let code = "a code of no character";
+    let at_the_end = "a \\ at the end";
     let member = "a member the forms leave out";
     let range = "a range the forms leave out";
     let dash = "a - the forms leave out";
@@ -254,25 +294,30 @@ fn refusals() -> Vec<(&'static str, usize, &'static str)> {
         (r"\w", 0, not_given),
         (r"x\S", 1, not_given),
         (r"\1", 0, escape),
-        (r"\0", 0, escape),
-        (r"\x41", 0, escape),
+        (r"\101", 0, escape),
+        (r"a\cA", 1, escape),
+        (r"\x", 0, digits),
+        (r"\xg", 0, digits),
+        (r"é\u00e", 2, digits),
+        (r"\U0010FFF", 0, digits),
+        (r"\U0010FFFg", 0, digits),
+        (r"\ud800", 0, code),
+        (r"\udfff", 0, code),
+        (r"\x110000", 0, code),
+        (r"\U00110000", 0, code),
+        (r"\x100000041", 0, code),
         (r"\y", 0, BOUND_NOT_GIVEN),
         (r"a\Y", 1, BOUND_NOT_GIVEN),
         (r"\y+", 0, BOUND_NOT_GIVEN),
-        (r"\B", 0, escape),
-        (r"\b", 0, escape),
         (r"a\z", 1, escape),
         (r"\m", 0, BOUND_NOT_GIVEN),
         (r"(?:a|\M)", 5, BOUND_NOT_GIVEN),
-        (r"a\é", 1, escape),
-        (r"\ü", 0, escape),
-        ("a\\", 1, "a \\ at the end"),
+        ("a\\", 1, at_the_end),
         ("[[:alpha:]]", 1, not_given),
         ("[a[:upper:]]", 2, not_given),
         (r"[\d]", 1, not_given),
         (r"[^.\W]", 3, not_given),
         ("[[:alpha:]", 1, not_given),
-        ("[a[]", 2, member),
         ("[[:foo:]]", 1, member),
         ("[[:<:]]", 0, BOUND_NOT_GIVEN),
         ("a[[:>:]]", 1, BOUND_NOT_GIVEN),
@@ -284,27 +329,32 @@ fn refusals() -> Vec<(&'static str, usize, &'static str)> {
         ("[[:alpha]", 1, member),
         ("[[:ALPHA:]]", 1, member),
         ("[[::]]", 1, member),
-        (r"[\n]", 1, member),
-        (r"[\]]", 1, member),
         (r"[\y]", 1, member),
+        (r"[\1]", 1, escape),
+        (r"[a\cA]", 2, escape),
+        (r"[a\xg]", 2, digits),
+        (r"[\ud800]", 1, code),
         (r"[a\m]", 2, member),
         (r"[\Y]", 1, member),
         (r"[\A]", 1, member),
         (r"[a\Z]", 2, member),
-        ("[\\", 1, member),
-        ("[A-z]", 1, range),
+        ("[\\", 1, at_the_end),
+        // A range is refused at its first end, whatever its second is.
         ("[z-a]", 1, range),
-        ("[]-a]", 1, range),
         ("[a--]", 1, range),
-        ("[--a]", 1, range),
-        ("[---]", 1, range),
-        ("[+--]", 1, range),
-        ("[0-a]", 1, range),
-        ("[+-0]", 1, range),
+        ("[é-a]", 1, range),
+        ("[a-[]", 1, range),
+        (r"[\x7F-\x00]", 1, range),
+        (r"[xa-\y]", 2, range),
+        ("[a-[.z.]]", 1, member),
+        (r"[xa-\1]", 2, escape),
+        (r"[xa-\u00e]", 2, digits),
+        ("[xa-\\", 2, at_the_end),
         (r"[z-a\d]", 1, range),
         ("[z-a[:alpha:]]", 1, range),
         (r"[a-\d]", 1, range),
         ("[a-[:xdigit:]]", 1, range),
+        ("[a-[:digit:]]", 1, range),
         ("[a-c-e]", 4, dash),
         ("[0-9-a]", 4, dash),
         ("[a-b--]", 4, dash),
@@ -315,6 +365,8 @@ fn refusals() -> Vec<(&'static str, usize, &'static str)> {
         ("[", 0, unclosed_bracket),
         ("[^]", 0, unclosed_bracket),
         ("[a-", 0, unclosed_bracket),
+        ("[[", 0, unclosed_bracket),
+        (r"[\]", 0, unclosed_bracket),
         ("[[:xdigit:]", 0, unclosed_bracket),
         ("[a-]]", 4, character),
         ("[[:cntrl:]]x]", 12, character),
@@ -1288,6 +1340,110 @@ fn brackets() {
     assert_eq!(class("[ac]"), (vec![('a', 'a'), ('c', 'c')], false));
     assert_eq!(class("[d-fa-ec]"), (vec![('a', 'f')], false));
     assert_eq!(class("[a-ca-c]"), (vec![('a', 'c')], false));
+    // A range of any two characters in order, a `-` or a `]` by its place
+    // among its ends, and a plain `[`.
+    assert_eq!(class("[а-яё]"), (vec![('а', 'я'), ('ё', 'ё')], false));
+    assert_eq!(class("[+--]"), (vec![('+', '-')], false));
+    assert_eq!(class("[--/]"), (vec![('-', '/')], false));
+    assert_eq!(class("[---]"), (vec![('-', '-')], false));
+    assert_eq!(class("[^]-a]"), (vec![(']', 'a')], true));
+    assert_eq!(class("[[(]"), (vec![('(', '('), ('[', '[')], false));
+    assert_eq!(class("[[-a]"), (vec![('[', 'a')], false));
+    // A character escaped is that character and nothing more.
+    assert_eq!(
+        class(r"[a\-z]"),
+        (vec![('-', '-'), ('a', 'a'), ('z', 'z')], false)
+    );
+    assert_eq!(class(r"[\]a]"), (vec![(']', ']'), ('a', 'a')], false));
+    assert_eq!(class(r"[\^a]"), (vec![('^', '^'), ('a', 'a')], false));
+    assert_eq!(class(r"[\[\]\\]"), (vec![('[', ']')], false));
+    assert_eq!(class(r"[\--\x2f]"), (vec![('-', '/')], false));
+    // A range across the surrogates, which no string holds.
+    assert_eq!(
+        class(r"[\x00-\U0010FFFF]"),
+        (vec![('\0', char::MAX)], false)
+    );
+}
+
+/// Each escape of one character is that character, alone, in a bracket
+/// expression and as an end of a range; `\x` reads every digit that
+/// follows, up to 255, `\u` four and `\U` eight, and `\0` two digits more
+/// of base 8 at most.
+#[test]
+fn escapes_of_one_character() {
+    let long = |zeros| format!(r"\x{}41", "0".repeat(zeros));
+    for (escape, c) in [
+        (r"\a", '\u{7}'),
+        (r"\b", '\u{8}'),
+        (r"\B", '\\'),
+        (r"\e", '\u{1b}'),
+        (r"\f", '\u{c}'),
+        (r"\n", '\n'),
+        (r"\r", '\r'),
+        (r"\t", '\t'),
+        (r"\v", '\u{b}'),
+        (r"\x7", '\u{7}'),
+        (r"\x41", 'A'),
+        (r"\x41b", '\u{41b}'),
+        (r"\x1F600", '😀'),
+        (r"\x10fffF", char::MAX),
+        (long(253).as_str(), 'A'),
+        (r"\u00e9", 'é'),
+        (r"\U0001F600", '😀'),
+        (r"\0", '\0'),
+        (r"\01", '\u{1}'),
+        (r"\077", '?'),
+        (r"\.", '.'),
+        (r"\-", '-'),
+        (r"\ ", ' '),
+        (r"\é", 'é'),
+        (r"\😀", '😀'),
+    ] {
+        assert_eq!(parse(escape).unwrap().node, Node::Char(c), "{escape}");
+        let bracket = parse(&format!("[{escape}]")).unwrap().node;
+        assert_eq!(bracket, class_of(&[(c, c)], false), "{escape}");
+        let range = parse(&format!(r"[^{escape}-{escape}\U0010FFFF]"))
+            .unwrap()
+            .node;
+        let mut ranges = vec![(c, c), (char::MAX, char::MAX)];
+        ranges.dedup();
+        assert_eq!(range, class_of(&ranges, true), "{escape}");
+    }
+    // What the digits leave is read on its own.
+    for (pattern, c, rest) in [
+        (long(254).as_str(), '\u{4}', '1'),
+        (r"\x41g", 'A', 'g'),
+        (r"\u0041b", 'A', 'b'),
+        (r"\U000000411", 'A', '1'),
+        (r"\08", '\0', '8'),
+        (r"\0123", '\n', '3'),
+    ] {
+        assert_eq!(
+            parse(pattern).unwrap().node,
+            Node::Concat(vec![Node::Char(c), Node::Char(rest)]),
+            "{pattern}"
+        );
+    }
+}
+
+/// Two ways to write a set make one parsed pattern, so that the calls
+/// over strings are the same: a range and its characters written out, with
+/// regard to case and without it, and the characters of ASCII by their
+/// codes and by their name, with regard to case alone.
+#[test]
+fn one_set_one_parsed_pattern() {
+    let letters: String = ('а'..='я').chain(['ё']).collect();
+    let (range, spelled) = ("[а-яё]{5}", format!("[{letters}]{{5}}"));
+    assert_eq!(parse(range), parse(&spelled));
+    let rows = rows(range, simple);
+    let options = Options::new().case_insensitive(Cases::new(&rows).expect("ascending"));
+    let both = [range, &spelled].map(|pattern| parse_with(pattern, options).expect("taken"));
+    assert_eq!(both[0], both[1]);
+    assert_eq!(parse(r"[^\x00-\x7F]"), parse("[^[:ascii:]]"));
+    // Without regard to case a range gains the cases of its characters,
+    // and a class does not: by a Turkish `i`, whose upper case is `İ`.
+    assert_eq!(matching(r"[^\x00-\x7F]", turkish, "iİé"), "é");
+    assert_eq!(matching("[^[:ascii:]]", turkish, "iİé"), "İé");
 }
 
 #[test]
@@ -1679,20 +1835,30 @@ fn folded_by_unicode_simple_mappings() {
 
 /// `ǅ`, a letter of title case, is neither its lower case `ǆ` nor its
 /// upper case `Ǆ`: written alone or as a single member it does not match
-/// itself, and with `^` it matches itself alone. A range of it is beyond
-/// the forms, refused both ways.
+/// itself, and with `^` it matches itself alone. A range of it keeps it,
+/// beside its two cases.
 #[test]
 fn folded_title_case() {
     assert_eq!(matching("ǅ", simple, "ǅǆǄ"), "ǆǄ");
     assert_eq!(matching("[ǅ]", simple, "ǅǆǄ"), "ǆǄ");
     assert_eq!(matching("[^ǅ]", simple, "ǅǆǄ"), "ǅ");
     assert_eq!(matching("ǆ", simple, "ǅǆǄ"), "ǆǄ");
-    let range = (RefusalKind::Form, 1, "a range the forms leave out");
-    assert_eq!(verdict(refused("[ǅ-ǅ]")), range);
-    for without_groups in [false, true] {
-        let refusal = folded("[ǅ-ǅ]", simple, without_groups).unwrap_err();
-        assert_eq!(verdict(refusal), range);
-    }
+    assert_eq!(matching("[ǅ-ǅ]", simple, "ǅǆǄ"), "ǅǆǄ");
+    assert_eq!(matching("[^ǅ-ǅ]", simple, "ǅǆǄa"), "a");
+    assert_eq!(matching("[ǅ-ǅ]", ascii, "ǅǆǄ"), "ǅ");
+}
+
+/// A range beyond ASCII keeps its characters and gains the lower and the
+/// upper case of each, wherever they lie: of `[Ā-ſ]`, `ı`, `İ` and `ſ`
+/// have a case of ASCII.
+#[test]
+fn folded_ranges_beyond_ascii() {
+    assert_eq!(matching("[а-я]", simple, "аАяЯёЁ"), "аАяЯ");
+    assert_eq!(matching("[À-Þ]", simple, "àÀþÞÿŸ"), "àÀþÞ");
+    assert_eq!(matching("[à-ÿ]", simple, "àÀþÞÿŸ"), "àÀþÞÿŸ");
+    assert_eq!(matching("[Ā-ſ]", simple, "iIsSkKıİſ"), "iISıİſ");
+    assert_eq!(matching("[^Ā-ſ]", simple, "iIsSkKıİſ"), "skK");
+    assert_eq!(matching("[а-я]", ascii, "аАяЯ"), "ая");
 }
 
 /// By a Turkish collation of libc the upper case of `i` is `İ` and the
@@ -1767,6 +1933,24 @@ fn a_character_the_rows_lack() {
             (RefusalKind::Form, 2, "a quantifier after a quantifier")
         );
         assert_eq!(refusal("é**", &ascii_rows), (RefusalKind::Form, 0, lack));
+        // A range beyond ASCII, whichever of its characters the rows lack,
+        // its first and its last among them, though the rows hold others
+        // past both; and a character by its code.
+        let letters: Vec<_> = rows("[ϐ-ӿ]", simple);
+        assert!(Regex::with_options("x[а-я]", options(&letters)).is_ok());
+        let lacking = ['а', 'б', 'я'].map(|c| {
+            let rows = letters.iter().copied().filter(|row| row.0 != c);
+            rows.collect::<Vec<_>>()
+        });
+        for rows in &lacking {
+            assert_eq!(refusal("x[а-я]", rows), (RefusalKind::Form, 2, lack));
+        }
+        let lower = &ascii_rows[..usize::from(b'y')];
+        assert_eq!(refusal("[x-z]", lower), (RefusalKind::Form, 1, lack));
+        assert_eq!(
+            refusal(r"a\u00e9", &ascii_rows),
+            (RefusalKind::Form, 1, lack)
+        );
     }
 }
 
@@ -2021,8 +2205,8 @@ fn class_escapes() {
         around.node,
         class_of(&[('\0', '\u{4dff}'), ('\u{e000}', char::MAX)], false)
     );
-    // The other escapes of a letter stay refused, alone and inside.
-    for (pattern, place) in [(r"\x", 0), (r"\B", 0), (r"[\x]", 1), (r"[\n]", 1)] {
+    // The escapes the forms leave out stay refused, alone and inside.
+    for (pattern, place) in [(r"\x", 0), (r"\c", 0), (r"[\x]", 1), (r"[\z]", 1)] {
         let refusal = Regex::with_options(pattern, options).expect_err("refused");
         assert_eq!(refusal.kind(), RefusalKind::Form, "{pattern:?}");
         assert_eq!(refusal.place(), place, "{pattern:?}");
@@ -2406,8 +2590,8 @@ fn the_limit_of_ranges() {
     let mut with_a = vec![('a', 'a')];
     with_a.extend(&less);
     // `alnum` with `_` among its ranges, which `word` counts once more.
-    let mut with_underscore = vec![('_', '_')];
-    with_underscore.extend(&less);
+    let mut with_bnderscore = vec![('_', '_')];
+    with_bnderscore.extend(&less);
     let rows = rows("", ascii);
     let cases = Cases::new(&rows).expect("ascending");
     fn classes<'a>(digits: &'a [(char, char)], spaces: &'a [(char, char)]) -> Options<'a> {
@@ -2446,9 +2630,9 @@ fn the_limit_of_ranges() {
         // where `alnum` holds it and the join would hold the limit.
         taken(r"^x\w{0}$", alnum(&less));
         assert_eq!(refused(r"^\w$", alnum(&at_most)), limit(1));
-        assert_eq!(refused(r"^\w$", alnum(&with_underscore)), limit(1));
-        assert_eq!(refused("^[[:word:]]$", alnum(&with_underscore)), limit(2));
-        taken("^x[[:alnum:]]{0}$", alnum(&with_underscore));
+        assert_eq!(refused(r"^\w$", alnum(&with_bnderscore)), limit(1));
+        assert_eq!(refused("^[[:word:]]$", alnum(&with_bnderscore)), limit(2));
+        taken("^x[[:alnum:]]{0}$", alnum(&with_bnderscore));
         // Two classes: apart, and in a bracket expression joined after
         // each, refused at the one that passes the limit.
         taken(r"^x\d{0}\s{0}$", classes(&half, &other_half));
@@ -2473,6 +2657,45 @@ fn the_limit_of_ranges() {
         taken(&folded, Options::new());
         taken(&folded, Options::new().case_insensitive(cases));
     }
+}
+
+/// Without regard to case the cases of a range's characters count as the
+/// other ranges of its bracket expression: joined where they pass the
+/// limit, and refused at its `[` where they still do with those of the
+/// pattern before them.
+#[test]
+fn the_limit_of_ranges_folded() {
+    // `count` characters from U+10000, each with two cases of its own,
+    // apart from every other.
+    let scattered = |count: u32| -> Vec<(char, char, char)> {
+        let c = |code| char::from_u32(code).expect("a character");
+        (0..count)
+            .map(|at| (c(0x1_0000 + at), c(0x2_0000 + 4 * at), c(0x2_0002 + 4 * at)))
+            .collect()
+    };
+    let outcome = |pattern: String, rows: &[(char, char, char)]| {
+        let options = Options::new().case_insensitive(Cases::new(rows).expect("ascending"));
+        parse_with(&pattern, options).map(|_| ()).map_err(verdict)
+    };
+    let limit = |place| Err((RefusalKind::Limit, place, "ranges past 16 384"));
+    let half = MAX_RANGES as u32 / 2;
+    // The range and two cases for each of its characters: one range more
+    // than twice the characters.
+    let (within, past) = (scattered(half - 1), scattered(half));
+    let range = |rows: &[(char, char, char)]| format!("{}-{}", rows[0].0, rows[rows.len() - 1].0);
+    assert_eq!(outcome(format!("[{}]", range(&within)), &within), Ok(()));
+    assert_eq!(outcome(format!(".[{}]", range(&past)), &past), limit(1));
+    // Twice the same range joins into one.
+    let twice = format!("[{0}{0}]", range(&within));
+    assert_eq!(outcome(twice, &within), Ok(()));
+    // Beside the ranges before it: one fits, and two do not.
+    let after = |before: &str| format!("{before}[{}]", range(&within));
+    let with_b = [&[('b', 'b', 'b'), ('d', 'd', 'd')], &within[..]].concat();
+    assert_eq!(outcome(after("[b]"), &with_b), Ok(()));
+    // In one bracket, past the limit until the repeats join.
+    let repeated = format!("[b{0}{0}]", range(&within));
+    assert_eq!(outcome(repeated, &with_b), Ok(()));
+    assert_eq!(outcome(after("[bd]"), &with_b), limit(4));
 }
 
 /// A class of a caller's whose ranges pass the limit by far is refused
@@ -3553,5 +3776,127 @@ fn the_classes_of_unicode() {
         pinned.len(),
         found.len(),
         differ.join("\n")
+    );
+}
+
+/// The patterns of many ranges and of large sets past U+FFFF, the slowest
+/// found to compile: the range of every character and a range of 4 000
+/// written 330 times, the second without regard to case by a table of
+/// 4 128 rows, the most Tessera gives; 330 ranges of characters of four
+/// bytes; 35 wide ranges of them, and 70 characters scattered over their
+/// planes and complemented, under counts; and the small Cyrillic letters
+/// counted 255 times. Each is taken, `T`, or refused by the bounds of the
+/// automata, `R`, as pinned, with its groups and as a filter alike. No
+/// limit of the measure bounds them, as they name no class: the slowest
+/// takes some three times the tenth of a second the limits keep. With
+/// `--nocapture` it prints the time of each, of one try or, with
+/// `PG_REGEX_GATE_TIMES=1`, the median of nine, as the gate of the
+/// classes of Unicode does.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "run in a build that optimizes")]
+fn many_ranges() {
+    let timed = std::env::var("PG_REGEX_GATE_TIMES").is_ok_and(|value| value == "1");
+    let tries = if timed { 9 } else { 1 };
+    let c = |code| char::from_u32(code).expect("a character");
+    // `count` ranges from U+10001 on, `step` apart, each of `length`
+    // characters past its first.
+    let apart = |count: u32, step: u32, length: u32| -> String {
+        (0..count)
+            .map(|at| 0x1_0001 + at * step)
+            .map(|first| format!("{}-{}", c(first), c(first + length)))
+            .collect()
+    };
+    let (long, wide) = (0x10_0000 / 330, 0x10_0000 / 35);
+    let (four_bytes, planes) = (apart(330, long, 0x40), apart(35, wide, wide * 2 / 3));
+    let scattered: String = (0..70)
+        .map(|at| c(0x1_0001 + at * (0x10_0000 / 70)))
+        .collect();
+    let four_thousand = format!("{}-{}", c(0x100), c(0x100 + 3_999));
+    let table = rows(&format!("[{four_thousand}]"), simple);
+    assert_eq!(table.len(), 4_128);
+    let cases = Cases::new(&table).expect("ascending");
+    let mut found = Vec::new();
+    for (name, pattern, folded) in [
+        (
+            "every character ×330",
+            format!("[{}]", "\0-\u{10ffff}".repeat(330)),
+            false,
+        ),
+        (
+            "4 000 characters ×330 with i",
+            format!("[{}]", four_thousand.repeat(330)),
+            true,
+        ),
+        ("330 ranges", format!("[{four_bytes}]"), false),
+        ("330 ranges, ^", format!("[^{four_bytes}]"), false),
+        ("330 ranges {1,2}", format!("[{four_bytes}]{{1,2}}"), false),
+        ("330 ranges {1,9}", format!("[{four_bytes}]{{1,9}}"), false),
+        ("35 wide ranges {1,4}", format!("[{planes}]{{1,4}}"), false),
+        (
+            "35 wide ranges {1,12}",
+            format!("[{planes}]{{1,12}}"),
+            false,
+        ),
+        (
+            "35 wide ranges, ^ {1,12}",
+            format!("[^{planes}]{{1,12}}"),
+            false,
+        ),
+        (
+            "70 characters, ^ {1,6}",
+            format!("[^{scattered}]{{1,6}}"),
+            false,
+        ),
+        ("[а-яё]{1,255}", "[а-яё]{1,255}".into(), false),
+    ] {
+        for without_groups in [false, true] {
+            let mut options = Options::new().without_groups(without_groups);
+            if folded {
+                options = options.case_insensitive(cases);
+            }
+            let mut times = Vec::with_capacity(tries);
+            let mut last = None;
+            for _ in 0..tries {
+                let started = Instant::now();
+                let regex = Regex::with_options(&pattern, options);
+                times.push(started.elapsed());
+                last = Some(regex);
+            }
+            times.sort_unstable();
+            let code = match last.expect("one try at least") {
+                Ok(regex) => {
+                    assert!(regex.memory_usage() <= 5 << 20, "{name}");
+                    'T'
+                }
+                Err(refusal) => {
+                    assert_eq!(
+                        verdict(refusal),
+                        (RefusalKind::Limit, 0, PAST_MEMORY),
+                        "{name}"
+                    );
+                    'R'
+                }
+            };
+            let time = times[tries / 2].as_secs_f64() * 1e3;
+            println!("{name} | filter {without_groups} | {code} | {time:.2} ms");
+            found.push((name, code));
+        }
+    }
+    found.dedup();
+    assert_eq!(
+        found,
+        [
+            ("every character ×330", 'T'),
+            ("4 000 characters ×330 with i", 'T'),
+            ("330 ranges", 'T'),
+            ("330 ranges, ^", 'T'),
+            ("330 ranges {1,2}", 'T'),
+            ("330 ranges {1,9}", 'R'),
+            ("35 wide ranges {1,4}", 'T'),
+            ("35 wide ranges {1,12}", 'R'),
+            ("35 wide ranges, ^ {1,12}", 'T'),
+            ("70 characters, ^ {1,6}", 'T'),
+            ("[а-яё]{1,255}", 'T'),
+        ]
     );
 }

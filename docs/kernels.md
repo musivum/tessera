@@ -709,6 +709,18 @@ gives up, it does not promise: a row that lacks a literal every match
 begins with is answered by the search of that literal, as `фото` by
 `\yphoto\w*\y`.
 
+A range of a bracket expression runs by code points, from its first
+character to its last, whatever the collation, as in the core, and a
+character may be written by its code, `\x41`, `\u0430`: they read no
+fact of the collation either, so with regard to case the step gives the
+crate nothing for them. Without regard to case the crate needs the
+lower and the upper case of every character a pattern folds, those
+between the ends of a range among them. The step gives the cases of
+ASCII and of the characters the pattern's text holds, so the crate
+refuses, and the core's function computes, a pattern with a range past
+ASCII, such as `[а-я]`, or with a character past ASCII that only its
+code names, `\u00e9`.
+
 The crate reads the classes `\d`, `\s`, `\w` and their complements,
 alone and inside a bracket expression, and `[:name:]` inside one.
 `ascii`, `blank`, `cntrl` and `xdigit` are fixed, and the crate builds

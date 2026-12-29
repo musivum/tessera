@@ -3,22 +3,73 @@
 
 use proptest::prelude::*;
 
-use crate::model::Model;
+use crate::model::{Model, folded};
 use crate::{CallError, Captures, Cases, Class, Classes, Options, RefusalKind, Regex};
 
-/// The atoms of the patterns drawn: characters of one to four bytes and
-/// bracket expressions.
+/// The atoms of the patterns drawn: characters of one to four bytes,
+/// some by their codes, and bracket expressions, with ranges past ASCII
+/// and escapes among them, whose ends part the characters of [`text`].
 const ATOMS: &[&str] = &[
-    "a", "b", "é", "😀", ".", "[^a]", "[^é]", "[^😀]", "[ab]", "[a-c]", "\\.", "\\n",
+    "a",
+    "b",
+    "é",
+    "😀",
+    ".",
+    "[^a]",
+    "[^é]",
+    "[^😀]",
+    "[ab]",
+    "[a-c]",
+    "\\.",
+    "\\n",
+    r"\x62",
+    r"\u20ac",
+    "[à-€]",
+    "[^é-😀]",
+    r"[^\x00-\x7F]",
+    r"[\n.\]-a]",
+    r"[b-\u00E9]",
 ];
 
 /// The atoms of the patterns drawn without regard to case: letters of
 /// both cases and those whose cases leave them out or are of other
-/// lengths in bytes, as `ſ` and the Kelvin sign, ranges of both cases and
-/// bracket expressions with `^`.
+/// lengths in bytes, as `ſ` and the Kelvin sign, ranges of both cases,
+/// ranges past ASCII, some of whose cases lie outside them, and bracket
+/// expressions with `^`.
 const CASE_ATOMS: &[&str] = &[
-    "a", "A", "b", "é", "É", "s", "S", "ſ", "k", "\u{212a}", "ǅ", "σ", "ς", "Σ", "i", "I", "ı",
-    "İ", ".", "[^A]", "[^ſ]", "[aB]", "[a-c]", "[A-C]", "[ǅ]", "\\.",
+    "a",
+    "A",
+    "b",
+    "é",
+    "É",
+    "s",
+    "S",
+    "ſ",
+    "k",
+    "\u{212a}",
+    "ǅ",
+    "σ",
+    "ς",
+    "Σ",
+    "i",
+    "I",
+    "ı",
+    "İ",
+    ".",
+    "[^A]",
+    "[^ſ]",
+    "[aB]",
+    "[a-c]",
+    "[A-C]",
+    "[ǅ]",
+    "\\.",
+    "[ǅ-ǅ]",
+    "[à-þ]",
+    "[Ā-ſ]",
+    "[^Ā-ſ]",
+    "[α-ω]",
+    r"[^\x00-\x7F]",
+    r"[\x4B-\]]",
 ];
 
 /// The atoms of the patterns drawn with classes: the class escapes and
@@ -279,13 +330,9 @@ pub(crate) fn turkish(c: char) -> (char, char) {
 }
 
 /// The rows a caller gives to compile `pattern` without regard to case
-/// by `case`: those of the pattern's characters and of ASCII but U+0000,
-/// ascending.
+/// by `case`: those of the characters [`folded`] gathers, ascending.
 pub(crate) fn rows(pattern: &str, case: fn(char) -> (char, char)) -> Vec<(char, char, char)> {
-    let mut chars: Vec<char> = pattern.chars().chain('\u{1}'..='\u{7f}').collect();
-    chars.sort_unstable();
-    chars.dedup();
-    chars
+    folded(pattern)
         .into_iter()
         .map(|c| {
             let (lower, upper) = case(c);

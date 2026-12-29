@@ -221,6 +221,60 @@ pub fn taken() -> Vec<(&'static str, Vec<String>)> {
         // A quantified group that holds a constraint.
         ("(?:^a)*b", strings(&["ab", "aab", "b", "xab"])),
         ("x(?:$|y)+", strings(&["x", "xy", "xyy", "xa"])),
+        // Ranges of any two characters: beyond ASCII, across the kinds of
+        // ASCII, of every character, and with the surrogates between.
+        ("[а-яё]+", strings(&["слово ёж", "СЛОВО", "word", "aяb"])),
+        ("[À-ÿ]", strings(&["é", "×", "e", "Ā", "¿"])),
+        ("[A-z]", strings(&["a", "Z", "_", "[", "5", "é"])),
+        ("[^ -~]", strings(&["abc é", "\t", "\u{7f}", " ", "~"])),
+        (r"[\x00-\U0010FFFF]", strings(&["a", "é", "😀", ""])),
+        // Escapes of one character as members and as ends of a range, and
+        // the characters whose meaning hangs on their place.
+        (r"[\[\]]", strings(&["a[0]", "]", "\\", "a"])),
+        (r"[a\-z]", strings(&["a", "-", "z", "b"])),
+        (r"[\n\t ]", strings(&["a b", "a\tb", "\n", "nt"])),
+        (r"[\^a]+", strings(&["a^", "b", "\\"])),
+        (r"[^\]]", strings(&["]", "a", "\\"])),
+        (r"[\]-a]+", strings(&["]^_`ab", "\\", "-"])),
+        (r"[\x5d-a]+", strings(&["]^_`ab", "\\", "-"])),
+        ("[]-a]+", strings(&["]^_`ab", "\\", "-"])),
+        ("[+--]", strings(&["+", ",", "-", ".", "*"])),
+        ("[--/]", strings(&["-", ".", "/", ",", "0"])),
+        ("[[(]", strings(&["x(1)", "[", "]", ")"])),
+        ("[[-a]+", strings(&["[]^_`ab", "\\]", "Z"])),
+        (r"[\b]", strings(&["\u{8}", "b", "\\"])),
+        // Characters by their codes: `\x` and `\0` read each digit that
+        // follows, the first up to 255 of them, `\u` and `\U` as many as
+        // they name.
+        (r"\x41", strings(&["A", "x41", "a"])),
+        (r"\x41b", strings(&["\u{41b}", "Ab", "A"])),
+        (r"\u0041b", strings(&["Ab", "\u{41b}", "A"])),
+        (r"\u00e9", strings(&["é", "e", "É"])),
+        (r"\U0001F600", strings(&["a😀", "😁"])),
+        (r"\0", strings(&["0", "\\0", ""])),
+        (r"\012", strings(&["\n", "\u{1}2", "12"])),
+        (r"\0123", strings(&["\n3", "S", "\u{1}23"])),
+        (
+            concat!(
+                r"\x",
+                "00000000000000000000000000000000000000000000000000",
+                "00000000000000000000000000000000000000000000000000",
+                "00000000000000000000000000000000000000000000000000",
+                "00000000000000000000000000000000000000000000000000",
+                "00000000000000000000000000000000000000000000000000",
+                "000414"
+            ),
+            strings(&["A4", "\u{414}", "A"]),
+        ),
+        // The other escapes of one character, each against its own and its
+        // letter: `\b` is a backspace, not a bound of a word.
+        (r"\a", strings(&["\u{7}", "a"])),
+        (r"\B", strings(&["\\", "B", "a b"])),
+        (r"\e", strings(&["\u{1b}", "e"])),
+        (r"\f", strings(&["\u{c}", "f"])),
+        (r"\v", strings(&["\u{b}", "v"])),
+        (r"\é", strings(&["é", "\\é", "e"])),
+        (r"\bword\b", strings(&["\u{8}word\u{8}", " word ", "word"])),
     ]
 }
 
@@ -266,6 +320,24 @@ pub const REFUSED: &[&str] = &[
     "(?i)a",
     "***=a",
     "a{01}",
+    r"\x",
+    r"\xg",
+    r"\u00e",
+    r"\U0010FFF",
+    r"\ud800",
+    r"\x110000",
+    r"\x100000041",
+    r"\cA",
+    r"\1",
+    r"\101",
+    r"[\1]",
+    "[z-a]",
+    r"[\x7F-\x00]",
+    "[a-c-e]",
+    "[a-[:digit:]]",
+    "[a-[.z.]]",
+    "[[.a.]]",
+    "[[=a=]]",
 ];
 
 /// The collations the worlds of case and the list without regard to case
@@ -285,9 +357,10 @@ const LETTERS: &[&str] = &[
 /// The patterns matched without regard to case under each of
 /// [`COLLATIONS`], each with its strings: Q29's pattern in capitals over
 /// addresses of both cases, `google` over words of mixed case, ranges and
-/// a bracket expression with `^` against both cases, single letters
-/// against [`LETTERS`], and a word whose literals of every case pass the
-/// crate's 64.
+/// a bracket expression with `^` against both cases, ranges beyond ASCII,
+/// one whose cases lie in ASCII and one that holds ASCII left out among
+/// them, single letters and the range of `ǅ` alone against [`LETTERS`],
+/// and a word whose literals of every case pass the crate's 64.
 pub fn case_insensitive() -> Vec<(&'static str, Vec<String>)> {
     let mut list = vec![
         (
@@ -321,19 +394,43 @@ pub fn case_insensitive() -> Vec<(&'static str, Vec<String>)> {
                 "wikipedi",
             ]),
         ),
+        (
+            "[а-яё]+",
+            strings(&["слово", "СЛОВО", "Ёж", "word", "ѐ", "Ѐ"]),
+        ),
+        ("[À-ÿ]+", strings(&["éÉ", "ÿ", "Ÿ", "ß", "ẞ", "×", "e"])),
     ];
     for letter in [
-        "k", "\u{212A}", "s", "ſ", "i", "I", "ı", "İ", "é", "É", "ǅ", "[ǅ]", "σ", "ς", "Σ",
+        "k",
+        "\u{212A}",
+        "s",
+        "ſ",
+        "i",
+        "I",
+        "ı",
+        "İ",
+        "é",
+        "É",
+        "ǅ",
+        "[ǅ]",
+        "[ǅ-ǅ]",
+        "[Ā-ſ]",
+        r"[^\x00-\x7F]",
+        "[^[:ascii:]]",
+        "σ",
+        "ς",
+        "Σ",
     ] {
         list.push((letter, strings(LETTERS)));
     }
     list
 }
 
-/// A pattern the crate refuses without regard to case, a written range
-/// beyond its ranges of ASCII, with its strings: PostgreSQL's answers are
-/// kept for the change that takes such ranges.
-pub const CASE_REFUSED: (&str, &[&str]) = ("[ǅ-ǅ]", &["ǅ", "ǆ", "Ǆ", "a"]);
+/// A pattern the crate refuses without regard to case, a range beyond
+/// ASCII by its codes, most of whose characters the rows lack, as those of
+/// Tessera's step do, with its strings: PostgreSQL's answers are kept for
+/// the change that gives their cases.
+pub const CASE_REFUSED: (&str, &[&str]) = (r"[\u0561-\u0586]", &["ա", "Ա", "և", "a"]);
 
 /// The letters each of `[[:upper:]]` and `[[:lower:]]` is matched against
 /// without regard to case, which reads both as `[[:alpha:]]`: letters of
@@ -627,7 +724,8 @@ pub const EVERY_BOUND: &[&str] = &["X"];
 /// tied by `^` or `$`, Q29's patterns over two addresses, and digits
 /// among letters; and the anchors anywhere: the trim, `^` and `$` alone,
 /// a search past the first character, where `^` holds nowhere, an empty
-/// part before `^`, and an empty match of `$` right after a match.
+/// part before `^`, and an empty match of `$` right after a match; and the
+/// characters beyond ASCII, every one of them and runs of a range.
 pub fn every() -> Vec<(&'static str, Vec<(String, i32)>)> {
     let all = |list: &[&str]| every_start(&strings(list));
     // Two addresses, apart by a space and by a newline, from the first
@@ -699,6 +797,11 @@ pub fn every() -> Vec<(&'static str, Vec<(String, i32)>)> {
         ("(^|/)x", all(&["x/x", "/x/x"])),
         (r"x*^\w+", from(&["abab"], 3)),
         ("(,|$)", from(&["a,b,", "a,b"], 1)),
+        (
+            r"[^\x00-\x7F]",
+            from(&["naïve café", "日本 ok 😀", "ascii", ""], 1),
+        ),
+        ("([а-яё]+)", from(&["раз, два ёж", "Раз one"], 1)),
     ]
 }
 
@@ -764,7 +867,8 @@ mod tests {
         for (pattern, _) in case_insensitive() {
             assert!(recognize(pattern, false).is_some(), "{pattern:?}");
         }
-        assert!(!recognize_without_groups(CASE_REFUSED.0, false));
+        // Of the forms: refused for the cases its caller lacks.
+        assert!(recognize(CASE_REFUSED.0, false).is_some());
         for (pattern, strings, _) in with_classes() {
             assert!(recognize(pattern, true).is_some(), "{pattern:?}");
             assert!(strings.iter().all(|s| !s.contains('\0')), "{pattern:?}");
