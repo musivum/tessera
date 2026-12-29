@@ -11,7 +11,7 @@
 
 ## 2. The forms
 
-- [ ] 2.1 `bench/pg/regexp.sql` gains the three cases and the three
+- [x] 2.1 `bench/pg/regexp.sql` gains the three cases and the three
       twins of the measurement plan, and `bench/pg/README.md` describes
       them. No code changes: this commit is the base of the count.
       Check: on a local cluster each new case run once with `EXPLAIN

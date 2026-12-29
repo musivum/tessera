@@ -11,9 +11,12 @@
 -- same characters written out, or the same case under "C"; constraints,
 -- ^ and $ beside a | or in a group, \A and \Z and the bounds of a word,
 -- each case naming its collation but regexp_q29_az, beside a twin: the
--- same work by patterns the crate takes, or the same case under "C"; and
--- guards whose pattern the crate pg-regex refuses, or whose flags Tessera
--- leaves to the core, which the core's function computes in every mode.
+-- same work by patterns the crate takes, or the same case under "C";
+-- ranges of characters beyond ASCII and by their codes, each case naming
+-- its collation, beside a twin: the same set by a class or written out;
+-- and guards whose pattern the crate pg-regex refuses, or whose flags
+-- Tessera leaves to the core, which the core's function computes in every
+-- mode.
 -- A ratio below one is the win. A whole run at the default repetitions
 -- passes five minutes: a count runs the family by groups of cases (CASES
 -- of run.sh), each within five minutes, and a whole run needs fewer
@@ -415,6 +418,28 @@ SELECT pg_temp.measure_pair('regexp_q29_az',
     $q$SELECT count(*) FROM (SELECT regexp_replace(u, '\Ahttps?://(?:www\.)?([^/]+)/.*\Z', '\1') AS k,
                                     count(*)
                              FROM bench_regexp GROUP BY 1) AS g$q$, :repetitions);
+-- Ranges, each case naming its collation, over the strings of many
+-- scripts, beside a twin whose set the crate knows written another way.
+-- The characters beyond ASCII removed by g, by the codes of a range, its
+-- twin regexp_ascii_named_g.
+SELECT pg_temp.measure_pair('regexp_ascii_g',
+    $q$SELECT max(regexp_replace(s COLLATE "C", '[^\x00-\x7F]', '', 'g')) FROM bench_regexp_scripts$q$, :repetitions);
+-- The same set by the class of ASCII.
+SELECT pg_temp.measure_pair('regexp_ascii_named_g',
+    $q$SELECT max(regexp_replace(s COLLATE "C", '[^[:ascii:]]', '', 'g')) FROM bench_regexp_scripts$q$, :repetitions);
+-- Five small Cyrillic letters running, by a range, its twin
+-- regexp_range_spelled.
+SELECT pg_temp.measure_pair('regexp_range',
+    $q$SELECT count(*) FROM bench_regexp_scripts WHERE s COLLATE "C" ~ '[а-яё]{5}'$q$, :repetitions);
+-- The same 33 letters written out.
+SELECT pg_temp.measure_pair('regexp_range_spelled',
+    $q$SELECT count(*) FROM bench_regexp_scripts WHERE s COLLATE "C" ~ '[абвгдежзийклмнопрстуфхцчшщъыьэюяё]{5}'$q$, :repetitions);
+-- The two without regard to case under pg_c_utf8, whose cases go past
+-- ASCII, the range's twin regexp_ci_range_spelled.
+SELECT pg_temp.measure_pair('regexp_ci_range',
+    $q$SELECT count(*) FROM bench_regexp_scripts WHERE s COLLATE "pg_c_utf8" ~* '[а-яё]{5}'$q$, :repetitions);
+SELECT pg_temp.measure_pair('regexp_ci_range_spelled',
+    $q$SELECT count(*) FROM bench_regexp_scripts WHERE s COLLATE "pg_c_utf8" ~* '[абвгдежзийклмнопрстуфхцчшщъыьэюяё]{5}'$q$, :repetitions);
 
 \copy timings TO 'timings.csv' CSV HEADER
 
@@ -450,7 +475,9 @@ FROM unnest(ARRAY['regexp_q29', 'regexp_host', 'regexp_digits', 'regexp_turns', 
                   'regexp_trim_url_g', 'regexp_trim_url_twice', 'regexp_trim_utf8_g',
                   'regexp_word_bound', 'regexp_word_bound_utf8', 'regexp_word_bound_scripts',
                   'regexp_word_bound_absent', 'regexp_word_absent', 'regexp_anchor_branch',
-                  'regexp_slash_www', 'regexp_q29_az']) AS name
+                  'regexp_slash_www', 'regexp_q29_az', 'regexp_ascii_g',
+                  'regexp_ascii_named_g', 'regexp_range', 'regexp_range_spelled',
+                  'regexp_ci_range', 'regexp_ci_range_spelled']) AS name
 WHERE name ~ coalesce(nullif(current_setting('bench.cases', true), ''), '.') \gexec
 SET tessera.enable = off;
 SELECT format('EXPLAIN (ANALYZE, VERBOSE, COSTS OFF, TIMING OFF, SUMMARY OFF, BUFFERS OFF) EXECUTE off_%s', name)
@@ -471,7 +498,9 @@ FROM unnest(ARRAY['regexp_q29', 'regexp_host', 'regexp_digits', 'regexp_turns', 
                   'regexp_trim_url_g', 'regexp_trim_url_twice', 'regexp_trim_utf8_g',
                   'regexp_word_bound', 'regexp_word_bound_utf8', 'regexp_word_bound_scripts',
                   'regexp_word_bound_absent', 'regexp_word_absent', 'regexp_anchor_branch',
-                  'regexp_slash_www', 'regexp_q29_az']) AS name
+                  'regexp_slash_www', 'regexp_q29_az', 'regexp_ascii_g',
+                  'regexp_ascii_named_g', 'regexp_range', 'regexp_range_spelled',
+                  'regexp_ci_range', 'regexp_ci_range_spelled']) AS name
 WHERE name ~ coalesce(nullif(current_setting('bench.cases', true), ''), '.') \gexec
 \o
 DEALLOCATE ALL;
