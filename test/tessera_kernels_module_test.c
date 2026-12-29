@@ -53,6 +53,7 @@ PG_FUNCTION_INFO_V1(tessera_test_kernels_module_regexp_forms);
 PG_FUNCTION_INFO_V1(tessera_test_kernels_module_regexp_crate_rows);
 PG_FUNCTION_INFO_V1(tessera_test_kernels_module_regexp_given_up);
 PG_FUNCTION_INFO_V1(tessera_test_kernels_module_regexp_case);
+PG_FUNCTION_INFO_V1(tessera_test_kernels_module_regexp_ranges);
 PG_FUNCTION_INFO_V1(tessera_test_kernels_module_regexp_turkish);
 PG_FUNCTION_INFO_V1(tessera_test_kernels_module_regexp_classes);
 PG_FUNCTION_INFO_V1(tessera_test_kernels_module_regexp_class_ranges);
@@ -2947,6 +2948,20 @@ regexp_case_call(const TessFunction *function, const RegexpColumn *c, bool bytes
 	return after[REGEXP_CRATE_ROWS] - before[REGEXP_CRATE_ROWS];
 }
 
+/* The words in turn in the rows 8, 18 and so on of the column c. */
+static void
+regexp_case_words(RegexpColumn *c, const char *const *words, int nwords)
+{
+	for (int row = 8, k = 0; row < REGEXP_ROWS; row += 10, k++)
+	{
+		text	   *value = cstring_to_text(words[k % nwords]);
+
+		c->values[row] = PointerGetDatum(value);
+		c->data[row] = VARDATA(value);
+		c->lengths[row] = VARSIZE(value) - VARHDRSZ;
+	}
+}
+
 /*
  * The scenario "The rows the crate computes under a collation" of
  * regexp-functions, the case in the contract's rule "The crate computes a
@@ -3001,14 +3016,7 @@ tessera_test_kernels_module_regexp_case(PG_FUNCTION_ARGS)
 	Oid			turkish;
 
 	init_regexp_column(&c);
-	for (int row = 8, k = 0; row < REGEXP_ROWS; row += 10, k++)
-	{
-		text	   *value = cstring_to_text(words[k % lengthof(words)]);
-
-		c.values[row] = PointerGetDatum(value);
-		c.data[row] = VARDATA(value);
-		c.lengths[row] = VARSIZE(value) - VARHDRSZ;
-	}
+	regexp_case_words(&c, words, lengthof(words));
 	for (int k = 0; k < lengthof(collations); k++)
 	{
 		Oid			collation = regexp_case_collation(collations[k].name, collations[k].locale);
@@ -3049,6 +3057,159 @@ tessera_test_kernels_module_regexp_case(PG_FUNCTION_ARGS)
 	turkish = regexp_case_collation("kernels_tr", "tr_TR.UTF-8");
 	if (OidIsValid(turkish))
 		regexp_case_table(turkish, "kernels_tr", true);
+	PG_RETURN_BOOL(true);
+}
+
+/*
+ * The table of cases of pattern under collation, one that maps a string a
+ * character at a time: ASCII and `beyond` characters more, ascending, each
+ * with the case the core's lower() and upper() give it.
+ */
+static void
+regexp_range_table(Oid collation, const char *name, const char *pattern, Size beyond)
+{
+	uint32		(*rows)[3];
+	Size		nrows = 0;
+	StringInfoData characters;
+	Datum		all;
+
+	if (!regexp_cases(collation, pattern, &rows, &nrows) || nrows != 128 + beyond ||
+		rows[0][0] != 0 || rows[127][0] != 127)
+		elog(ERROR, "regexp test: under %s the table of cases of %s has %zu rows", name, pattern,
+			 nrows);
+	initStringInfo(&characters);
+	for (Size i = 1; i < nrows; i++)
+	{
+		unsigned char utf8[MAX_MULTIBYTE_CHAR_LEN];
+
+		if (rows[i][0] <= rows[i - 1][0])
+			elog(ERROR, "regexp test: under %s the table of cases of %s does not ascend", name,
+				 pattern);
+		unicode_to_utf8(rows[i][0], utf8);
+		appendBinaryStringInfo(&characters, (char *) utf8, pg_utf_mblen(utf8));
+	}
+	all = PointerGetDatum(cstring_to_text_with_len(characters.data, characters.len));
+	for (int k = 1; k < 3; k++)
+	{
+		const char *cased = TextDatumGetCString(DirectFunctionCall1Coll(k == 1 ? lower : upper,
+																		collation, all));
+		const unsigned char *at = (const unsigned char *) cased;
+
+		for (Size i = 1; i < nrows; i++, at += pg_utf_mblen(at))
+			if (utf8_to_unicode(at) != rows[i][k])
+				elog(ERROR, "regexp test: under %s U+%04X of the table of %s has the case U+%04X, "
+					 "and the core gives U+%04X", name, rows[i][0], pattern, rows[i][k],
+					 utf8_to_unicode(at));
+	}
+	pfree(rows);
+}
+
+/*
+ * The step of each function by pattern under collation, with regard to
+ * case or without it, over the column c once as Datum values, whose rows
+ * the core computes first, and then in both forms, every row against the
+ * core's function: the crate computes each row, or, where it refuses the
+ * pattern, none.
+ */
+static void
+regexp_range_calls(const RegexpColumn *c, Oid collation, const char *name, const char *pattern,
+				   bool insensitive, bool taken)
+{
+	static const Oid filters[2][4] = {
+		{F_TEXTREGEXEQ, F_TEXTREGEXNE, F_BPCHARREGEXEQ, F_BPCHARREGEXNE},
+		{F_TEXTICREGEXEQ, F_TEXTICREGEXNE, F_BPCHARICREGEXEQ, F_BPCHARICREGEXNE},
+	};
+	const TessFunction *like = regexp_filter_function(F_REGEXP_LIKE_TEXT_TEXT_TEXT);
+	const TessFunction *match = regexp_match_function(F_REGEXP_MATCH_TEXT_TEXT_TEXT);
+	const TessFunction *substring = regexp_match_function(F_SUBSTRING_TEXT_TEXT);
+	const TessFunction *replace = registry()->find(F_REGEXP_REPLACE_TEXT_TEXT_TEXT_TEXT);
+	Datum		matched[3] = {0, CStringGetTextDatum(pattern),
+	CStringGetTextDatum(insensitive ? "i" : "c")};
+	Datum		replaced[4] = {0, matched[1], CStringGetTextDatum("<\\&>"),
+	CStringGetTextDatum(insensitive ? "gi" : "g")};
+	int			one = 1;
+	int64		rows = 0;
+	int			calls = 0;
+
+	regexp_case_call(like, c, false, collation, matched, 3, NULL);
+	regexp_case_call(match, c, false, collation, matched, 3, NULL);
+	regexp_case_call(replace, c, false, collation, replaced, 4, NULL);
+	for (int bytes = 0; bytes < 2; bytes++)
+	{
+		for (int f = 0; f < lengthof(filters[0]); f++)
+			rows += regexp_case_call(regexp_filter_function(filters[insensitive][f]), c, bytes,
+									 collation, matched, 2, NULL);
+		rows += regexp_case_call(like, c, bytes, collation, matched, 3, NULL);
+		rows += regexp_case_call(match, c, bytes, collation, matched, 3, NULL);
+		rows += regexp_case_call(match, c, bytes, collation, matched, 4, &one);
+		rows += regexp_case_call(replace, c, bytes, collation, replaced, 4, NULL);
+		calls += lengthof(filters[0]) + 4;
+		/* substring takes no flags. */
+		if (!insensitive)
+		{
+			rows += regexp_case_call(substring, c, bytes, collation, matched, 2, NULL);
+			calls++;
+		}
+	}
+	if (rows != (taken ? calls * REGEXP_COMPUTED : 0))
+		elog(ERROR, "regexp test: under %s, %s: %lld rows by the crate of %d calls", name, pattern,
+			 (long long) rows, calls);
+}
+
+/*
+ * The scenario "The rows the crate computes with ranges and codes": under
+ * "C" and pg_c_utf8, the step of each function by patterns with ranges
+ * beyond ASCII and codes, with regard to case, where the crate computes
+ * every row, and without it, where it does so as long as the characters of
+ * the pattern and its ranges fit the table of cases, whose rows are held
+ * against the core's cases.
+ */
+Datum
+tessera_test_kernels_module_regexp_ranges(PG_FUNCTION_ARGS)
+{
+	static const char *const words[] = {"СЛОВО Ёж", "Été ÿ×÷", "中文 Abc", "é É ā Ā ſ", "\x7f\xc2\x80"};
+	static const char *const collations[] = {"C", "pg_c_utf8"};
+	static const char *const sensitive[] = {"[^\\x00-\\x7F]", "[а-яё]+", "[一-鿿]", "[\\u0430-\\u044F]"};
+	static const struct
+	{
+		const char *pattern;
+		/* The rows of its table past ASCII. */
+		Size		beyond;
+		bool		taken;
+	}			insensitive[] = {
+		{"[^\\x00-\\x7F]", 0, true},
+		{"[а-яё]+", 33, true},
+		{"[а-\\я]", 32, true},
+		/* Twenty times the 256 of Cyrillic. */
+		{"[Ѐ-ӿЀ-ӿЀ-ӿЀ-ӿЀ-ӿЀ-ӿЀ-ӿЀ-ӿЀ-ӿЀ-ӿ"
+		"Ѐ-ӿЀ-ӿЀ-ӿЀ-ӿЀ-ӿЀ-ӿЀ-ӿЀ-ӿЀ-ӿЀ-ӿ]", 256, true},
+		/* U+D7F0 to U+E010, across the surrogates. */
+		{"[\xed\x9f\xb0-\xee\x80\x90]", 33, true},
+		/* U+0080 to U+101F, which fill the table, and to U+1020. */
+		{"[\xc2\x80-\xe1\x80\x9f]", 4000, true},
+		{"[\xc2\x80-\xe1\x80\xa0]", 2, false},
+		{"[一-鿿]", 2, false},
+		{"\\u00e9", 0, false},
+	};
+	RegexpColumn c;
+
+	StaticAssertStmt(4000 + 128 == TESS_REGEX_CASES_MAX, "a range fills the table of cases");
+	init_regexp_column(&c);
+	regexp_case_words(&c, words, lengthof(words));
+	for (int k = 0; k < lengthof(collations); k++)
+	{
+		Oid			collation = regexp_case_collation(collations[k], NULL);
+
+		for (int p = 0; p < lengthof(sensitive); p++)
+			regexp_range_calls(&c, collation, collations[k], sensitive[p], false, true);
+		for (int p = 0; p < lengthof(insensitive); p++)
+		{
+			regexp_range_table(collation, collations[k], insensitive[p].pattern,
+							   insensitive[p].beyond);
+			regexp_range_calls(&c, collation, collations[k], insensitive[p].pattern, true,
+							   insensitive[p].taken);
+		}
+	}
 	PG_RETURN_BOOL(true);
 }
 

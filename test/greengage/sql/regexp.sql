@@ -86,3 +86,5 @@ SELECT tess_same_rows('SELECT k, regexp_match(t, ''([а-яё]+) *([^\x00-\x7F]*)
 SELECT tess_same_rows('SELECT k, regexp_replace(t, ''[\[\]\\-]'', ''#'', ''g'') FROM rx_brackets');
 SELECT tess_same_rows('SELECT k, regexp_replace(t, ''[+--]'', ''#'', ''g'') FROM rx_brackets');
 SELECT tess_same_rows('SELECT k, regexp_match(t, ''\x41b'') FROM rx_brackets');
+-- A range beyond ASCII without regard to case: its characters' cases.
+SELECT tess_same_rows('SELECT k, t FROM rx_brackets WHERE t ~* ''[а-я]+''');

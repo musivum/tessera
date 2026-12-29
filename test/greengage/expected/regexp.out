@@ -205,3 +205,10 @@ SELECT tess_same_rows('SELECT k, regexp_match(t, ''\x41b'') FROM rx_brackets');
  1300 rows by TessHeapScan
 (1 row)
 
+-- A range beyond ASCII without regard to case: its characters' cases.
+SELECT tess_same_rows('SELECT k, t FROM rx_brackets WHERE t ~* ''[а-я]+''');
+            tess_same_rows            
+--------------------------------------
+ 300 rows by TessFilter, TessHeapScan
+(1 row)
+

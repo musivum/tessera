@@ -176,7 +176,7 @@ typedef struct ColumnGen
 static const char *const column_words[] = {
 	"", "слово ёж ПРИВЕТ", "Été café naïve", "[a](b)\\c", "tab\there\n\nend",
 	"日本語 ok 😀", "ΩΜΕΓΑ λόγος", "plain ascii ~", "http://www.пример.рф/путь",
-	"ÿ×÷ß", "] [-"
+	"ÿ×÷ß", "] [-", "Āā ſıİ s"
 };
 
 /* The rows of a table, taken group by group. */

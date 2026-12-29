@@ -70,7 +70,7 @@
       timed as `the_classes_of_unicode` documents: a compiling or a
       refusal past 90 ms that decision 4 does not name is a stop for
       them
-- [ ] 2.3 The step gives the cases of a range. In `kernels/regexp.c`
+- [x] 2.3 The step gives the cases of a range. In `kernels/regexp.c`
       `regex_cases` notes the ranges beyond ASCII, joins them with ASCII
       and the pattern's own characters, and gives each character a row
       where all of them fit `TESS_REGEX_CASES_MAX`, and today's rows

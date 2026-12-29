@@ -41,7 +41,11 @@ requirement "regexp_replace in batches" states.
   `[一-鿿]`, under those collations, the database's default and a Turkish
   collation of libc that the suite makes where the machine has one
 - **THEN** their results are those of the core
-- **Verified by:** pending
+- **Verified by:**
+  `test/sql/types.sql::-- spec: regexp-functions/Ranges and codes
+  without regard to case`;
+  `test/sql/source_scan.sql::-- spec: regexp-functions/Ranges and codes
+  without regard to case`
 
 #### Scenario: The rows the crate computes with ranges and codes
 - **WHEN** the kernels' test module calls the step of each function over
@@ -58,7 +62,9 @@ requirement "regexp_replace in batches" states.
   the range that fills the table; the core's function computes the rows
   of the last three, whose table holds the pattern's own characters and
   ASCII alone
-- **Verified by:** pending
+- **Verified by:**
+  `test/sql/kernels_module.sql::-- spec: regexp-functions/The rows the
+  crate computes with ranges and codes`
 
 #### Scenario: The core's errors of a range and a code
 - **WHEN** a query computes `regexp_replace` and filters by `~` with
