@@ -140,12 +140,12 @@ pub const WORDS_ROWS: u32 = 3000;
 
 /// A word of the table of strings: cases, accents whole and combining, a
 /// character of a script of three bytes, one of four, LIKE's own
-/// characters, and a word for each of the letters whose cases differ in
-/// Turkish, `i`, `ı`, `I` and `İ`.
+/// characters, a word for each of the letters whose cases differ in
+/// Turkish, `i`, `ı`, `I` and `İ`, and one of Cyrillic in both cases.
 const WORD: &str = "(ARRAY['apple', 'Apple', 'APPLE', 'caf\u{e9}', 'CAF\u{c9}', 'cafe\u{301}', \
      'stra\u{df}e', 'STRASSE', 'na\u{ef}ve', '\u{65e5}\u{672c}', '\u{65e5}\u{672c}\u{8a9e}', \
      '\u{1f600}', '\u{20ac}uro', 'zzz', 'a%b', '_', 'iki', '\u{131}l\u{131}k', 'IRMAK', \
-     '\u{130}ZM\u{130}R'])[1 + floor(random() * 20)::int]";
+     '\u{130}ZM\u{130}R', '\u{401}\u{43b}\u{43a}\u{430}'])[1 + floor(random() * 21)::int]";
 
 /// A value of a column: NULL with `nulls`, an edge with `edges`, otherwise
 /// `common`; each expression calls `random()` afresh, left to right.

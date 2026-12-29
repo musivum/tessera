@@ -86,7 +86,7 @@
       EXTRA_REGRESS_OPTS="--temp-instance=$PWD/test/tmp_check"` on
       master, 19 and 18; the suite `regexp` of Greengage;
       `.github/scripts/check-specs.sh`
-- [ ] 2.4 The comparisons past the corpus: the live comparison of
+- [x] 2.4 The comparisons past the corpus: the live comparison of
       `pg-regex-check` draws ranges beyond ASCII and escapes, with the
       cases of every character of a drawn range; `tessera-crosscheck`
       gains `[^\x00-\x7F]`, `[а-яё]+`, `[À-ÿ]+`, `[\[\]%]` and

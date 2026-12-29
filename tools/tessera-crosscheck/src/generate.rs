@@ -64,7 +64,7 @@ const REGEXP_COLLATIONS: [&str; 5] = ["C", "pg_c_utf8", "lc", "und-x-icu", "tr"]
 /// class's characters from the collation: of ASCII alone under C, and
 /// beyond it under the others, whose classes differ over the edges of
 /// text, spaces, digits and a numeral beyond ASCII. Where case does not
-/// matter, `[[:upper:]]` is `[[:alpha:]]`. Last, constraints: anchors
+/// matter, `[[:upper:]]` is `[[:alpha:]]`. Then, constraints: anchors
 /// beside a `|` outside every group, inside a group and in a quantified
 /// group, which read no fact of a collation; and bounds of a word, which
 /// read `alnum`: whole under C, where the crate computes every row, and
@@ -73,7 +73,10 @@ const REGEXP_COLLATIONS: [&str; 5] = ["C", "pg_c_utf8", "lc", "und-x-icu", "tr"]
 /// its search would walk it. On PostgreSQL 18 under ICU the step gives
 /// the crate no class, so the core's function computes every pattern of
 /// classes and of bounds there, and every call without regard to case.
-const REGEXP_PATTERNS: [&str; 36] = [
+/// Last, ranges past ASCII, their ends written as themselves or as codes,
+/// escapes in a bracket expression, and a character past ASCII by its
+/// code, which without regard to case is the core's.
+const REGEXP_PATTERNS: [&str; 41] = [
     "a",
     "x*",
     "qq",
@@ -110,6 +113,11 @@ const REGEXP_PATTERNS: [&str; 36] = [
     r"\yapp",
     r"\m[a-z]+\M",
     "(?:^a)*p",
+    r"[^\x00-\x7F]",
+    "[\u{430}-\u{44f}\u{451}]+",
+    "[\u{c0}-\u{ff}]+",
+    r"[\[\]%]",
+    r"\u00e9",
 ];
 /// The replacements of `regexp_replace`: plain text, a group, the match,
 /// two groups, and a backslash.

@@ -37,7 +37,10 @@ be refused.
 - **THEN** the answers are PostgreSQL's: `\x41b` matches the one
   character U+041B, `\u0041b` matches `Ab`, and `\bword\b` matches `word`
   between two backspaces and not between two spaces
-- **Verified by:** pending
+- **Verified by:**
+  `crates/pg-regex/tests/corpus.rs::the_list_written_by_hand`;
+  `.github/workflows/ci.yml::diff -ru crates/pg-regex/tests/corpus`;
+  `.github/workflows/ci.yml::-p pg-regex-check -- compare`
 
 #### Scenario: Ranges without regard to case
 - **WHEN** `[ǅ-ǅ]`, `[à-þ]` and `[Ā-ſ]` are compiled without regard to
