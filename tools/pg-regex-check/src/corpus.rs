@@ -144,7 +144,7 @@ const CLASS_REPLACEMENT: &str = r"[\&]";
 /// characters it asks about, in both places: a character of the Private
 /// Use Area that no string compared holds, so that the character's class
 /// matches none of them, as PostgreSQL's does not.
-pub const NO_CASE: char = '\u{E000}';
+pub const NO_CASE: char = '\u{F8FF}';
 
 /// How many patterns a query of verdicts takes.
 const CHUNK: usize = 20_000;

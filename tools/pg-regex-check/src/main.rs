@@ -11,7 +11,7 @@
 //! and their files hold the cases the crate's tests give the crate,
 //! derived from the server by the quoted probe `regexp_like(d COLLATE x,
 //! c, 'iq')` among their characters and those of ASCII but U+0000; a
-//! character found with no case among them is given U+E000 of the
+//! character found with no case among them is given U+F8FF of the
 //! Private Use Area twice, which no string holds. The worlds of classes
 //! and the list with classes are asked under `C`, `pg_c_utf8`,
 //! `pg_unicode_fast` and `und-x-icu`, the worlds with the flag `i` and
