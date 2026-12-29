@@ -360,7 +360,15 @@ query down, and where it can, does it speed one up.
   (`regexp_slash_www`), the same strings, as no URL begins with
   `www.`. And query 29's key by `\A` and `\Z`, the anchors of the
   string whatever the flags (`regexp_q29_az`), beside `regexp_q29`,
-  the same pattern parsed. The family needs a PostgreSQL built with
+  the same pattern parsed. Ranges, over `bench_regexp_scripts`, each
+  case naming its collation, beside a twin whose set is written another
+  way: the characters beyond ASCII removed under `C` by
+  `[^\x00-\x7F]` with `g` (`regexp_ascii_g`), beside `[^[:ascii:]]`
+  (`regexp_ascii_named_g`); and five small Cyrillic letters running, by
+  `[а-яё]{5}` in a filter by `~` under `C` (`regexp_range`) and by `~*`
+  under `pg_c_utf8` (`regexp_ci_range`), each beside the same with the
+  33 letters written out (`regexp_range_spelled`,
+  `regexp_ci_range_spelled`). The family needs a PostgreSQL built with
   ICU: each case's statements are prepared before the choice of cases,
   so a run of any group reads `und-x-icu`. Guards of a pattern the
   crate `pg-regex` refuses, which the core's function computes in
