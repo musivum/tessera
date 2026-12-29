@@ -611,12 +611,13 @@ case_characters(CaseRange *ranges, int nranges, RegexCase *rows)
  * pg_towupper on PostgreSQL 19 and later, the copy of 18's strategies on
  * 18 (case_of).
  *
- * A range is what the pattern, its backslashes left out, writes as x-y
- * with y beyond ASCII and after x. That is no parse of it: it may note a
- * range no bracket holds, at the cost of its rows, and an x written by an
- * escape is read as a character of ASCII, whose rows are there. Where all
- * the characters are more than TESS_REGEX_CASES_MAX, the ranges are left
- * out: the crate refuses a pattern that needs a row it lacks.
+ * A range is what the pattern, the backslash that begins each escape left
+ * out, writes as x-y with y beyond ASCII and after x. That is no parse of
+ * it: it may note a range no bracket holds, at the cost of its rows, and
+ * an x written by its code is read as a character of ASCII, whose rows are
+ * there. Where all the characters are more than TESS_REGEX_CASES_MAX, the
+ * ranges are left out: the crate refuses a pattern that needs a row it
+ * lacks.
  *
  * The rows are made in context, *nrows of them; the caller frees them once
  * the pattern is compiled. False, with no rows, where Tessera does not
@@ -647,7 +648,7 @@ regex_cases(Oid collation, const char *pattern, int pattern_len, MemoryContext c
 	ranges[nranges++] = (CaseRange) {0, 127};
 	if (pg_verifymbstr(pattern, pattern_len, true))
 	{
-		/* The two characters before c, backslashes left out. */
+		/* The two characters before c, the backslash of an escape left out. */
 		pg_wchar	start = PG_UINT32_MAX;
 		pg_wchar	dash = PG_UINT32_MAX;
 
@@ -656,7 +657,12 @@ regex_cases(Oid collation, const char *pattern, int pattern_len, MemoryContext c
 			pg_wchar	c = utf8_to_unicode((const unsigned char *) pattern + at);
 
 			if (c == '\\')
-				continue;
+			{
+				/* An escaped backslash is itself. */
+				if (at + 1 == pattern_len || pattern[at + 1] != '\\')
+					continue;
+				at++;
+			}
 			if (c > 127)
 				ranges[nranges++] = (CaseRange) {dash == '-' && start < c ? start : c, c};
 			start = dash;

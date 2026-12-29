@@ -55,6 +55,7 @@ be refused.
   `crates/pg-regex/tests/corpus.rs::the_worlds_of_case`;
   `crates/pg-regex/src/tests.rs::one_set_one_parsed_pattern`;
   `crates/pg-regex/src/tests.rs::folded_ranges_beyond_ascii`;
+  `crates/pg-regex/src/tests.rs::a_character_the_rows_lack`;
   `.github/workflows/ci.yml::diff -ru crates/pg-regex/tests/corpus`
 
 #### Scenario: Codes and members refused

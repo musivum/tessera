@@ -109,9 +109,10 @@ the crate needs the cases of every character of a range, and Tessera
 gives it at most 4 128: those of ASCII, of the pattern's own characters
 and of its ranges, each once. So `[а-яё]` runs in the crate, and a
 pattern with a longer range, as `[一-鿿]`, leaves the rows to the core's
-function. So does a character past ASCII written by its code, alone or
-as the end of a range, as `\u00e9` and `[\u0430-\u044F]`, for Tessera
-reads no codes of a pattern when it gathers the cases.
+function. So does a character past ASCII that a pattern names by its
+code alone, by itself or as the end of a range, as `\u00e9` and
+`[\u0430-\u044F]`, for Tessera reads no codes of a pattern when it
+gathers the cases.
 
 ## Aggregation
 

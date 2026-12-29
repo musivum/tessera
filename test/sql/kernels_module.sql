@@ -226,11 +226,12 @@ SELECT tessera_test_kernels_module_regexp_case() AS regexp_case \gset
 -- hold words of several scripts in both cases, against the core's function
 -- at every row. With regard to case the crate computes every row of
 -- [^\x00-\x7F], [а-яё]+, [一-鿿] and [\u0430-\u044F]. Without it the crate
--- computes every row of [^\x00-\x7F], [а-яё]+, [а-\я], [Ѐ-ӿ] written twenty
--- times in one bracket, a range across the surrogates and the range U+0080
--- to U+101F, whose 4000 characters fill the table of cases; the core's
--- function computes the rows of the range longer by one, of [一-鿿] and of
--- \u00e9, whose table holds ASCII and the pattern's own characters alone.
+-- computes every row of [^\x00-\x7F], [а-яё]+, [а-\я], [é\\-ê], [Ѐ-ӿ]
+-- written twenty times in one bracket, a range across the surrogates and
+-- the range U+0080 to U+101F, whose 4000 characters fill the table of
+-- cases; the core's function computes the rows of the range longer by one,
+-- of [一-鿿] and of \u00e9, whose table holds ASCII and the pattern's own
+-- characters alone.
 -- Each row of each table is the core's lower() and upper() of its
 -- character.
 SELECT tessera_test_kernels_module_regexp_ranges() AS regexp_ranges \gset

@@ -713,19 +713,19 @@ A range of a bracket expression runs by code points, from its first
 character to its last, whatever the collation, as in the core, and a
 character may be written by its code, `\x41`, `\u0430`: they read no
 fact of the collation either, so with regard to case the step gives the
-crate nothing for them. Without regard to case the crate needs the
-lower and the upper case of every character a pattern folds, those
-between the ends of a range among them. The step gives the cases of
-ASCII, of the characters the pattern's text holds and of its ranges past
-ASCII: it reads the pattern with every backslash left out, takes `x-y`
-for a range where `y` is past ASCII and after `x`, and counts each
-character once, a surrogate never. That is no parse: `а-я` outside
-brackets costs its rows too, and a start written by an escape reads as a
-character of ASCII, whose rows are there. Where the characters are more
-than `TESS_REGEX_CASES_MAX`, 4 128, the ranges are left out, and the
-crate refuses a pattern that needs one, such as `[一-鿿]`, as it refuses
-a character past ASCII that only its code names, `\u00e9`; the core's
-function then computes the rows.
+crate nothing for them. Without regard to case the crate needs the lower
+and the upper case of every character a pattern folds, those between the
+ends of a range among them. The step gives the cases of ASCII, of the
+characters the pattern's text holds and of its ranges past ASCII: it
+reads the pattern with the backslash that begins each escape left out,
+takes `x-y` for a range where `y` is past ASCII and after `x`, and
+counts each character once, a surrogate never. That is no parse: `а-я`
+outside brackets costs its rows too, and a start written by its code
+reads as a character of ASCII, whose rows are there. Where the
+characters are more than `TESS_REGEX_CASES_MAX`, 4 128, the ranges are
+left out, and the crate refuses a pattern that needs one, such as
+`[一-鿿]`, as it refuses a character past ASCII that only its code names,
+`\u00e9`; the core's function then computes the rows.
 
 The crate reads the classes `\d`, `\s`, `\w` and their complements,
 alone and inside a bracket expression, and `[:name:]` inside one.

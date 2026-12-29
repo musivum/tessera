@@ -3062,8 +3062,9 @@ tessera_test_kernels_module_regexp_case(PG_FUNCTION_ARGS)
 
 /*
  * The table of cases of pattern under collation, one that maps a string a
- * character at a time: ASCII and `beyond` characters more, ascending, each
- * with the case the core's lower() and upper() give it.
+ * character at a time: ASCII and `beyond` characters more, those of the
+ * pattern among them, ascending, each with the case the core's lower() and
+ * upper() give it.
  */
 static void
 regexp_range_table(Oid collation, const char *name, const char *pattern, Size beyond)
@@ -3074,9 +3075,20 @@ regexp_range_table(Oid collation, const char *name, const char *pattern, Size be
 	Datum		all;
 
 	if (!regexp_cases(collation, pattern, &rows, &nrows) || nrows != 128 + beyond ||
-		rows[0][0] != 0 || rows[127][0] != 127)
+		rows[0][0] != 0 || rows[0][1] != 0 || rows[0][2] != 0 || rows[127][0] != 127)
 		elog(ERROR, "regexp test: under %s the table of cases of %s has %zu rows", name, pattern,
 			 nrows);
+	for (const unsigned char *at = (const unsigned char *) pattern; *at != '\0';
+		 at += pg_utf_mblen(at))
+	{
+		Size		i = 0;
+
+		while (i < nrows && rows[i][0] != utf8_to_unicode(at))
+			i++;
+		if (i == nrows)
+			elog(ERROR, "regexp test: under %s the table of cases of %s lacks U+%04X", name,
+				 pattern, utf8_to_unicode(at));
+	}
 	initStringInfo(&characters);
 	for (Size i = 1; i < nrows; i++)
 	{
@@ -3180,6 +3192,8 @@ tessera_test_kernels_module_regexp_ranges(PG_FUNCTION_ARGS)
 		{"[^\\x00-\\x7F]", 0, true},
 		{"[а-яё]+", 33, true},
 		{"[а-\\я]", 32, true},
+		/* U+0080 to U+00EA, from an escaped backslash. */
+		{"[é\\\\-ê]", 107, true},
 		/* Twenty times the 256 of Cyrillic. */
 		{"[Ѐ-ӿЀ-ӿЀ-ӿЀ-ӿЀ-ӿЀ-ӿЀ-ӿЀ-ӿЀ-ӿЀ-ӿ"
 		"Ѐ-ӿЀ-ӿЀ-ӿЀ-ӿЀ-ӿЀ-ӿЀ-ӿЀ-ӿЀ-ӿЀ-ӿ]", 256, true},
