@@ -19,7 +19,7 @@ beside them.
   order, `ed26f67e`, `f01359fb`, `ffda001b`, `f106f6c9`, `aede82f6`,
   `66167067`, `65b85a6f` and `720836b0`, the same code.
 - **PostgreSQL** 19rc2, release, without LLVM, with pg_pmu;
-  `hits.parquet`, 99,997,496 rows in 226 row groups.
+  `hits.parquet`, 99,997,497 rows in 226 row groups.
 - **Method**: `cargo clickbench run --mode on --counters --tries 5
   --workers 0 --work-mem 2GB --queries <n>`, one query a run, the
   medians of the five readings each run keeps after one that warms up.
@@ -30,9 +30,9 @@ beside them.
   Each way's chain of rounds is kept as it ran (`chain-*.sh`,
   `resume-*.sh`). A quiet check before each run waited for two checks
   10 s apart with no process above 60 per cent of a core.
-- **The set**, 26 queries, each with what it reads: the change's design
-  names them. Q3 and Q21 also ran with Tessera off, the wrapper's rows;
-  Q3 and Q13 with four workers.
+- **The set**, 26 queries, listed below with what each reads. Q3 and Q21
+  also ran with Tessera off, the wrapper's rows; Q3 and Q13 with four
+  workers.
 - **Machine**: Apple M5 Pro, 18 cores, 64 GB, on mains for every run,
   at the maintainer's word; the other sessions of the machine were
   told and quiet, a virtual machine of another session idle at about a
@@ -46,12 +46,41 @@ beside them.
   hashes ([source-base.txt](clickbench/source-base.txt),
   [source-end.txt](clickbench/source-end.txt)) of the last pair.
 
+## The set
+
+The queries, by what each reads:
+
+- Q1, `COUNT(*)`: no column, the control.
+- Q3, Q4 and Q7: numbers of every row, a batch's values.
+- Q2, `COUNT(*)` under `AdvEngineID <> 0`: the pass over the clauses
+  alone, no value made.
+- Q8: the pass over a column of numbers through its dictionary, then
+  the clause column's values.
+- Q11 and Q12, `MobilePhoneModel <> ''`: the pass over strings through a
+  dictionary, then the bytes form.
+- Q6 and Q34: the bytes form of every row, no clause.
+- Q13: the bytes form under a clause, its references, the checks of
+  UTF-8.
+- Q20, `UserID =` a value: the pass over every row of a column of many
+  values, one row left.
+- Q21, `URL LIKE`: the pass over plain strings.
+- Q22 and Q23: later clause columns over sparse selections.
+- Q24, `SELECT *` under a top-N sort: 105 columns, readers built anew
+  after gaps.
+- Q25, Q26 and Q27: text sized and made into values for a sort.
+- Q37 to Q43: groups skipped by the statistics of `CounterID`, then
+  later clauses over the rows left.
+- Q3 and Q21 with Tessera off: the wrapper's rows.
+- Q3 and Q13 with four workers: a parallel plan.
+
 ## The ways
 
 Each way was written into the change's design before it ran, with the
-cause it answered and what it should give. Two pairs a way, the base
-then the way, then both again ([pairs.txt](clickbench/pairs.txt)).
-The set's sum of cycles, over the base:
+cause it answered and what it should give; git keeps the design, `git
+show cad1afc3:openspec/changes/parquet-reader-boundary/design.md`. Two
+pairs a way, the base then the way, then both again
+([pairs.txt](clickbench/pairs.txt)). The set's sum of cycles, over the
+base:
 
 - **A**, the design: 1.022, at 1.102 of the instructions. Q3 1.66, Q4
   1.65 and Q7 1.96: the group's ask walked the rows asked twice, a row
