@@ -192,6 +192,8 @@ is wanted; several wait for a measured case.
 - `parquet-wide-values`: a column of wide strings or `bytea` read
   without an error past 1 GB a copy, in memory bounded by bytes rather
   than by a window's rows
+- `parquet-declared-sizes`: the sizes and counts a damaged Parquet file
+  declares, checked before memory is taken for them
 - `spill-rows-writer`: the rows a node writes by partition through
   the one writer of chunks of columns, once it costs no more; the
   maintainer took it out of `spill-crate` on 2026-11-14
@@ -372,7 +374,11 @@ From a discussion on 2026-12-25 of what it would take to use the Parquet
 reader in another database, such as Tarantool, without Tessera. The
 maintainer set the order of the two: first the comparison with Apache's
 reader, then the decision on the crate. The rest of both entries is what
-the discussion proposed.
+the discussion proposed. On 2027-01-01 the maintainer placed the work on
+the reader's memory around them. The first part of
+`parquet-wide-values`, an end to the errors of an allocation's size over
+wide values, comes before the comparison. The second, reads bounded by
+bytes, comes after the decision, and `parquet-declared-sizes` after it.
 
 - `parquet-reader-against-apache`: The Parquet reader compared with
   Apache's own
@@ -1669,6 +1675,31 @@ fixed count of rows.
 - **Depends on:** none.
 - **Capabilities:** parquet-fdw
 - **Size:** an OpenSpec change.
+
+### parquet-declared-sizes
+
+The sizes and counts a Parquet file declares, checked before memory is
+taken for them. A finding of the review of the proposal for
+`parquet-wide-values`; the maintainer approved a proposal of its own on
+2026-12-24.
+
+- **What:** Check what a footer, a page's header, a dictionary page and
+  a delta encoding declare against the bytes the file holds, before the
+  reader or the `parquet` crate takes memory by it. Three numbers no
+  count of bytes can bound get a limit, past which a query fails with
+  `54000`: a schema nested 64 deep, 64 MiB of the paths of nested
+  columns, and 2^24 values in a delta page of strings.
+- **Why:** A damaged file of a few hundred bytes can make a backend ask
+  for gigabytes: the crate sizes a dictionary by its page's count of
+  values, up to 2^31 - 1, 16 GiB for values of 8 bytes. Where memory
+  runs out the process ends, and the postmaster ends every session of
+  the cluster.
+- **Known:** The proposal has two parts: the footer, then the pages a
+  scan reads, which begins with a fuzz target of a chunk's pages. A file
+  the format allows meets no new error but at the three limits.
+- **Depends on:** `parquet-wide-values`, by the maintainer's order.
+- **Capabilities:** parquet-fdw
+- **Size:** an OpenSpec change of two pull requests.
 
 ### snappy-on-x86
 
@@ -4820,6 +4851,15 @@ databases.
     beforehand is no such way, as it hides the cost of finding them.
   - **Our reader** is counted twice, with its own decoder of Snappy and
     with that of the crate `snap`, which Apache's reader uses.
+  - **The price of runs**, added on 2026-12-29. A chunk read through its
+    dictionary may store an index repeated a thousand times as one run.
+    Apache's crate decodes it into an index or a value a row; our reader
+    then tests a clause on each number, or looks up the answer it keeps
+    for each string of the dictionary. A profile of Q8, numbers, and of
+    Q22, strings, beside the count shows apart what the decoding, the
+    tests and the lookups take of our reader's cycles: the most that a
+    test of a run at once, part of `parquet-dictionary-clauses`, could
+    save.
   - **The mark** the reader has to reach: at least 10 per cent fewer
     cycles than Apache's best way, the geometric mean over Q22, Q23 and
     Q24, in a second run too, and with `snap` on both sides; and a limit
@@ -4832,9 +4872,9 @@ databases.
   `parquet-reader-crate` with this answer in hand.
 - **Known:**
   - The reader of groups, which checks the clauses, writes PostgreSQL's
-    values. It has no way to give the rows left as Arrow
-    arrays for every type, and always takes its own decoder of Snappy.
-    The work adds that way, and a way to read with `snap`.
+    values. It has no way to give the rows left as Arrow arrays for
+    every type, and always takes its own decoder of Snappy. The work
+    adds that way, and a way to read with `snap`.
   - The decoder alone takes 0.45 to 0.59 of `snap`'s cycles on the pages
     of strings (`docs/benchmarks/2026-11-25-parquet-snappy`), so one
     count with it would not tell the reader's gain from the decoder's.
@@ -4894,6 +4934,12 @@ usable without Tessera and PostgreSQL. From the discussion of
   - The reader catches the panics of Apache's crate over a damaged file
     and makes them errors. In a program built with `panic = "abort"`
     such a file ends the process.
+  - The interface need not give Arrow's arrays, as was seen on
+    2026-12-29. It can give the file's own types: arrays of numbers, the
+    bytes of strings, a bit for each `NULL` row and a dictionary's
+    indexes. Arrow then stays inside the crate, and its major versions
+    break no caller; but a database that works on Arrow has to build its
+    arrays itself. The trial shows which of the two fits.
   - The discussion was against one C interface for all databases, since
     each makes its own values and errors, and against a place in the
     repository of `relhash`, whose crates do not depend on Arrow.
