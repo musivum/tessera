@@ -60,9 +60,10 @@ a column's conversion from an Arrow type to a PostgreSQL type, checked
 once before any value.
 
 Two words are the part's own. A **window** is a run of 1024 rows of one
-group that the node reads together, sixteen batches long. A group's
-**selection** is a bit for each of its rows, set where every clause the
-source checks passes.
+group that the node reads together, sixteen full batches long; a
+group's last window may be shorter. A group's **selection** is a bit for
+each of its rows, set where every clause the source checks passes, or
+for the rows of a sample of `ANALYZE`.
 
 **ClickBench** is a benchmark of 43 analytic queries over one table of
 web traffic, 105 columns. Its Parquet files, written by parquet-cpp,
@@ -119,10 +120,10 @@ the case the part was built for.
   unit of a bare integer, and another decides whether bytes are checked
   as UTF-8, checked only on the values made. The cost: the options are
   set by hand, column by column, and `'trust'` is a promise.
-- **No Rust frame under an error.** Every call into the reader returns
-  a status, and the C side raises the error after the call. The cost:
-  every output is memory the C side gives, and the reader calls no
-  function of PostgreSQL.
+- **No Rust frame under an error.** Every call into the reader that can
+  fail returns a status, and the C side raises the error after the call.
+  The cost: every output is memory the C side gives, and the reader
+  calls no function of PostgreSQL.
 
 ## The whole in one picture
 
@@ -411,15 +412,16 @@ places in the window or a run of places, and a mask of the rows to
 make. The reader of groups keeps, of each column, a reader and the
 window that reader holds. Where that window holds the rows needed, the
 ask reads nothing; else the column's reader reads the window, forward,
-anew after a gap or behind, by its own rule above. A read must hold
-every row its window selects; one that holds fewer is a damaged file.
-Then the rows' places among the rows held are found, and their values
-written, in the order asked, into the caller's arrays: `Datum` words
-and `NULL` flags; or the size of their text, then the text into an
-arena the caller allocated; or their bytes form with a new reference
-to the window's array. A row not needed is not written, so what an
-earlier ask of a batch made stays. The call says whether it read a
-window, for the caller's injection points.
+anew after a gap or behind, by its own rule above. A read forward must
+hold every row of the window that the group selects, a read behind every
+row needed; one that holds fewer is a damaged file. Then the rows'
+places among the rows held are found, and their values written, in the
+order asked, into the caller's arrays: `Datum` words and `NULL` flags;
+or the size of their text, then the text into an arena the caller
+allocated; or their bytes form with a new reference to the window's
+array. A row not needed is not written, so what an earlier ask of a
+batch made stays. The call says whether it read a window, for the
+caller's injection points.
 
 ```text
   the rows asked: places 3, 4 and 9 of a window, all needed
@@ -440,20 +442,25 @@ window, for the caller's injection points.
 A place costs one count of bits: for the window held, the count of
 rows held before each word is made once a read. Rows that follow each
 other among the rows held, all needed, as a batch of a window whose
-rows all pass, are copied by a straight loop. A column's arrays of a
-window, for each form, are made at its first ask in that form and kept
-for every window and group of the file, so a later ask of a window
-held allocates nothing but the reference of the bytes form. A build
-with debug assertions allocates to check the bytes form.
+rows all pass, take their places from the first of them and are copied
+whole; the `NULL` rows among them are then found by the bits of a mask.
+A column's arrays of a window, for each form, are made at its first ask
+in that form and kept for every window and group of the file, so a later
+ask of a window held allocates nothing but the reference of the bytes
+form. A build with debug assertions allocates to check the bytes form.
 
 A call that fails leaves the reader of groups aimed at no group: every
-call but an aim fails until it is aimed again, so no call reads with a
-state an error left half made. The text sized is dropped by a failure
-and by any other call on the column; text written for rows not sized
-fails. A status's row is the value's place among the rows asked.
+call but an aim and the free fails until it is aimed again, so no call
+reads with a state an error left half made. Such a call writes no count,
+no flag of a `NULL` row and no reference, while an array of values or an
+arena may hold values of no meaning. The text sized is dropped by a
+failure and by any other call on the column, and a call that writes text
+where none is sized fails. A status's row is the value's place among the
+rows asked.
 
-The caller decides which rows to ask, when, and into which memory. It
-keeps no window, no rows held and no place among them: how the rows
+The caller decides which rows to ask, when, and into which memory, and
+names them by their places in a window. It does not keep which window a
+column's reader holds, the rows held or a place among them: how the rows
 asked are read is the reader's alone.
 
 Refused:
@@ -473,7 +480,20 @@ Refused:
   open past the reset that gives the file's descriptor back.
 - **Values made straight into the caller's arrays.** It saves a copy of
   up to 64 words a column and a batch, and needs `datum-arrow`'s read
-  to make a slice of a window's array.
+  to make a slice of a window's array. An ask of every row of a window,
+  the wrapper's, needs no such change and was tried: the wrapper's
+  queries took no fewer cycles, and the node's over columns of numbers 3
+  to 5 per cent more than with a copy made by the node.
+- **An interface of a column that gives a value a call.** The values
+  keep Arrow's layouts, and an ask chooses the loop of a layout once,
+  not once a value.
+- **A read and a making of values in two calls.** It would double the
+  calls for a batch's column, and no caller needs what lies between.
+- **The references of the bytes form kept by the reader of groups until
+  the batch is released.** It would save a call to free each, but a
+  batch's bytes would then live no longer than the group, and their
+  promise to outlive the reader's later reads would rest on the batch's
+  memory being reset before the file's.
 
 ### Pages and Snappy
 
@@ -698,13 +718,12 @@ the row again.
 Every entry point that can fail returns true, or false with a status:
 a SQLSTATE, a message and the row of the value that failed. The C side
 raises the error after the call has returned. Each of those entry
-points runs under `catch_unwind`: a panic while the `parquet` crate
-decodes a file is reported as bytes the format cannot decode, any other
-as an internal error. The others, the frees of a handle, the answers
-about a pattern or a comparison and a count of references the tests
-read, take no status and decode no file. A read that fails on a file
-that changed since it was opened is reported as the change, not as
-damaged bytes.
+points runs under `catch_unwind`: a panic in one that may decode a file
+is reported as bytes the format cannot decode, a panic in any other as
+an internal error. The others, the frees of a handle, the answers about
+a pattern or a comparison and a count of references the tests read, take
+no status and decode no file. A read that fails on a file that changed
+since it was opened is reported as the change, not as damaged bytes.
 
 ## The node and its batches
 
@@ -752,8 +771,10 @@ reader of groups puts back at its row's place in the window. The pass
 ends at a column that leaves no row. The group's selection is whole
 before its first batch is published: the reader of groups keeps it,
 never writes it again, and lends it to the node until the group is aimed
-again, a call of it fails, or it is freed. A group of no selected row is
-passed over.
+again, a call of it fails, or it is freed. While the pass runs, the
+selection still changes, so a column read for the rows left takes a copy
+of it; the readers of the columns' values share the one made. A group of
+no selected row is passed over, and has no selection to lend.
 
 The node runs the steps in a loop of its own, a turn of the loop
 before each, so that a cancel stops the pass between two windows: a
@@ -763,41 +784,49 @@ as the step says it began a column through a reader of every row or
 read a window. The reader cannot fire them itself: an injection point
 may raise an error, which must not unwind through a Rust frame.
 
-Refused: the clauses checked window by window, each column through a
-reader of every row, a window where no row is left stopping its clauses.
-A later column then skips windows that hold selected rows, as every row
-is selected for its reader, so each window after skipped ones builds the
-reader anew and decompresses the column's dictionary page and the page
-under the window again. Nor is every clause column read in each window:
-no reader is built anew, but every later column is decoded and
-decompressed whole, whatever the clauses before it leave. Nor is every
-later column read through a reader for its selection: a selection dense
-and in short runs is then made into selectors and skipped a run at a
-time, which costs more than reading its windows whole. Nor does the
-crate choose between a mask and selectors for the pass's readers, a way
-weighed and not counted: a mask decodes a long skip inside a batch's
-span, the pages under it too, and the choice would need a parameter of
-the reader's C entry. Nor is a column's dictionary page kept across the
-readers built anew after gaps: it saves the dictionary and not the page
-under each window, and holds a page of each column across its windows.
-Nor does the node run the pass and the skipping, asking the reader a
-clause and a window at a time: which reader reads a column, the rule
-of short runs and the rows a test fails are the file's to decide, and
-the node would keep a copy of how a group is read. Nor is the pass one
-call, run in pieces: the pieces of a long call run through a driver the
-reader may not link, and the suites count the windows the pass reads
-and cancel it after a given one. Nor are the tests given to each step:
-the pass would rest on the node giving the same tests, in the same
-order, at every step. The reader of groups keeps its own reference to
-each test instead.
+Refused:
+
+- **The clauses checked window by window, each column through a reader
+  of every row, a window where no row is left stopping its clauses.** A
+  later column then skips windows that hold selected rows, as every row
+  is selected for its reader, so each window after skipped ones builds
+  the reader anew and decompresses the column's dictionary page and the
+  page under the window again.
+- **Every clause column read in each window.** No reader is built anew,
+  but every later column is decoded and decompressed whole, whatever the
+  clauses before it leave.
+- **Every later column read through a reader for its selection.** A
+  selection dense and in short runs is then made into selectors and
+  skipped a run at a time, which costs more than reading its windows
+  whole.
+- **The crate's choice between a mask and selectors for the pass's
+  readers.** Weighed and not counted: a mask decodes a long skip inside
+  a batch's span, the pages under it too.
+- **A column's dictionary page kept across the readers built anew after
+  gaps.** It saves the dictionary and not the page under each window,
+  and holds a page of each column across its windows.
+- **The pass and the skipping run by the node, which would ask the
+  reader a clause and a window at a time.** Which reader reads a column,
+  the rule of short runs and the rows a test fails are the file's to
+  decide, and the node would keep a copy of how a group is read.
+- **The pass in one call, run in pieces.** The pieces of a long call run
+  through a driver the reader may not link, and the suites count the
+  windows the pass reads and cancel it after a given one.
+- **The tests given to each step.** The pass would rest on the node
+  giving the same tests, in the same order, at every step. The reader of
+  groups keeps its own reference to each test instead.
+- **The batches cut by the reader of groups.** It would cost a call a
+  batch, also for a query that reads no column under its clauses, and
+  what a batch holds is the node's to publish.
 
 The reader of groups keeps one column's reader of the pass at a time
 and drops it when its column is checked, so that the pass holds one
-reader's pages at a time. A step that fails leaves the reader of
-groups aimed at no group, and the error frees it with the file's
-memory. The node's loop over the steps is kept out of the function of
-the second pass, which it would otherwise be inlined into, so that it
-does not change the registers of that function's path of every batch.
+reader's pages at a time, beside the dictionary of strings each clause
+checked last. A step that fails leaves the reader of groups aimed at no
+group, and the error frees it with the file's memory. The node's loop
+over the steps is kept out of the function of the second pass, which it
+would otherwise be inlined into, so that it does not change the
+registers of that function's path of every batch.
 
 The second pass publishes batches of up to 64 selected rows, each from
 one window. A batch keeps each row's place in its window, or only the
@@ -1186,11 +1215,10 @@ in the code where a test module can act.
   decompress each page once, the reader's dictionary pages against the
   crate's reader of the same chunk, and every strategy of the rule of
   comparisons. A property test asks a group's windows for rows in any
-  order and checks them against a read of every row; another runs a
-  group's steps under any clauses and checks the selection against each
-  row's check; another counts the allocations of the asks of a window
-  held. Miri runs the tests of
-  the C entry points.
+  order and checks them against the rows written; another runs a group's
+  steps under any clauses and checks the selection against each row's
+  check. A test counts the allocations of the asks of a window held, in
+  a build that counts them. Miri runs the tests of the C entry points.
 - `crates/tessera-parquet/src/clause/proofs.rs`,
   `crates/tessera-parquet/src/bytes/proofs.rs`,
   `crates/tessera-parquet/src/values/proofs.rs`,

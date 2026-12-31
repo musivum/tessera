@@ -88,6 +88,26 @@ by its count of files and owned by the module for the backend's life.
   side holds, with the memory context whose reset frees it; one freed
   only on a path an error skips fails the rule
 
+### How a group is read has one owner
+A group of rows is read by windows of 1024 rows. Whether a window is
+read forward from the last one, anew after a gap or behind, by which
+reader, which of its rows a read holds and where they lie, and how the
+clauses choose the group's rows, step by step, is decided by the reader
+alone. Were the C side to decide any of it too, the two could part, and
+a query would read wrong rows. The C side names the rows it asks for, by
+a window and their places in it.
+- **Checked by:** agent review — list every value the C side keeps from
+  one call of the reader of groups to the next, one a call returned or
+  one C computed, and every branch by which it chooses its next call;
+  report each that repeats or predicts a decision of the reader: which
+  window a reader holds, which of its rows and at which places among
+  them, which reader reads, or which rows a clause passes. These are the
+  C side's own: the rows it asks for; the values and the bytes made for
+  them, their sizes and the references that keep them; the selection of
+  rows the steps made, which the reader lends it; how the steps ended;
+  the number of a dictionary; what a call says for the injection points
+  and the counters; the status of an error
+
 ## Forecast
 
 - **A string's bytes in another place of the reader's arrays.** Such
