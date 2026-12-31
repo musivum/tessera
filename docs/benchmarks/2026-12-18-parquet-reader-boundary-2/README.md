@@ -30,8 +30,9 @@ decide; instructions stand beside them.
   [rest.sh](clickbench/rest.sh). A quiet check before each run waited
   for two checks 10 s apart with no process above 60 per cent of a
   core, and for the end of a window lent to another session.
-- **The set**, 26 queries, each with what it reads: the change's design
-  names them. Q3 and Q21 also ran with Tessera off, the wrapper's rows;
+- **The set**, 26 queries, each with what it reads: "The set" of
+  [stage 1's record](../2026-12-10-parquet-reader-boundary/README.md)
+  lists them. Q3 and Q21 also ran with Tessera off, the wrapper's rows;
   Q3 and Q13 with four workers.
 - **Machine**: Apple M5 Pro, 18 cores, 64 GB, on mains for every run.
   The other sessions of the machine agreed to each window; the count

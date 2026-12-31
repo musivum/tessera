@@ -162,9 +162,6 @@ is wanted; several wait for a measured case.
 
 - `projection-whole-row`: a whole row and `tableoid` computed by the
   runtime's projection, so that a batch node serves them
-- `parquet-reader-boundary`: the boundaries of the Parquet reader,
-  which the bytes form and the views of strings crossed beside the
-  forecast
 - `parquet-copy-plan-boundary`: the boundary between the module
   `tessera_parquet` and Tessera's nodes, which the plan of a copy
   written in parallel crossed beside the forecast
@@ -186,16 +183,12 @@ is wanted; several wait for a measured case.
   of regular expressions and the compiler of expressions, which the
   subscript of `regexp_match`, calls of six arguments, the rows of the
   core and the setting of a call's budget crossed beside the forecast
-- `parquet-scan-readers`: the boundary between the Parquet node's pass
-  over its clauses and the scan's making of readers, which the pass a
-  column at a time crossed beside the forecast
 - `snappy-on-x86`: the decoder of Snappy counted on Linux x86-64, and
   the shuffle of SSSE3 chosen while running
 - `parquet-pages-cost`: what the reader's own pages cost a query of
   numbers, 2 per cent of Q8's instructions not explained
 - `parquet-wrapper-rows`: the wrapper's rows, which set every
-  attribute of a row before its columns, and Q3's cycles with Tessera
-  off after `parquet-reader-boundary`
+  attribute of a row before its columns
 - `parquet-wide-values`: a column of wide strings or `bytea` read
   without an error past 1 GB a copy, in memory bounded by bytes rather
   than by a window's rows
@@ -378,9 +371,8 @@ The maintainer has not placed them. The comparison also named
 From a discussion on 2026-12-25 of what it would take to use the Parquet
 reader in another database, such as Tarantool, without Tessera. The
 maintainer set the order of the two: first the comparison with Apache's
-reader, after stage 2 of the open change `parquet-reader-boundary`, then
-the decision on the crate. The rest of both entries is what the
-discussion proposed.
+reader, then the decision on the crate. The rest of both entries is what
+the discussion proposed.
 
 - `parquet-reader-against-apache`: The Parquet reader compared with
   Apache's own
@@ -836,33 +828,6 @@ mechanism. Asked by the maintainer on 2026-12-02.
 - **Depends on:** nothing.
 - **Capabilities:** parquet-fdw, regexp-functions
 - **Size:** an OpenSpec change, with a measurement plan.
-
-### parquet-reader-boundary
-
-The boundary between the Parquet node and its reader. Opened by the
-change `text-keys-by-bytes`, whose bytes form crossed it beside the
-forecast of `parquet-fdw`'s contract.
-
-- **What:** Find whether the boundary between `parquet/node.c` and the
-  reader's C entries has worn: the node now asks the reader for the
-  places of a window's bytes and holds references to its arrays for a
-  batch (`tess_parquet_bytes`, `tess_parquet_hold_free`), beside the
-  values it made before. Simplify it where it has, before the next
-  change of the node adds to it.
-- **Why:** The rules of contracts: a change that touches a part its
-  forecast did not name opens an entry for simplifying that part,
-  naming the boundary it crossed; a second departure over the same
-  boundary calls for a diagnosis.
-- **Known:** The forecast said "not the reader"; the pointers into the
-  reader's arrays can only be taken in the reader's crate. The forecast
-  was updated with the departure. A second departure, of the change
-  `parquet-string-views`, crossed the boundary between the clauses and
-  the reader's arrays: the forecast said "not the clauses", but the
-  clauses read the strings of the reader's arrays, so a new type of
-  array reaches them. The forecast now names them.
-- **Depends on:** nothing.
-- **Capabilities:** parquet-fdw
-- **Size:** small.
 
 ### parquet-copy-plan-boundary
 
@@ -1595,30 +1560,6 @@ A finding of the count of the change `regexp-match-batch`.
 - **Capabilities:** pg-regex, regexp-functions
 - **Size:** an OpenSpec change, with a measurement plan.
 
-### parquet-scan-readers
-
-The boundary between the Parquet node's pass over its clauses and the
-scan's making of readers. Opened by the change `parquet-clause-pass`,
-which changed it beside the forecast of `parquet-fdw`'s contract.
-
-- **What:** Find whether the boundary between `parquet/node.c` and the
-  scan's readers in `parquet/scan.c` has worn: the scan made the node's
-  readers for the group's selection or for every row, and now makes the
-  pass's reader of a column for any selection the node gives, in a
-  context the node gives (`parquet_scan_pass_reader`). Simplify it
-  where it has, before the next change of the pass adds to it.
-- **Why:** The rules of contracts: a change that touches a part its
-  forecast did not name opens an entry for simplifying that part,
-  naming the boundary it crossed.
-- **Known:** The forecast named the reader's windows and the node's
-  pass over the clauses, "not ... the wrapper", and `parquet/scan.c`
-  serves the wrapper's rows too. The new entry takes the place of the
-  reader of every row, so the pass keeps one entry into the scan. The
-  forecast now names the scan's making of a reader for a selection.
-- **Depends on:** nothing.
-- **Capabilities:** parquet-fdw
-- **Size:** small.
-
 ### datum-arrow-input
 
 The input of a column of `datum-arrow`, `Values`. Opened by the change
@@ -1670,11 +1611,11 @@ not read the table. From the count of stage 1 of
   `parquet/scan.c`, sets every attribute of the slot to `NULL` before
   it writes the columns read: the 105 attributes of `hits` a row, where
   Q3 reads two. Set the attributes not read once a scan, and write a
-  row's columns read alone. With it, find why Q3 with Tessera off takes
-  4 per cent more cycles since `parquet-reader-boundary`, at the same
-  instructions.
+  row's columns read alone. With it, count Q3 with Tessera off against
+  `0b4eb09c`, the commit before `parquet-reader-boundary`: one count saw
+  4 per cent more cycles at the same instructions, a later one none.
 - **Why:** The loop takes some 945 instructions a row, 60 per cent of
-  Q3's instructions with Tessera off, at `main` as on the branch.
+  Q3's instructions with Tessera off, before the change and after it.
 - **Known:** Stage 1 of `parquet-reader-boundary` makes a window's
   values in the reader's array and the wrapper copies them out. After
   its way A8, Q3 with Tessera off runs the base's instructions, 151.6
@@ -1682,7 +1623,9 @@ not read the table. From the count of stage 1 of
   three pairs of four, on Apple M5 Pro; Q21 with Tessera off stays
   within 2 per cent. The loop's head lies across a line of 64 bytes on
   both sides. The maintainer took the excess on 2026-12-10, its cause
-  not found.
+  not found. The count of stage 2, on 2026-12-18, did not see it: 1.00
+  of the base's cycles for stage 1's code and 1.01 for stage 2's, in one
+  pair on PostgreSQL 19.0, where stage 1's ran on 19rc2.
 - **Depends on:** none.
 - **Capabilities:** parquet-fdw
 - **Size:** a few lines, and a count.
@@ -2118,7 +2061,8 @@ values.
   gives it from its windows without a value made a row, and the kernels
   of aggregates, comparisons and arithmetic read it.
 - **Why:** ClickBench's Q3 spends 21 per cent in making the `Datum`
-  values of two `smallint` columns (`batch_column`, 200 million values)
+  values of two `smallint` columns (200 million values, made by the
+  node then and by the reader of groups since)
   and 7 in reading them (profile of 2026-11-29); every query that reads
   numbers pays the same.
 - **Known:** The bytes form, the capability `string-bytes`, is the
@@ -4887,8 +4831,8 @@ databases.
   reader gains over a crate anybody can take. The maintainer decides on
   `parquet-reader-crate` with this answer in hand.
 - **Known:**
-  - The reader of groups, which will check the clauses, writes
-    PostgreSQL's values. It has no way to give the rows left as Arrow
+  - The reader of groups, which checks the clauses, writes PostgreSQL's
+    values. It has no way to give the rows left as Arrow
     arrays for every type, and always takes its own decoder of Snappy.
     The work adds that way, and a way to read with `snap`.
   - The decoder alone takes 0.45 to 0.59 of `snap`'s cycles on the pages
@@ -4901,9 +4845,8 @@ databases.
     counted.
   - A count on Apple silicon does not speak for Linux x86-64, the
     target; that count goes with the one of `snappy-on-x86`.
-- **Depends on:** stage 2 of the open change `parquet-reader-boundary`,
-  which moves the pass over the clauses from the node's C code into the
-  reader's crate, where the command can call it.
+- **Depends on:** nothing. The pass over the clauses is in the reader's
+  crate, where the command can call it.
 - **Capabilities:** parquet-fdw
 - **Size:** a command of a few hundred lines and the two ways above,
   with a measurement plan.
@@ -4937,15 +4880,16 @@ usable without Tessera and PostgreSQL. From the discussion of
      in a second release.
 - **Why:** `relhash`, `relspill` and `relkernels` serve any database,
   and the reader could too. But a public crate costs upkeep for good:
-  its interface gives Arrow's arrays, so each major version of Arrow is
-  a breaking release of the crate. The discussion knew of no other
+  an interface that gives Arrow's arrays makes each major version of
+  Arrow a breaking release of the crate. The discussion knew of no other
   database that asks for it yet.
 - **Known:**
   - The source files cannot move as they are: the code of the
     statistics, the dictionaries and the clauses takes `MappedColumn`,
     which holds the plan of PostgreSQL's values.
-  - The reader of groups keeps raw pointers, so Rust does not let it
-    pass from one thread to another, which a database with a pool of
+  - The reader of groups keeps raw pointers, and references to the
+    clauses' tests that count for one thread alone, so Rust does not let
+    it pass from one thread to another, which a database with a pool of
     threads may need.
   - The reader catches the panics of Apache's crate over a damaged file
     and makes them errors. In a program built with `panic = "abort"`
@@ -5341,25 +5285,6 @@ becomes an entry, joins one, or is dropped.
   vector instructions on x86-64 than on AArch64, and the change counted
   the M5 Pro alone. Suggested: the family `like` counted on Linux
   x86-64 when `bench-in-four-cells` counts there.
-- **A batch's text past one allocation** (a finding of the review of
-  the change `text-keys-by-bytes`, task 3.3). The Parquet node makes the
-  text of a batch's rows in one arena of its memory, allocated as one
-  piece, which PostgreSQL limits to a gigabyte less a byte. A batch of
-  64 rows whose values together pass that, each within the limit of a
-  value, fails with "invalid memory alloc request size" where the core
-  reads each value apart. An allocation of the huge kind lifts the
-  limit; whether a batch should hold that much, or be cut, is open.
-- **A forward reader rebuilt after a window of no selected row** (a
-  finding of the review of the change `parquet-fdw`, task 5.1). Under a
-  clause the source checks, a window whose rows the clause rejects is
-  not asked, and the next window asked is a gap for the column's reader,
-  which builds its forward reader anew: the dictionary decoded again and
-  the page headers walked from the chunk's start, once a column and such
-  a window. Within the selection there is no gap: the reader already
-  stands at the next selected row. Suggested: keep the forward reader
-  where the selection holds no row between its end and the window, once
-  counts show the rebuilds cost, as a sparse clause over many columns
-  would.
 - **The selection of a window's rows untried both ways** (a finding of
   the close of the change `parquet-fdw`). The reader hands the `parquet`
   crate a group's selection as runs of rows selected and skipped, in
@@ -5441,12 +5366,14 @@ becomes an entry, joins one, or is dropped.
   replicated scan shows the leader's.
 - **A group of rows larger than a selection holds** (a finding of the
   review of the change `parquet-fdw`, task 3.2). A scan selects a
-  group's rows by one mask of a bit a row, allocated by `palloc` and
-  copied by the reader, so a group of more than about 8.6 billion rows
-  raises `54000`, where the spec promises every row. No writer known
-  makes such a group. Suggested: accept the limit in the spec, or
-  allocate the mask as a huge allocation and copy it fallibly in the
-  reader.
+  group's rows by one mask of a bit a row, which `ANALYZE` allocates by
+  `palloc` and the reader copies, and which the reader makes for a
+  scan's clauses, or of every row where there are none, within the same
+  limit. So a group of more than about 8.6 billion rows raises `54000`
+  once a column of it is read, where the spec promises every row. No
+  writer known makes such a group. Suggested: accept the limit in the
+  spec, or lift the check of the C side, allocate `ANALYZE`'s mask as a
+  huge allocation, and have the reader copy and make a mask fallibly.
 
 - **A source's path taken as stored by the join planner** (a finding
   of the review of the change `parquet-fdw`). The batch planner takes a
@@ -5780,19 +5707,20 @@ becomes an entry, joins one, or is dropped.
   3 374 samples, 6 per cent of the query. Suggested: the node resets
   the context only when the batch allocated in it, by a flag it keeps
   or by the context's own mark of a reset.
-- **The node's copy of a batch's values** (a finding of the count of
-  `parquet-integer-columns`). For each batch the Parquet node asks the
-  reader for a column's rows into its window's array of words, then
-  copies each row's value and `NULL` flag into the batch's arrays in
-  `batch_column`. In a profile of ClickBench's Q3 after the change that
-  copy is on top of 644 of 3 239 samples, 20 per cent, the most of any
-  function; the conversion is 6. A batch whose rows follow each other
-  among the rows the window holds could point at the window's words
-  without a copy, if the window's array outlives the batch's asks, as
-  the node's reads of a window behind would have to keep. A form of
-  integers in their own width would spare the 6 per cent, not the
-  copy. Suggested: an entry for the batch pointing at the window's
-  values, measured on Q3, Q4 and Q7.
+- **The copy of a batch's values** (a finding of the count of
+  `parquet-integer-columns`). The reader of groups makes a window's
+  values in an array of its own, then copies each batch's rows into the
+  batch's arrays. When the node made that copy, a row at a time, a
+  profile of ClickBench's Q3 had 20 per cent of its samples there and 6
+  in the conversion. Since `parquet-reader-boundary` the reader copies
+  rows that follow each other whole, and Q3, Q4 and Q7 take 0.89 to 0.94
+  of their cycles before it; what the copy costs now was not counted. A
+  batch could do without it in two ways: `datum-arrow` makes a slice of
+  a window's array straight into the batch's arrays, a change of that
+  crate's API; or the batch points at the window's words, which must
+  then outlive the reads after it. A form of integers in their own
+  width, `parquet-typed-columns`, would spare the conversion, not the
+  copy. Suggested: a profile of Q3 before either.
 - **The cost of a filter's clause** (a finding of the count of range
   fusion, [docs/hypotheses.md](../docs/hypotheses.md)). In
   `TessFilter`, one clause on a date over batches whose every row
