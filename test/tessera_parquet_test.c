@@ -1258,8 +1258,8 @@ tessera_parquet_test_replace_in_worker(PG_FUNCTION_ARGS)
 
 /*
  * The callback of the injection point "tessera-parquet-limits": the limits
- * of the point's data that are not 0 in place of the scan's, with a notice
- * in a worker of a parallel plan.
+ * of the point's data that are not 0 in place of the scan's, which a worker
+ * of a parallel plan tells at the level log.
  */
 void
 tessera_parquet_test_lower_limits(const char *name, const void *private_data, void *arg)
@@ -1274,7 +1274,7 @@ tessera_parquet_test_lower_limits(const char *name, const void *private_data, vo
 	if (to->sample != 0)
 		limits->sample = to->sample;
 	if (IsParallelWorker())
-		ereport(NOTICE, (errmsg("limits lowered in a worker")));
+		ereport(LOG, (errmsg("limits lowered in a worker")));
 }
 
 /*
