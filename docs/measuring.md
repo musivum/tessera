@@ -88,6 +88,9 @@ test and a line in its README.
   same with Tessera on, off and pg_duckdb, and their times and counts?**
   `cargo clickbench`, described in
   [bench/clickbench/README.md](../bench/clickbench/README.md).
+- **How much memory does a backend take to read a Parquet file of wide
+  values?** `tessera-wide`, described in
+  [tools/tessera-wide](../tools/tessera-wide/README.md).
 
 The bench cluster is made once by `bench/pg/run.sh setup`. `run.sh stop`
 deletes it: restart it with `pg_ctl restart` instead.

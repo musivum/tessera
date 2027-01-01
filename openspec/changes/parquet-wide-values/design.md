@@ -597,29 +597,31 @@ kept and summed by `cargo clickbench report`.
   pull request trades calls of the crate for memory.
 - **Memory**: an observation, through a tool of its own,
   `tools/tessera-wide`, which the first pull request adds with a test
-  and a README. `cargo run --release -p tessera-wide -- run --pg-config
-  "$PG_CONFIG" --deadline 300` installs a release build into that
-  PostgreSQL through `tessera-pgtool`, of its own worktree or of the one
-  `--source <dir>` names, so that the base, which does not have the
-  tool, is measured by the same one; starts a cluster of its own, and
+  and a README. `cargo run --release -p tessera-wide -- run --deadline
+  300` installs a release build into the PostgreSQL of `PG_CONFIG`
+  through `tessera-pgtool`, of its own worktree or of the one `--source
+  <dir>` names, so that the base, which does not have the tool, is
+  measured by the same one; starts a cluster of its own, and
   writes files of one group through the generator of
   `tessera-parquet-testing`, some 12 GB under `target/wide-files`: 1100
   rows of 1 MiB and of 4 MiB and 70 rows of 17 MiB, each plain, in
   `DELTA_BYTE_ARRAY`, and through a dictionary of 50 distinct values
   whose page limit the generator raises past them, all with a write
-  batch of 8 values, so that a page of data holds 8 and every page stays
-  below the format's 2 GiB; and 1100 rows of 1 MiB written in one call
+  batch and a page's limit of 8 values, so that every page stays below
+  the format's 2 GiB; and 1100 rows of 1 MiB written in one call
   with a write batch of 1100 values, one page of a gigabyte. On each,
-  `SELECT sum(length(b))` with Tessera off and on, `SELECT count(*) FROM
-  (SELECT b FROM t GROUP BY b)` with Tessera on, whose grouping asks for
-  bytes, and `ANALYZE`, one after another, each in a backend of its own
-  under `statement_timeout` of five minutes and without parallel
-  workers, its plan kept with the run; the backend's peak resident
-  memory read from the operating system by its process, its lifetime
-  peak of physical memory on macOS and its `VmHWM` on Linux. With
-  `--file` and `--query` it observes a query over another file the same
-  way: ClickBench's sparse queries, Q21 to Q24, over its one file, for
-  the case the change does not bound. A run is kept under
+  `SELECT sum(length(b))` with Tessera off and on, which takes rows and
+  bytes, `SELECT sum(ascii(b))` with Tessera on, which takes a batch's
+  values, `SELECT count(*) FROM (SELECT b FROM t GROUP BY b)` with
+  Tessera on and sorting off, whose grouping asks for bytes, and
+  `ANALYZE`, one after another, each in a
+  backend of its own under `statement_timeout` of five minutes and
+  without parallel workers, its plan kept with the run; the backend's
+  peak memory read from the operating system by its process, its
+  lifetime peak of physical memory on macOS and its `VmHWM` on Linux.
+  With `--file` and `--query` it observes a query over a file of
+  ClickBench's table the same way: its sparse queries, Q21 to Q24, over
+  its one file, for the case the change does not bound. A run is kept under
   `target/bench-runs/wide-<id>/`, and `cargo run --release -p
   tessera-wide -- report <dir>...` prints runs side by side, each with
   the revision it installed. The hypothesis written before: after the

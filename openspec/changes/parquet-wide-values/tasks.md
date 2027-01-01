@@ -22,8 +22,8 @@ comparison with Apache's reader and the decision on a crate. Commands:
   target/clickbench-one/hits.parquet` and the same with `--mode off`,
   over every query, in parts that each end within five minutes, of the
   commit and of its parent; the readings in the commit's message.
-- "Memory": on an idle machine, `cargo run --release -p tessera-wide --
-  run --pg-config "$PG_CONFIG" --deadline 300`, then the same with
+- "Memory": on an idle machine, with `PG_CONFIG` a release build, `cargo
+  run --release -p tessera-wide -- run --deadline 300`, then the same with
   `--file target/clickbench-one/hits.parquet` and `--query` for each of
   ClickBench's Q21 to Q24; both again with `--source` and a worktree of
   the pull request's base; the runs compared by `cargo run --release -p
@@ -95,7 +95,7 @@ their findings checked and answered.
       `DELTA_BYTE_ARRAY`, with a write batch given. Tests: in Rust,
       files written and read back, their pages' encodings and counts
       checked. Check: `make rust-check`
-- [ ] 2.5 The tool `tools/tessera-wide`: `run`, which installs the
+- [x] 2.5 The tool `tools/tessera-wide`: `run`, which installs the
       release build of its worktree or of the one `--source` names
       through `tessera-pgtool`, starts its cluster, writes the design's
       files, and runs its queries, or `--file` and `--query`, each in a

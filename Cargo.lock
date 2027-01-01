@@ -1667,6 +1667,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "tessera-wide"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "postgres",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tessera-parquet-testing",
+ "tessera-pgtool",
+]
+
+[[package]]
 name = "thread_local"
 version = "1.1.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
