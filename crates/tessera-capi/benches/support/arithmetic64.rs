@@ -11,7 +11,8 @@ use std::mem::MaybeUninit;
 
 use anyhow::{Result, ensure};
 use tessera_core::{ColumnReader, RowMask};
-use tessera_kernels::int64::{self, ArithOp, ArithmeticError};
+use tessera_kernels::int64;
+use tessera_kernels::ops::{ArithOp, ArithmeticError};
 
 use crate::reading64::{self, Input};
 use crate::support::{
@@ -154,7 +155,7 @@ pub fn dense_reference<C>(input: &Input<'_, C>, out: &mut Output) -> Result<()> 
                 if non_nulls & (1 << bit) != 0 {
                     let value = input.values[row]
                         .checked_add(SCALAR)
-                        .ok_or(ArithmeticError::BigintOutOfRange)?;
+                        .ok_or(ArithmeticError::I64OutOfRange)?;
                     out.values[row].write(value);
                     present |= 1 << bit;
                 }
@@ -184,7 +185,7 @@ pub fn datum_reference<C>(input: &Input<'_, C>, out: &mut Output) -> Result<()> 
                 if !input.nulls[row] {
                     let value = (input.datums[row] as i64)
                         .checked_add(SCALAR)
-                        .ok_or(ArithmeticError::BigintOutOfRange)?;
+                        .ok_or(ArithmeticError::I64OutOfRange)?;
                     out.values[row].write(value);
                     present |= 1 << bit;
                 }

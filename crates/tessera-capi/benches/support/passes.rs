@@ -36,7 +36,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use anyhow::{Result, ensure};
 use tessera_core::{ColumnView, RowMaskView};
 use tessera_kernels::column_keys::KeyColumns;
-use tessera_kernels::int32::murmurhash32;
+use tessera_kernels::hash::fmix32;
 use tessera_kernels::table::bloom::{self, SharedFilter};
 use tessera_kernels::table::{
     Cursor, MAX_CHUNK_LEN, Marks, OwnedTable, PASS_CHUNKS, PASS_RECORDS, Pass, TableConfig,
@@ -267,7 +267,7 @@ impl Setup {
         for i in (1..keys.len()).rev() {
             keys.swap(i, (random(&mut state) % (i as u64 + 1)) as usize);
         }
-        let hashes: Vec<u32> = keys.iter().map(|&key| murmurhash32(key as u32)).collect();
+        let hashes: Vec<u32> = keys.iter().map(|&key| fmix32(key as u32)).collect();
         let mut table = OwnedTable::new(&CONFIG, records as u64, MAX_CHUNK_LEN)?;
         let mut refs = vec![0; BATCH];
         let mut mask = [0; BATCH / 64];

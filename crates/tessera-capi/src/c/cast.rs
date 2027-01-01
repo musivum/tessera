@@ -33,7 +33,7 @@ pub unsafe extern "C" fn tess_int4_to_int8(
             let (column, rows) = inputs::<i32>(column, prepared, rows)?;
             // A Datum holding an int8 is its bits.
             let (values, mut non_nulls) = outputs(values.cast::<i64>(), non_nulls)?;
-            cast::int4_to_int8(&column, &rows, values, &mut non_nulls)
+            cast::i32_to_i64(&column, &rows, values, &mut non_nulls)
         })
     }
 }
@@ -63,7 +63,7 @@ pub unsafe extern "C" fn tess_int8_to_int4(
         guard(status, || {
             let (column, rows) = inputs::<i64>(column, prepared, rows)?;
             let (values, mut non_nulls) = outputs(values, non_nulls)?;
-            cast::int8_to_int4(&column, &rows, values, &mut non_nulls)
+            cast::i64_to_i32(&column, &rows, values, &mut non_nulls)
         })
     }
 }

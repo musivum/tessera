@@ -17,7 +17,8 @@ use anyhow::{Result, ensure};
 use tessera_core::{ColumnReader, RowMask, RowMaskView};
 use tessera_kernels::accumulate;
 use tessera_kernels::column_keys::normalize_word;
-use tessera_kernels::int32::{self, NullKeys};
+use tessera_kernels::hash::NullKeys;
+use tessera_kernels::int32;
 use tessera_kernels::table::{Batch, KeySource, Matches, OwnedTable, TableConfig};
 
 use crate::reading::Input;

@@ -8,7 +8,7 @@ use std::ffi::c_uint;
 
 use anyhow::{Context, Result};
 use tessera_core::RowMaskView;
-use tessera_kernels::{int32, int64, smallint};
+use tessera_kernels::{int16, int32, int64};
 
 use super::args::{arith_op, compare_op, hash_outputs, inputs, null_keys, outputs, reader};
 use super::column::DatumColumn;
@@ -466,7 +466,7 @@ unsafe fn extreme<T: FromDatum + Default>(
 arith_entry_points! {
     value: i32,
     sql: "smallint",
-    kernels: smallint,
+    kernels: int16,
     arith_scalar: tess_int2_arith_scalar,
     arith_scalar_left: tess_int2_arith_scalar_left,
     arith_columns: tess_int2_arith_columns,

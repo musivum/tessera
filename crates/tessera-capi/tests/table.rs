@@ -38,7 +38,8 @@ use tessera_capi::c::{
 };
 use tessera_core::{ColumnView, RowMask, RowMaskView};
 use tessera_kernels::column_keys::KeyColumns;
-use tessera_kernels::int32::{self, NullKeys};
+use tessera_kernels::hash::{self, NullKeys};
+use tessera_kernels::int32;
 use tessera_kernels::phases::{Action, PROBE, Participant};
 use tessera_kernels::table::{
     CHUNK_HEADER, MAX_CHUNK_LEN, MAX_PAYLOAD_COLUMNS, Matches, OwnedTable, RECORD_NEXT_OFFSET,
@@ -914,7 +915,7 @@ fn grouped_states_accumulate_through_the_entry_points() -> Result<()> {
     };
     let hashes: Vec<u32> = values
         .iter()
-        .map(|&value| int32::murmurhash32(value as u32))
+        .map(|&value| hash::fmix32(value as u32))
         .collect();
     let mut status = Status::new();
     let mut all = [u64::MAX, (1 << 36) - 1];
@@ -1118,7 +1119,7 @@ fn sum_states_accumulate_through_the_entry_point() -> Result<()> {
     };
     let hashes: Vec<u32> = keys
         .iter()
-        .map(|&value| int32::murmurhash32(value as u32))
+        .map(|&value| hash::fmix32(value as u32))
         .collect();
     // NaN as a short varlena: a 1-byte header of 3 bytes, the header word 0xC000.
     let nan = [varlena::short_header(3), 0x00, 0xC0, 0];
@@ -1388,7 +1389,7 @@ fn partial_states_merge_through_the_entry_point() -> Result<()> {
     };
     let hashes: Vec<u32> = keys
         .iter()
-        .map(|&value| int32::murmurhash32(value as u32))
+        .map(|&value| hash::fmix32(value as u32))
         .collect();
     let states = [
         partial_state(state(1250, 2, 3), TAG, false, 0),
@@ -1620,7 +1621,7 @@ fn marks_and_walks_that_cannot_be_done_are_refused() -> Result<()> {
     };
     let hashes: Vec<u32> = values
         .iter()
-        .map(|&value| int32::murmurhash32(value as u32))
+        .map(|&value| hash::fmix32(value as u32))
         .collect();
     let payload: Vec<u8> = values
         .iter()
@@ -1762,7 +1763,7 @@ fn the_mark_entry_points_leave_marked_records_out() -> Result<()> {
     };
     let hashes: Vec<u32> = values
         .iter()
-        .map(|&value| int32::murmurhash32(value as u32))
+        .map(|&value| hash::fmix32(value as u32))
         .collect();
     let payload: Vec<u8> = values
         .iter()
@@ -1907,7 +1908,7 @@ fn the_writer_entry_points_round_trip() -> Result<()> {
     };
     let hashes: Vec<u32> = values
         .iter()
-        .map(|&value| int32::murmurhash32(value as u32))
+        .map(|&value| hash::fmix32(value as u32))
         .collect();
     let mut status = Status::new();
     let mut size = 0;
@@ -3693,7 +3694,7 @@ fn outputs_are_checked_before_anything_changes() -> Result<()> {
     };
     let hashes: Vec<u32> = values
         .iter()
-        .map(|&value| int32::murmurhash32(value as u32))
+        .map(|&value| hash::fmix32(value as u32))
         .collect();
     let mut status = Status::new();
     // SAFETY: local buffers of the declared sizes, aliased by nothing else,
@@ -4004,7 +4005,7 @@ fn a_merge_that_cannot_be_done_fails() -> Result<()> {
         column: &raw const column,
         prepared: ptr::null(),
     };
-    let hashes = [int32::murmurhash32(7)];
+    let hashes = [hash::fmix32(7)];
     let payload_of = |flags: u64, state: i64| -> Vec<u8> {
         [flags, state as u64]
             .iter()
@@ -4126,7 +4127,7 @@ fn a_merge_stops_for_a_chunk_then_for_a_larger_index() {
         column: &raw const column,
         prepared: ptr::null(),
     };
-    let hashes: Vec<u32> = (0..GROUPS as u32).map(int32::murmurhash32).collect();
+    let hashes: Vec<u32> = (0..GROUPS as u32).map(hash::fmix32).collect();
     // Each row a group of a count of 1: its word of flags, then its state.
     let payload = [1_u64; 2 * GROUPS];
     let mut offsets = [0; GROUPS];
@@ -4267,7 +4268,7 @@ fn groups_of_more_than_64_aggregates_merge() -> Result<()> {
         column: &raw const column,
         prepared: ptr::null(),
     };
-    let hashes = [int32::murmurhash32(7)];
+    let hashes = [hash::fmix32(7)];
     for n in [65_usize, 130] {
         let words = n.div_ceil(64);
         let payload_size = 8 * (words + n);
@@ -4413,7 +4414,7 @@ fn the_filter_entry_points_size_fill_and_probe() -> Result<()> {
         column: &raw const column,
         prepared: ptr::null(),
     };
-    let hashes: Vec<u32> = (0..NROWS as u32).map(int32::murmurhash32).collect();
+    let hashes: Vec<u32> = (0..NROWS as u32).map(hash::fmix32).collect();
     let mut all = [(1_u64 << NROWS) - 1];
     let rows = Mask {
         nrows: NROWS as i32,
@@ -4862,7 +4863,7 @@ fn an_append_refuses_records_that_are_not_its_table_s() -> Result<()> {
     let two = [key_copy(&int4), key_copy(&int4)];
     let hashes: Vec<u32> = values
         .iter()
-        .map(|&value| int32::murmurhash32(value as u32))
+        .map(|&value| hash::fmix32(value as u32))
         .collect();
     let payload = [0_u8; 4 * 16];
     let mut status = Status::new();
@@ -5085,7 +5086,7 @@ fn a_debug_build_checks_every_chunk() -> Result<()> {
     };
     let hashes: Vec<u32> = values
         .iter()
-        .map(|&value| int32::murmurhash32(value as u32))
+        .map(|&value| hash::fmix32(value as u32))
         .collect();
     let mut long = vec![0_u64; (MAX_CHUNK_LEN + 8) / 8];
     long[0] = CHUNK_HEADER as u64;
@@ -5226,7 +5227,7 @@ fn a_gather_of_many_words_past_the_payload_writes_nothing() {
         column: &raw const column,
         prepared: ptr::null(),
     };
-    let hashes = [int32::murmurhash32(7)];
+    let hashes = [hash::fmix32(7)];
     let payload = [9_u64; 16];
     let mut status = Status::new();
     // SAFETY: local buffers of the declared sizes, aliased by nothing else,
@@ -5296,7 +5297,7 @@ unsafe fn ten_rows() -> CTable {
         column: &raw const column,
         prepared: ptr::null(),
     };
-    let hashes: Vec<u32> = (0..NROWS as u32).map(int32::murmurhash32).collect();
+    let hashes: Vec<u32> = (0..NROWS as u32).map(hash::fmix32).collect();
     let mut pending_words = [(1_u64 << NROWS) - 1];
     let mut pending = Mask {
         nrows: NROWS as i32,

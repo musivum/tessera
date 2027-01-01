@@ -13,7 +13,8 @@ use std::mem::MaybeUninit;
 use anyhow::{Result, ensure};
 use pmu::Reading;
 use tessera_core::{ColumnReader, RowMask};
-use tessera_kernels::int32::{CompareOp, compare_columns};
+use tessera_kernels::int32::compare_columns;
+use tessera_kernels::ops::CompareOp;
 
 use crate::support::{
     fixture::{Fixture, RING, as_uninit},

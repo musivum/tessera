@@ -100,12 +100,12 @@ macro_rules! kernels {
 }
 
 impl Lane for i32 {
-    const OUT_OF_RANGE: ArithmeticError = ArithmeticError::IntegerOutOfRange;
+    const OUT_OF_RANGE: ArithmeticError = ArithmeticError::I32OutOfRange;
     kernels!(int32);
 }
 
 impl Lane for i64 {
-    const OUT_OF_RANGE: ArithmeticError = ArithmeticError::BigintOutOfRange;
+    const OUT_OF_RANGE: ArithmeticError = ArithmeticError::I64OutOfRange;
     kernels!(int64);
 }
 

@@ -830,7 +830,7 @@ pub unsafe extern "C" fn tess_decimal_to_int4(
             let arg = Input::new(arg, rows.nrows())?;
             let values = slots(values, rows.nrows())?;
             let (mut non_nulls, mut rest) = (output(non_nulls)?, output(rest)?);
-            with_source!(arg, with_column!, |arg| decimal::to_int4(
+            with_source!(arg, with_column!, |arg| decimal::to_i32(
                 arg,
                 rows,
                 values,
@@ -863,7 +863,7 @@ pub unsafe extern "C" fn tess_decimal_to_int8(
             let arg = Input::new(arg, rows.nrows())?;
             let values = slots(values, rows.nrows())?;
             let (mut non_nulls, mut rest) = (output(non_nulls)?, output(rest)?);
-            with_source!(arg, with_column!, |arg| decimal::to_int8(
+            with_source!(arg, with_column!, |arg| decimal::to_i64(
                 arg,
                 rows,
                 values,

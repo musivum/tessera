@@ -404,9 +404,9 @@ impl<T: FromDatum> ColumnReader for DatumIntColumn<'_, T> {
         let isnull = word_slots(self.isnull, word_index)?;
         // SAFETY: every row of this word is prepared, so both its Datum and
         // its flag are initialized by the constructor contract.
-        Some(WordBlock::Datum {
+        Some(WordBlock::Slots {
             values: unsafe { assume_word(values) },
-            isnull: unsafe { assume_word(isnull) },
+            nulls: unsafe { assume_word(isnull) },
         })
     }
 }

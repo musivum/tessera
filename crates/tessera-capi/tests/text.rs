@@ -170,6 +170,45 @@ fn a_bpchar_scalar_on_either_side() {
     }
 }
 
+/// The two flags of a comparison lie side by side: each reaches its own
+/// parameter of the kernel. The strings of row 0 are the same, those of
+/// row 1 but for the spaces at the end.
+#[test]
+fn a_comparison_s_flags_reach_their_own_parameters() {
+    let mut strings = Strings(Vec::new());
+    let left = vec![strings.short("ab"), strings.short("ab")];
+    let right = vec![strings.short("ab"), strings.short("ab  ")];
+    let isnull = [false, false];
+    let (left, right) = (column(&left, &isnull), column(&right, &isnull));
+    for (equal, bpchar, kept) in [
+        (true, false, 0b01_u64),
+        (true, true, 0b11),
+        (false, false, 0b10),
+        (false, true, 0b00),
+    ] {
+        let (mut rows, mut rest) = ([0b11_u64], [0_u64]);
+        let mut status = Status::new();
+        // SAFETY: local columns, masks and status.
+        let code = unsafe {
+            tess_text_compare(
+                equal,
+                bpchar,
+                &arg(&left),
+                &arg(&right),
+                &mut mask(2, &mut rows),
+                &mut mask(2, &mut rest),
+                &raw mut status,
+            )
+        };
+        assert_eq!(code, Code::Ok, "{}", status.message());
+        assert_eq!(
+            (rows[0], rest[0]),
+            (kept, 0),
+            "equal {equal}, bpchar {bpchar}"
+        );
+    }
+}
+
 #[test]
 fn comparisons_patterns_and_the_rest() {
     let mut strings = Strings(Vec::new());

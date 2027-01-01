@@ -20,7 +20,7 @@ use tessera_kernels::decimal::{
     self, Decimal, DecimalWord, ExtremeState, ExtremeValue, Offer, Partial, Partials, Special,
     SumState, Term, Terms,
 };
-use tessera_kernels::int32::murmurhash32;
+use tessera_kernels::hash::fmix32;
 use tessera_kernels::ops::ArithmeticError;
 use tessera_kernels::table::{
     CHUNK_HEADER, Cursor, KeySource, Matches, MatchesView, OwnedTable, Table, TableConfig,
@@ -41,12 +41,12 @@ fn local(config: &TableConfig, capacity: u64) -> Result<OwnedTable> {
 }
 
 fn hash_i32(value: i32) -> u32 {
-    murmurhash32(value as u32)
+    fmix32(value as u32)
 }
 
 /// Some hash of an int8; the table takes whatever the caller computes.
 fn hash_i64(value: i64) -> u32 {
-    murmurhash32((value as u64 ^ (value as u64 >> 32)) as u32)
+    fmix32((value as u64 ^ (value as u64 >> 32)) as u32)
 }
 
 /// Mask words with every one of `nrows` rows set.
@@ -1179,7 +1179,7 @@ fn a_sum_past_the_bigint_range_fails_and_arguments_are_checked() -> Result<()> {
     let error = accumulate::fold(&mut writer, &offsets, &rows, &big, Fold::Sum, slot).unwrap_err();
     assert_eq!(
         error.downcast_ref::<ArithmeticError>().copied(),
-        Some(ArithmeticError::BigintOutOfRange)
+        Some(ArithmeticError::I64OutOfRange)
     );
     // The int8 keys come back whole, a negative one too.
     let mut values = vec![0; 3];
