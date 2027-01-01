@@ -104,12 +104,19 @@ parquet_scan_elsewhere(void)
 }
 #endif
 
-/* The scan's contexts and the first group of each file, its state reset. */
+/*
+ * The scan's limits and contexts and the first group of each file, its
+ * state reset.
+ */
 static void
 scan_contexts(ParquetScan *scan)
 {
 	uint64_t	first = 0;
 
+	scan->limits.arena = MaxAllocSize;
+	scan->limits.tuple = MaxAllocSize;
+	scan->limits.sample = UINT64CONST(256) * 1024 * 1024;
+	INJECTION_POINT("tessera-parquet-limits", &scan->limits);
 	scan->first_group = palloc_array(uint64_t, Max(list_length(scan->paths), 1));
 	for (int f = 0; f < list_length(scan->paths); f++)
 	{

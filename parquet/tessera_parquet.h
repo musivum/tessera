@@ -67,6 +67,19 @@ struct ParallelContext;
 /* The rows of a window of a group, read at once by a reader. */
 #define PARQUET_WINDOW_ROWS 1024
 
+/*
+ * The sizes a scan works within. Each participant of a scan and each
+ * sample of ANALYZE takes them as it begins, and passes them to the
+ * injection point "tessera-parquet-limits": the suites lower them there,
+ * since they cannot make values of a gigabyte.
+ */
+typedef struct ParquetLimits
+{
+	Size		arena;			/* of one allocation for strings */
+	Size		tuple;			/* of one allocation for a sampled tuple */
+	uint64		sample;			/* of the rows ANALYZE samples, by estimate */
+} ParquetLimits;
+
 /* The state of a scan of a table's files and groups (scan.c), the
  * wrapper's rows and the batch node's. */
 typedef struct ParquetScan
@@ -78,6 +91,7 @@ typedef struct ParquetScan
 	uint64_t  **group_rows;		/* of each file, the rows of each group */
 	int			ncolumns;		/* the columns the query reads */
 	ParquetColumn *columns;
+	ParquetLimits limits;
 	int			file_index;		/* the file read, -1 before the first */
 	MemoryContext file_cxt;		/* the file open and its columns mapped */
 	MemoryContext group_cxt;	/* ANALYZE's selection of the group read */

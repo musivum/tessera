@@ -49,7 +49,7 @@ their findings checked and answered.
 
 ## 2. The first pull request: no error of an allocation's size
 
-- [ ] 2.1 The limits of the C side in one structure, the size of one
+- [x] 2.1 The limits of the C side in one structure, the size of one
       allocation for strings and for a tuple and the bytes of a
       sample, passed to the injection point `tessera-parquet-limits` by
       a scan's every participant and by `ANALYZE`; the test module's
