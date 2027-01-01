@@ -1,0 +1,23 @@
+[package]
+name = "tessera-wide"
+description = "The peak memory of a backend that reads Parquet files of wide values"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+postgres.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tessera-parquet-testing = { path = "../../crates/tessera-parquet-testing" }
+tessera-pgtool.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

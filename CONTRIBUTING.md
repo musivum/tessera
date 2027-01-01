@@ -77,9 +77,10 @@ ask".
   from crates.io: see "Work on a crate of relblocks".
 - `tools/`: measuring and checking tools: `tessera-ab`,
   `tessera-bench`, `tessera-clickbench`, `tessera-crosscheck`,
-  `tessera-tpch`, and the stack frames of a built library
-  (`binary-stack-usage`). The counters of the processor are the crate
-  `pmu`, which lives in its own repository, github.com/musivum/pmu.
+  `tessera-tpch`, `tessera-wide`, and the stack frames of a built
+  library (`binary-stack-usage`). The counters of the processor are the
+  crate `pmu`, which lives in its own repository,
+  github.com/musivum/pmu.
 - `test/`: the SQL suites with their C test modules; `bench/`: the
   benchmark families.
 
