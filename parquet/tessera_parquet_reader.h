@@ -335,8 +335,10 @@ extern bool tess_parquet_group_values(TessParquetGroup *group, size_t column,
  * reads as tess_parquet_group_values does. Then tess_parquet_group_text
  * writes each value with its header into the arena, aligned to 4 bytes,
  * and of each row needed, in the order asked, its Datum, the value's
- * address, 0 for a NULL row, into values. Any other call on the column,
- * or a failure, drops the text sized: tess_parquet_group_text then fails.
+ * address, 0 for a NULL row, into values. A value takes at most 7 bytes of
+ * the arena beside its own, its header and the gap before it; the first at
+ * most 4. Any other call on the column, or a failure, drops the text
+ * sized: tess_parquet_group_text then fails.
  */
 extern bool tess_parquet_group_text_size(TessParquetGroup *group,
 										 size_t column,

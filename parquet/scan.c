@@ -398,6 +398,107 @@ parquet_scan_group_by(ParquetScan *scan, const TessParquetTest *const *tests,
 }
 
 /*
+ * Writes the strings of the rows `rows` asks of the scan's column `c` into
+ * an arena of `cxt`, of the `bytes` their sizing gave, the last call on the
+ * column.
+ */
+static void
+write_strings(TessParquetGroup *reading, int c, size_t bytes, MemoryContext cxt,
+			  uint64_t *values, size_t len)
+{
+	TessParquetStatus status;
+	uint8	   *arena = MemoryContextAlloc(cxt, Max(bytes, 1));
+
+	if (!tess_parquet_group_text(reading, c, arena, bytes, values, len, &status))
+		parquet_raise(&status);
+}
+
+/*
+ * As parquet_scan_strings, where the strings together pass the size of one
+ * allocation: in runs of rows, each in an arena of its own. A row joins the
+ * run while the run's strings fit one allocation, each counted at its bytes
+ * and 7 more, which bound its place in an arena; a row alone always makes a
+ * run, and a string within PostgreSQL's limit fits an arena of its own.
+ */
+static pg_noinline void
+cut_strings(ParquetScan *scan, TessParquetGroup *reading, int c, const TessParquetRows *rows,
+			MemoryContext cxt, uint64_t *values, bool *isnull, size_t len)
+{
+	MemoryContext outer = MemoryContextSwitchTo(cxt);
+	TessParquetRows run = *rows;
+	uint64_t   *need = palloc0_array(uint64_t, rows->need_words);
+	TessParquetBytes out = {0};
+	TessParquetHold *hold = NULL;
+	TessParquetStatus status;
+	size_t		at = 0;
+	bool		read;
+
+	INJECTION_POINT("tessera-parquet-strings-cut", NULL);
+	out.data = palloc0_array(const uint8_t *, rows->n);
+	out.lengths = palloc0_array(uint32_t, rows->n);
+	out.indexes = palloc0_array(int32_t, rows->n);
+	out.len = rows->n;
+	if (!tess_parquet_group_bytes(reading, c, rows, isnull, &out, &hold, &read, &status))
+		parquet_raise(&status);
+	/* Only the lengths are read, and the runs below call the group again. */
+	tess_parquet_hold_free(hold);
+	run.need = need;
+	while (at < rows->n)
+	{
+		size_t		fits = scan->limits.arena;
+		size_t		bytes;
+		size_t		taken = 0;
+
+		tess_loop_turn("string runs");
+		memset(need, 0, sizeof(uint64_t) * rows->need_words);
+		for (; at < rows->n; at++)
+		{
+			size_t		bound = (size_t) out.lengths[at] + 7;
+
+			if (((rows->need[at / 64] >> (at % 64)) & 1) == 0)
+				continue;
+			if (taken > 0 && bound > fits)
+				break;
+			need[at / 64] |= UINT64CONST(1) << (at % 64);
+			fits -= Min(bound, fits);
+			taken++;
+		}
+		if (taken == 0)
+			break;
+		if (!tess_parquet_group_text_size(reading, c, &run, isnull, len, &bytes, &read, &status))
+			parquet_raise(&status);
+		Assert(bytes <= scan->limits.arena || taken == 1);
+		write_strings(reading, c, bytes, cxt, values, len);
+	}
+	MemoryContextSwitchTo(outer);
+}
+
+/*
+ * Makes the strings of the rows `rows` asks of the scan's column `c`, of
+ * the group `reading`, in `cxt`: of each row needed, in the order asked,
+ * its Datum into `values` and whether it is NULL into `isnull`, arrays of
+ * `len` entries. No allocation passes the scan's limit, unless one string
+ * alone does. Returns whether it read a window.
+ */
+bool
+parquet_scan_strings(ParquetScan *scan, TessParquetGroup *reading, int c,
+					 const TessParquetRows *rows, MemoryContext cxt, uint64_t *values,
+					 bool *isnull, size_t len)
+{
+	TessParquetStatus status;
+	size_t		bytes = 0;
+	bool		read = false;
+
+	if (!tess_parquet_group_text_size(reading, c, rows, isnull, len, &bytes, &read, &status))
+		parquet_raise(&status);
+	if (likely(bytes <= scan->limits.arena))
+		write_strings(reading, c, bytes, cxt, values, len);
+	else
+		cut_strings(scan, reading, c, rows, cxt, values, isnull, len);
+	return read;
+}
+
+/*
  * Reads the next window of the current group into the window's arrays:
  * every row of it, of each column, asked of the group in their order.
  */
@@ -437,18 +538,8 @@ read_window(ParquetScan *scan)
 				parquet_raise(&status);
 		}
 		else
-		{
-			size_t		bytes = 0;
-			uint8	   *arena;
-
-			if (!tess_parquet_group_text_size(reading, c, &asked, scan->isnull[c], len, &bytes,
-											  &read, &status))
-				parquet_raise(&status);
-			arena = palloc(Max(bytes, 1));
-			if (!tess_parquet_group_text(reading, c, arena, bytes, scan->values[c], len,
-										 &status))
-				parquet_raise(&status);
-		}
+			parquet_scan_strings(scan, reading, c, &asked, scan->window_cxt, scan->values[c],
+								 scan->isnull[c], len);
 	}
 	MemoryContextSwitchTo(outer);
 	scan->window_len = len;

@@ -59,7 +59,7 @@ their findings checked and answered.
       file for each build. No limit used yet. Tests: a parallel scan
       whose workers reach the callback, seen by a notice. Check:
       `make rust-check`; "Suites"
-- [ ] 2.2 The strings in pieces: one function of the C side that makes a
+- [x] 2.2 The strings in pieces: one function of the C side that makes a
       column's strings of the rows asked, cutting runs by the bytes form
       where the whole ask passes one allocation, and passes the
       injection point `tessera-parquet-strings-cut`; used by the node's

@@ -98,6 +98,8 @@ extern PGDLLEXPORT void tessera_parquet_test_fail_bytes(const char *name,
 extern PGDLLEXPORT void tessera_parquet_test_count_every_row(const char *name,
 															 const void *private_data,
 															 void *arg);
+extern PGDLLEXPORT void tessera_parquet_test_notice(const char *name, const void *private_data,
+													void *arg);
 extern PGDLLEXPORT void tessera_parquet_test_copy_mode(const char *name,
 													   const void *private_data, void *arg);
 extern PGDLLEXPORT void tessera_parquet_test_cancel_leader(const char *name,
@@ -1059,6 +1061,13 @@ tessera_parquet_test_count_every_row(const char *name, const void *private_data,
 		every_row_seen++;
 }
 
+/* A notice that a point was reached, in a worker of a parallel plan too. */
+void
+tessera_parquet_test_notice(const char *name, const void *private_data, void *arg)
+{
+	ereport(NOTICE, (errmsg("reached %s", name)));
+}
+
 /* parquet_test_every_row(): the readers of every row counted since the point was set. */
 Datum
 tessera_parquet_test_every_row(PG_FUNCTION_ARGS)
@@ -1072,7 +1081,9 @@ tessera_parquet_test_every_row(PG_FUNCTION_ARGS)
  * at each ask ("tessera-parquet-again"), fail once a batch's bytes hold a
  * reference ("tessera-parquet-bytes"), or count the readers of every row
  * the pass over the clauses makes for a later column, from 0
- * ("tessera-parquet-every-row"). The callback is loaded from `module`,
+ * ("tessera-parquet-every-row"); or this backend and its workers give a
+ * notice at each cut of a column's strings into arenas
+ * ("tessera-parquet-strings-cut"). The callback is loaded from `module`,
  * this module's file without its suffix.
  */
 Datum
@@ -1087,6 +1098,8 @@ tessera_parquet_test_point(PG_FUNCTION_ARGS)
 		callback = "tessera_parquet_test_again";
 	else if (strcmp(point, "tessera-parquet-bytes") == 0)
 		callback = "tessera_parquet_test_fail_bytes";
+	else if (strcmp(point, "tessera-parquet-strings-cut") == 0)
+		callback = "tessera_parquet_test_notice";
 	else if (strcmp(point, "tessera-parquet-every-row") == 0)
 	{
 		callback = "tessera_parquet_test_count_every_row";

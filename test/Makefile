@@ -33,6 +33,9 @@ include $(PGXS)
 # changes.
 $(MODULES:%=%.o): $(wildcard $(srcdir)/../include/tessera/*.h) $(wildcard $(srcdir)/*.h)
 
+# The module that lowers the limits of a Parquet scan shares their type.
+tessera_parquet_test.o: $(srcdir)/../parquet/tessera_parquet.h
+
 # The tests below link the Rust static library of the kernels or the
 # runtime library: the module rule of PGXS for the platform takes
 # LDFLAGS_SL after the object, so the library joins it for those targets.
