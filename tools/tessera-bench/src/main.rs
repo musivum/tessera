@@ -22,7 +22,7 @@ use std::{
 };
 use tessera_pgtool::{
     Pg,
-    snapshot::{self, Snapshot, text},
+    snapshot::{self, BuildFiles, Snapshot, text},
 };
 
 /// The C modules `--module` names: the directory make builds, the library it makes.
@@ -60,7 +60,7 @@ const LONG: [&str; 3] = ["sort", "table_passes", "count_filters"];
 #[derive(Parser, Debug)]
 #[command(
     about = "Compare compatible Rust revisions by PMU counters (before/after per case, repeated).",
-    after_help = "REF is a Git revision or WORKTREE. Defaults to every benchmark but sort and table_passes,\nwhich run only when --bench names them.\nFilters are substrings of operation ids; any match keeps an operation, and every\nselected case must keep its reference and a library path.\nEach case runs before/after --repeats times, interleaved; instructions come from any\nprocess, cycles from the minimum over all of them.\nBenchmark processes run through `sudo -n`: run `sudo -v` first, or allow the\nbenchmark executables without a password in sudoers (see benches/README.md).\nExit: 0 PASS, 1 regression (instructions, or cycles on long single-mode operations),\n2 UNSTABLE (a side off the fastest cores of a Mac with several kinds among them)\nor invalid/incomplete run.\n--disasm measures nothing and needs no root: it compares the machine code of Tessera's\nfunctions in the benchmark programs, both sides built with one codegen unit, or with\n--module that of a C module; --function adds a function's place in a 64-byte line;\n--target builds the programs for another target, such as aarch64-apple-darwin;\n--same-crate FROM=TO matches the functions of two crates, whose manifests may then differ;\nexit 0 the same, 1 different, 2 invalid run."
+    after_help = "REF is a Git revision or WORKTREE. Defaults to every benchmark but sort, table_passes\nand count_filters, which run only when --bench names them.\nFilters are substrings of operation ids; any match keeps an operation, and every\nselected case must keep its reference and a library path.\nEach case runs before/after --repeats times, interleaved; instructions come from any\nprocess, cycles from the minimum over all of them.\nBenchmark processes run through `sudo -n`: run `sudo -v` first, or allow the\nbenchmark executables without a password in sudoers (see benches/README.md).\nExit: 0 PASS, 1 regression (instructions, or cycles on long single-mode operations),\n2 UNSTABLE (a side off the fastest cores of a Mac with several kinds among them)\nor invalid/incomplete run.\n--disasm measures nothing and needs no root: it compares the machine code of Tessera's\nfunctions in the benchmark programs, both sides built with one codegen unit, or with\n--module that of a C module; --function adds a function's place in a 64-byte line;\n--target builds the programs for another target, such as aarch64-apple-darwin;\n--same-crate FROM=TO matches the functions of two crates, whose manifests may then differ;\n--renamed OLD=NEW matches a renamed function, and the benchmarks may then differ;\nexit 0 the same, 1 different, 2 invalid run."
 )]
 struct Options {
     #[arg(long, value_name = "REF")]
@@ -114,6 +114,14 @@ struct Options {
     /// sides' manifests may then differ.
     #[arg(long = "same-crate", requires = "disasm", value_name = "FROM=TO", value_parser = crate_pair)]
     same_crates: Vec<(String, String)>,
+    /// Read the name OLD in the base's machine code as the name NEW, so
+    /// that a function the change renames meets its counterpart, and so do
+    /// its callers. A name is whole, of one part or of a path's several,
+    /// such as int32::hash::NullKeys=hash::NullKeys; the pairs go in their
+    /// order. The sides' benchmark programs may then differ, with --disasm
+    /// or without: the report names the files, for the reviewer to read.
+    #[arg(long, value_name = "OLD=NEW", value_parser = name_pair)]
+    renamed: Vec<(String, String)>,
     /// With --module: a variable for both sides' make, such as
     /// COPT=-falign-functions=64.
     #[arg(long = "make-var", requires = "module", value_name = "NAME=VALUE")]
@@ -123,9 +131,6 @@ struct Options {
 /// The two crates of `--same-crate FROM=TO`, as a path in Rust names them.
 fn crate_pair(text: &str) -> Result<(String, String)> {
     let (from, to) = text.split_once('=').context("not FROM=TO")?;
-    let name = |part: &str| {
-        !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-    };
     ensure!(
         name(from) && name(to),
         "not the names of two crates: {text}"
@@ -133,6 +138,21 @@ fn crate_pair(text: &str) -> Result<(String, String)> {
     // The functions of any other crate are left out of a program's listing.
     ensure!(disasm::tessera(to), "{to} is not a crate of Tessera");
     Ok((from.to_owned(), to.to_owned()))
+}
+
+/// The two names of `--renamed OLD=NEW`, each a path of one part or more.
+fn name_pair(text: &str) -> Result<(String, String)> {
+    let (old, new) = text.split_once('=').context("not OLD=NEW")?;
+    ensure!(
+        [old, new].iter().all(|path| path.split("::").all(name)),
+        "not two names: {text}"
+    );
+    Ok((old.to_owned(), new.to_owned()))
+}
+
+/// Whether a part of a path in Rust may be so named.
+fn name(part: &str) -> bool {
+    !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
 struct Timing {
@@ -468,12 +488,13 @@ fn summarize(
     Ok((outcome, String::from_utf8(text)?))
 }
 
-/// The before and after snapshots and their common build environment.
+/// The before and after snapshots, their common build environment, and the
+/// files of the build they differ in, which the options accept.
 fn snapshots(
     repo: &Path,
     root: &Path,
     options: &Options,
-) -> Result<(Snapshot, Snapshot, Environment)> {
+) -> Result<(Snapshot, Snapshot, Environment, BTreeSet<PathBuf>)> {
     let [before, after] = Snapshot::sides(
         repo,
         [&options.base, &options.candidate],
@@ -485,15 +506,40 @@ fn snapshots(
     )?;
     // A C module's make reads no benchmark: only the benchmarks' builds
     // must agree.
+    let mut accepted = BTreeSet::new();
     if options.module.is_none() {
-        before.check_compatible(&after, options.same_crates.is_empty())?;
+        let mut may_differ = Vec::new();
+        if !options.same_crates.is_empty() {
+            may_differ.push(BuildFiles::Manifests);
+        }
+        if !options.renamed.is_empty() {
+            may_differ.push(BuildFiles::Benchmarks);
+        }
+        accepted = before.check_compatible(&after, &may_differ)?;
     }
     let env = environment(&before.directory)?;
     ensure!(
         env == environment(&after.directory)?,
         "compiler or environment differs between snapshots"
     );
-    Ok((before, after, env))
+    Ok((before, after, env, accepted))
+}
+
+/// What the report's reader has to know of two sides that differ by more
+/// than the change under comparison: the names read as others, and the
+/// files of the build that differ.
+fn write_accepted(
+    report: &mut File,
+    options: &Options,
+    accepted: &BTreeSet<PathBuf>,
+) -> Result<()> {
+    for (old, new) in &options.renamed {
+        writeln!(report, "the base's {old} is read as {new}")?;
+    }
+    for path in accepted {
+        writeln!(report, "the sides differ in {}", path.display())?;
+    }
+    Ok(())
 }
 
 /// The benchmark programs a run takes.
@@ -508,12 +554,13 @@ fn selected(options: &Options) -> Vec<&str> {
 /// unit and compare Tessera's functions; the bodies of those that differ go
 /// to `disasm/<program>/` of the run directory.
 fn disassemble(repo: &Path, root: &Path, options: &Options) -> Result<u8> {
-    let (before, after, env) = snapshots(repo, root, options)?;
+    let (before, after, env, accepted) = snapshots(repo, root, options)?;
     save(
         &root.join("sources.json"),
         &json!({"before":before,"after":after,"environment":env,"mode":"disasm",
             "bench":options.bench,"module":options.module,"make_vars":options.make_vars,
-            "target":options.target,"same_crates":options.same_crates,"codegen_units":1}),
+            "target":options.target,"same_crates":options.same_crates,"renamed":options.renamed,
+            "codegen_units":1}),
     )?;
     let mut report = create(&root.join("report.txt"))?;
     writeln!(
@@ -523,6 +570,7 @@ fn disassemble(repo: &Path, root: &Path, options: &Options) -> Result<u8> {
         after.revision,
         options.target.as_deref().unwrap_or("this machine")
     )?;
+    write_accepted(&mut report, options, &accepted)?;
     let mut differ = false;
     if let Some(module) = &options.module {
         let pg = Pg::discover()?;
@@ -564,9 +612,15 @@ fn compare_code(
     report: &mut File,
     options: &Options,
 ) -> Result<bool> {
+    let listing = |executable: &Path| -> Result<String> {
+        Ok(disasm::same_crates(
+            disasm::listing(executable)?,
+            &options.same_crates,
+        ))
+    };
     let listings = [
-        disasm::same_crates(disasm::listing(before)?, &options.same_crates),
-        disasm::same_crates(disasm::listing(after)?, &options.same_crates),
+        disasm::renamed(listing(before)?, &options.renamed),
+        listing(after)?,
     ];
     let parse = if library {
         disasm::parse_all
@@ -616,27 +670,53 @@ fn compare_code(
             }
         }
     }
-    let wanted = |function: &str| {
-        (difference.changed.contains(function) && !disasm::fragment(function))
-            || options
-                .function
-                .iter()
-                .any(|part| function.contains(part.as_str()))
+    let named = |function: &str| {
+        options
+            .function
+            .iter()
+            .any(|part| function.contains(part.as_str()))
     };
+    let wanted = |function: &str| difference.changed.contains(function) || named(function);
     let places = [
         disasm::places(&listings[0], wanted),
         disasm::places(&listings[1], wanted),
     ];
-    let names: BTreeSet<&String> = places[0].keys().chain(places[1].keys()).collect();
+    let longer: BTreeSet<&String> = difference
+        .changed
+        .iter()
+        .filter(|function| {
+            let of = |side: usize| places[side].get(*function).map_or(&[][..], Vec::as_slice);
+            disasm::longer_loop(of(0), of(1))
+        })
+        .collect();
+    if !difference.changed.is_empty() {
+        let line = format!(
+            "{name}: {} changed with a loop longer or not as many",
+            longer.len()
+        );
+        println!("{line}");
+        writeln!(report, "{line}")?;
+    }
+    // A piece the compiler cut out is told of only for its loop.
+    let names: BTreeSet<&String> = places[0]
+        .keys()
+        .chain(places[1].keys())
+        .filter(|name| !disasm::fragment(name) || named(name) || longer.contains(name))
+        .collect();
     if !names.is_empty() {
         writeln!(
             report,
-            "  place in a {}-byte line: the entry's offset, then each loop as the head's offset:instructions, innermost first",
+            "  place in a {}-byte line: the entry's offset, then each loop as the head's offset:instructions, an inner one before the one around it",
             disasm::LINE
         )?;
     }
     for function in names {
-        writeln!(report, "  {function}")?;
+        let mark = if longer.contains(function) {
+            " (loops longer or not as many)"
+        } else {
+            ""
+        };
+        writeln!(report, "  {function}{mark}")?;
         for (side, places) in [("before", &places[0]), ("after", &places[1])] {
             let text = places.get(function).map_or_else(
                 || "absent".to_owned(),
@@ -646,7 +726,6 @@ fn compare_code(
                             let loops: Vec<String> = place
                                 .loops
                                 .iter()
-                                .take(8)
                                 .map(|(head, length)| format!("{head}:{length}"))
                                 .collect();
                             format!("entry {}; loops {}", place.entry, loops.join(" "))
@@ -707,13 +786,13 @@ fn build_module(
 
 fn compare(repo: &Path, root: &Path, options: &Options, timing: &mut Timing) -> Result<u8> {
     check_privileges()?;
-    let (before, after, env) = snapshots(repo, root, options)?;
+    let (before, after, env, accepted) = snapshots(repo, root, options)?;
     save(
         &root.join("sources.json"),
         &json!({"before":before,"after":after,"environment":env,
         "started_unix_ms":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_millis(),
         "utility_sha256":snapshot::digest(&fs::read(std::env::current_exe()?)?),
-        "bench":options.bench,
+        "bench":options.bench,"renamed":options.renamed,
         "mode":if options.filter.is_empty() {"full"} else {"diagnostic"},
         "filter":options.filter,"order_unit":"case","order":cases::ORDER.map(|(name, _)| name),
         "repeats":options.repeats.get(),
@@ -766,6 +845,7 @@ fn compare(repo: &Path, root: &Path, options: &Options, timing: &mut Timing) -> 
         before.revision,
         after.revision
     )?;
+    write_accepted(&mut report, options, &accepted)?;
     if let Some(fastest) = &fastest {
         writeln!(
             report,
@@ -976,6 +1056,24 @@ mod tests {
             "relkernels=x",
         ] {
             assert!(parse(&["--disasm", "--same-crate", wrong]).is_err());
+        }
+    }
+
+    #[test]
+    fn names_are_given_for_the_counters_and_the_machine_code() {
+        let parse = |args: &[&str]| {
+            Options::try_parse_from(["tessera-bench", "--base", "HEAD"].iter().chain(args))
+        };
+        let pairs = ["--renamed", "int4s=i32s", "--renamed", "int32::a=ops::a"];
+        for mode in [&[][..], &["--disasm"], &["--disasm", "--module", "kernels"]] {
+            assert_eq!(
+                parse(&[&pairs, mode].concat()).unwrap().renamed,
+                [("int4s", "i32s"), ("int32::a", "ops::a")]
+                    .map(|(old, new)| (old.to_owned(), new.to_owned()))
+            );
+        }
+        for wrong in ["int4s", "=i32s", "int4s=", "a::=b", "a b=c", "a=b=c"] {
+            assert!(parse(&["--renamed", wrong]).is_err(), "{wrong}");
         }
     }
 

@@ -383,6 +383,11 @@ after the measured ones. The run fails before it builds when
   the benchmark programs without `--same-crate`, as for two revisions of
   Tessera.
 
+A change that renames items of a crate needs two revisions of Tessera as
+well, since none builds over both checkouts: the base's and one with the
+new names, whose manifests stay as they are. `--renamed` below matches
+the two.
+
 ### Machine code instead of counters
 
 A change meant to leave the hot loops alone (a refactoring, a panic path
@@ -429,6 +434,30 @@ then differ.
 ```sh
 cargo run --release --locked -p tessera-bench -- --base REF --disasm \
   --same-crate tessera_kernels=relkernels
+```
+
+`--renamed OLD=NEW` reads the name `OLD` in the base's machine code as
+`NEW`, so that a function the change renames meets its counterpart, and so
+does every function that calls it. The candidate's names stay as they are,
+so a function that keeps its old name there, or a call that went to another
+function, still shows. A name is whole, `int4_filter` and not a part of
+`tess_int4_filter`, and may be a path, for a function that moved to another
+module. Of a C function it is the name of the symbol, which on macOS begins
+with one more underscore. The flag may be given more than once; the pairs go
+in their order. A function reported `only before` or `only after` has no
+pair yet.
+
+The benchmark programs of the two revisions, which must otherwise be the
+same, may then differ, in a run of the counters too. The report names the
+files that do. Read their diff: nothing but names should differ, or the two
+sides measure different work.
+
+```sh
+cargo run --release --locked -p tessera-bench -- --disasm \
+  --base REF --base-relblocks ../relblocks-base \
+  --candidate REF --candidate-relblocks ../relblocks-renamed \
+  --renamed int4_to_int8=i32_to_i64 \
+  --renamed int32::hash::NullKeys=hash::NullKeys
 ```
 
 A changed function whose instructions match one for one once the
@@ -494,10 +523,15 @@ or not:
 
 `entry` is the offset of the function's first instruction in its line,
 each loop the offset of its head and its instructions, from the head to the
-branch back to it, innermost first. A time that moves with the same code is
-checked by building both sides with `--make-var COPT=-falign-functions=64`
-(the C modules) and measuring again: if the difference goes, it was the
-place. Places in a benchmark program are not those in the installed
+branch back to it, an inner one before the one around it. A changed
+function marked `(loops longer or not as many)` may have a loop of more
+instructions than before: each is compared with the one in its place, and
+where the sides have not as many loops, no place is sure. One without the
+mark has as many loops as before, each of at most the instructions of the
+one in its place. A time that moves with the same code is checked by
+building both sides with `--make-var COPT=-falign-functions=64` (the C
+modules) and measuring again: if the difference goes, it was the place.
+Places in a benchmark program are not those in the installed
 library; for the C modules they are.
 
 ## Reading the report
