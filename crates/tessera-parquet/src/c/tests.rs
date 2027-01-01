@@ -5,7 +5,8 @@ use std::sync::Arc;
 use datum_arrow::oid;
 
 use super::group::tests::{
-    Failed, aim, bytes, first_word, group_of, rows, select, start, test_of, texts, values,
+    Failed, aim, bytes, first_word, group_of, rows, select, start, test_of, text_size, texts,
+    values,
 };
 use super::group::{GroupHandle, tess_parquet_group_free};
 use super::*;
@@ -951,6 +952,47 @@ proptest::proptest! {
         unsafe {
             tess_parquet_group_free(cheaper);
             tess_parquet_group_free(by_rows);
+            tess_parquet_column_free(col);
+            tess_parquet_file_free(file);
+        }
+    }
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(48))]
+
+    /// The bytes of an arena stay within the bound the C side cuts its runs
+    /// by: 7 and its bytes a row, for any rows asked, short and long
+    /// headers and `NULL` values among them; a row alone takes its bytes
+    /// and its header.
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    fn the_arena_of_a_run_stays_within_seven_bytes_a_row(
+        lengths in proptest::collection::vec(
+            proptest::option::of(proptest::prop_oneof![0usize..5, 124usize..132]), 64),
+        need in proptest::prelude::any::<u64>(),
+        dictionary in proptest::prelude::any::<bool>(),
+    ) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.parquet");
+        let strings = lengths.iter().map(|len| len.map(|len| vec![b'a'; len])).collect();
+        testing::write(&path, &[Column::new("s", Values::Bytes(strings))], 64, dictionary).unwrap();
+        let file = open(&path);
+        let col = column_typed(file, oid::BYTEA, -1, -1).unwrap();
+        let group = group_of(file, &[col], 64);
+        start(group, None).unwrap();
+        let size = |need: u64| text_size(group, 0, &rows(0, 64, None, 0, 64, &[need])).unwrap();
+        let mut bound = 0;
+        for (row, len) in lengths.iter().enumerate() {
+            if need >> row & 1 == 1 {
+                bound += len.unwrap_or(0) + 7;
+            }
+            let alone = len.map_or(0, |len| len + if len <= 126 { 1 } else { 4 });
+            proptest::prop_assert_eq!(size(1 << row), alone);
+        }
+        proptest::prop_assert!(size(need) <= bound);
+        unsafe {
+            tess_parquet_group_free(group);
             tess_parquet_column_free(col);
             tess_parquet_file_free(file);
         }

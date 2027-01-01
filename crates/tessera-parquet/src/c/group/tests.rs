@@ -125,13 +125,13 @@ pub(in crate::c) fn values(
     Ok((made, read))
 }
 
-/// The text of `rows` of `column`, sized then written, or the status's
-/// SQLSTATE and row.
-pub(in crate::c) fn texts(
+/// The bytes of the arena the text of the rows asked needs, and whether
+/// each of them is `NULL`.
+fn sized(
     group: *mut GroupHandle,
     column: usize,
     rows: &CRows,
-) -> Result<Vec<Option<Vec<u8>>>, Failed> {
+) -> Result<(usize, Vec<bool>), Failed> {
     let mut isnull = vec![false; rows.n];
     let (mut bytes, mut read) = (0usize, false);
     let mut st = status();
@@ -149,6 +149,27 @@ pub(in crate::c) fn texts(
     } {
         return Err((text(&st.sqlstate), st.row));
     }
+    Ok((bytes, isnull))
+}
+
+/// The bytes of the arena the text of the rows asked needs.
+pub(in crate::c) fn text_size(
+    group: *mut GroupHandle,
+    column: usize,
+    rows: &CRows,
+) -> Result<usize, Failed> {
+    sized(group, column, rows).map(|(bytes, _)| bytes)
+}
+
+/// The text of `rows` of `column`, sized then written, or the status's
+/// SQLSTATE and row.
+pub(in crate::c) fn texts(
+    group: *mut GroupHandle,
+    column: usize,
+    rows: &CRows,
+) -> Result<Vec<Option<Vec<u8>>>, Failed> {
+    let (bytes, isnull) = sized(group, column, rows)?;
+    let mut st = status();
     let mut arena = vec![0u32; bytes.div_ceil(4).max(1)];
     let mut values = vec![0u64; rows.n];
     if !unsafe {

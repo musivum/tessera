@@ -6,12 +6,11 @@
  * stored values; the node reads a group in two passes: first the steps
  * of the reader of groups over the columns of those clauses, which make
  * the group's selection, then batches of up to 64 selected rows of one
- * window, making the PostgreSQL values
- * of a column only when a consumer asks for it, for the rows it asks for,
- * keeping them until the next batch, or giving a string column's bytes
- * where the window holds them. Each column is read
- * by one reader a group, forward window by window, or, for a window
- * behind, for the rows asked alone.
+ * window, making the PostgreSQL values of a column only when a consumer
+ * asks for it, for the rows it asks for, keeping them until the next
+ * batch, or giving a string column's bytes where the window holds them.
+ * Each column is read by one reader a group, forward window by window,
+ * or, for a window behind, for the rows asked alone.
  */
 #include "postgres.h"
 
@@ -653,29 +652,14 @@ make_values(ParquetNode *node, ParquetBatch *b, int c, uint64_t need)
 	TessParquetStatus status;
 	bool		read = false;
 
-	if (scan->info[c].gives_datums)
-	{
-		if (!tess_parquet_group_values(reading, c, &rows, (uint64_t *) b->values[c], b->isnull[c],
-									   BATCH_ROWS, &read, &status))
-			parquet_raise(&status);
-		if (read)
-			INJECTION_POINT("tessera-parquet-window", NULL);
-	}
-	else
-	{
-		size_t		bytes = 0;
-		uint8	   *arena;
-
-		if (!tess_parquet_group_text_size(reading, c, &rows, b->isnull[c], BATCH_ROWS, &bytes,
-										  &read, &status))
-			parquet_raise(&status);
-		if (read)
-			INJECTION_POINT("tessera-parquet-window", NULL);
-		arena = MemoryContextAlloc(node->batch_cxt, Max(bytes, 1));
-		if (!tess_parquet_group_text(reading, c, arena, bytes, (uint64_t *) b->values[c],
-									 BATCH_ROWS, &status))
-			parquet_raise(&status);
-	}
+	if (!scan->info[c].gives_datums)
+		read = parquet_scan_strings(scan, reading, c, &rows, node->batch_cxt,
+									(uint64_t *) b->values[c], b->isnull[c], BATCH_ROWS);
+	else if (!tess_parquet_group_values(reading, c, &rows, (uint64_t *) b->values[c],
+										b->isnull[c], BATCH_ROWS, &read, &status))
+		parquet_raise(&status);
+	if (read)
+		INJECTION_POINT("tessera-parquet-window", NULL);
 	b->made[c] |= need;
 	scan->own[PARQUET_VALUES_DECODED] += pg_popcount64(need);
 }

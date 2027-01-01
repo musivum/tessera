@@ -173,18 +173,8 @@ read_window(ParquetScan *scan, uint64_t start, size_t len, SampleColumn *columns
 				parquet_raise(&status);
 		}
 		else
-		{
-			size_t		bytes = 0;
-			uint8	   *arena;
-
-			if (!tess_parquet_group_text_size(reading, c, &asked, columns[c].isnull,
-											  PARQUET_WINDOW_ROWS, &bytes, &read, &status))
-				parquet_raise(&status);
-			arena = MemoryContextAlloc(scan->window_cxt, Max(bytes, 1));
-			if (!tess_parquet_group_text(reading, c, arena, bytes, columns[c].values,
-										 PARQUET_WINDOW_ROWS, &status))
-				parquet_raise(&status);
-		}
+			parquet_scan_strings(scan, reading, c, &asked, scan->window_cxt, columns[c].values,
+								 columns[c].isnull, PARQUET_WINDOW_ROWS);
 	}
 	return count;
 }

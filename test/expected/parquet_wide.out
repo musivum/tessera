@@ -104,9 +104,220 @@ RESET parallel_setup_cost;
 RESET parallel_leader_participation;
 RESET min_parallel_table_scan_size;
 RESET max_parallel_workers_per_gather;
-DROP FOREIGN TABLE t_rows;
+-- spec: parquet-fdw/Values that pass one allocation together
+-- Strings read as text and as bytea under arenas of 1000 bytes: the
+-- wrapper's rows make those of a window of a group at once, the source
+-- those of a batch, ANALYZE those of the rows it samples of a window. In
+-- groups of eight rows: strings that fill one arena exactly, and one byte
+-- more; NULLs and strings of 126 and 127 bytes, with headers of one byte
+-- and of four, beside one that fills an arena with its header; that one
+-- alone; and one alone of a byte more, which still gets an arena. Then a
+-- group of 300 rows, cut past the words of a mask. A notice tells each
+-- cut of a column's strings.
+CREATE FUNCTION parquet_test_point(text, text, bool) RETURNS void
+    AS :'parquet_test', 'tessera_parquet_test_point' LANGUAGE C STRICT;
+CREATE FUNCTION parquet_test_asks(text, int, int) RETURNS TABLE (col text, n int, ask text, value text)
+    AS :'parquet_test', 'tessera_parquet_test_asks' LANGUAGE C STRICT;
+-- The rows two queries differ by, counted both ways.
+CREATE FUNCTION differ(a text, b text) RETURNS bigint LANGUAGE plpgsql AS $$
+DECLARE n bigint;
+BEGIN
+    EXECUTE format('SELECT count(*) FROM ((%1$s EXCEPT ALL %2$s) UNION ALL (%2$s EXCEPT ALL %1$s)) d',
+                   '(' || a || ')', '(' || b || ')') INTO n;
+    RETURN n;
+END $$;
+CREATE TABLE h_eights AS
+SELECT i::int, repeat(chr(97 + i::int % 26), len) AS s, convert_to(repeat(chr(97 + i::int % 26), len), 'UTF8') AS b
+FROM unnest(ARRAY[126, 126, 126, 126, 126, 126, 126, 110,
+                  126, 126, 126, 126, 126, 126, 126, 111,
+                  126, 127, NULL, 126, 127, 0, NULL, 996,
+                  NULL, NULL, NULL, 996, NULL, NULL, NULL, NULL,
+                  NULL, NULL, 997, NULL, NULL, NULL, NULL, NULL]) WITH ORDINALITY l(len, i);
+CREATE TABLE h_long AS
+SELECT i, repeat(chr(97 + i % 26), len) AS s, convert_to(repeat(chr(97 + i % 26), len), 'UTF8') AS b
+FROM (SELECT i, CASE WHEN i % 11 <> 0 THEN i * 37 % 251 END AS len FROM generate_series(1, 300) i) l;
+\set eights :abs_builddir '/results/parquet_files/wide_eights.parquet'
+\set long :abs_builddir '/results/parquet_files/wide_long.parquet'
+SELECT parquet_test_write(:'eights', json_build_object('group_rows', 8, 'columns', json_build_array(
+    json_build_object('name', 'i', 'type', 'int32', 'values', (SELECT json_agg(i ORDER BY i) FROM h_eights)),
+    json_build_object('name', 's', 'type', 'bytes', 'values', (SELECT json_agg(s ORDER BY i) FROM h_eights))))::text);
+ parquet_test_write 
+--------------------
+ 
+(1 row)
+
+SELECT parquet_test_write(:'long', json_build_object('group_rows', 300, 'columns', json_build_array(
+    json_build_object('name', 'i', 'type', 'int32', 'values', (SELECT json_agg(i ORDER BY i) FROM h_long)),
+    json_build_object('name', 's', 'type', 'bytes', 'values', (SELECT json_agg(s ORDER BY i) FROM h_long))))::text);
+ parquet_test_write 
+--------------------
+ 
+(1 row)
+
+CREATE FOREIGN TABLE t_eights (i int, s text, b bytea OPTIONS (column 's')) SERVER pq OPTIONS (files :'eights');
+CREATE FOREIGN TABLE t_long (i int, s text, b bytea OPTIONS (column 's')) SERVER pq OPTIONS (files :'long');
+SELECT parquet_test_limits(:'parquet_module', 1000, NULL, NULL);
+ parquet_test_limits 
+---------------------
+ 
+(1 row)
+
+SELECT parquet_test_point(:'parquet_module', 'tessera-parquet-strings-cut', true);
+ parquet_test_point 
+--------------------
+ 
+(1 row)
+
+-- The wrapper's rows.
+SET tessera.enable = off;
+CREATE TEMP TABLE r_eights AS SELECT * FROM t_eights;
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+CREATE TEMP TABLE r_long AS SELECT * FROM t_long;
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+SELECT differ('TABLE r_eights', 'TABLE h_eights') AS eights, differ('TABLE r_long', 'TABLE h_long') AS long;
+ eights | long 
+--------+------
+      0 |    0
+(1 row)
+
+DROP TABLE r_eights, r_long;
+RESET tessera.enable;
+-- The source's batches, whole, and the rows a filter leaves of them.
+EXPLAIN (COSTS OFF) SELECT * FROM t_long;
+               QUERY PLAN                
+-----------------------------------------
+ Custom Scan (TessParquetScan) on t_long
+   Parquet Files: 1
+   Row Groups: 1
+(3 rows)
+
+CREATE TEMP TABLE r_eights AS SELECT * FROM t_eights;
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+CREATE TEMP TABLE r_long AS SELECT * FROM t_long;
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+SELECT differ('TABLE r_eights', 'TABLE h_eights') AS eights, differ('TABLE r_long', 'TABLE h_long') AS long;
+ eights | long 
+--------+------
+      0 |    0
+(1 row)
+
+DROP TABLE r_eights, r_long;
+CREATE TEMP TABLE r_long AS SELECT s, b FROM t_long WHERE i > 20 AND i % 3 = 0;
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+SELECT differ('TABLE r_long', 'SELECT s, b FROM h_long WHERE i > 20 AND i % 3 = 0') AS filtered;
+ filtered 
+----------
+        0
+(1 row)
+
+DROP TABLE r_long;
+-- A batch asked for its last row, then for the others, which are cut: the
+-- first ask's strings are where they were.
+CREATE TEMP TABLE r_asks AS SELECT * FROM parquet_test_asks('SELECT i, s, b FROM t_long', 64, 0);
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+SELECT ask, count(*), count(value) FROM r_asks GROUP BY ask ORDER BY ask;
+  ask   | count | count 
+--------+-------+-------
+ again  |     3 |     3
+ first  |     3 |     3
+ kept   |     3 |     3
+ second |   189 |   179
+(4 rows)
+
+SELECT differ('TABLE r_asks',
+    $$SELECT c, i - 1, a, CASE c WHEN 'i' THEN i::text WHEN 's' THEN s ELSE b::text END
+      FROM h_long, unnest(ARRAY['i', 's', 'b']) c, unnest(ARRAY['first', 'second', 'kept', 'again']) a
+      WHERE i <= 64 AND (a = 'second') = (i < 64)$$) AS asks_differ;
+ asks_differ 
+-------------
+           0
+(1 row)
+
+DROP TABLE r_asks;
+-- ANALYZE: every row sampled, so the statistics are those of the heap.
+ANALYZE t_eights;
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+ANALYZE t_long;
+NOTICE:  reached tessera-parquet-strings-cut
+NOTICE:  reached tessera-parquet-strings-cut
+ANALYZE h_eights, h_long;
+SELECT count(*) AS columns,
+       count(*) FILTER (WHERE (t.null_frac, t.n_distinct, t.most_common_vals::text, t.histogram_bounds::text)
+                              IS DISTINCT FROM
+                              (h.null_frac, h.n_distinct, h.most_common_vals::text, h.histogram_bounds::text)) AS differ
+FROM pg_stats t JOIN pg_stats h ON h.tablename = replace(t.tablename, 't_', 'h_') AND h.attname = t.attname
+WHERE t.tablename IN ('t_eights', 't_long');
+ columns | differ 
+---------+--------
+       6 |      0
+(1 row)
+
+SELECT parquet_test_point(:'parquet_module', 'tessera-parquet-strings-cut', false);
+ parquet_test_point 
+--------------------
+ 
+(1 row)
+
+-- A cancel between two arenas of a cut.
+\set loop_module :libdir '/tessera_interrupt_test'
+\set interrupt_test :loop_module :dlsuffix
+\getenv abs_srcdir PG_ABS_SRCDIR
+\set loop_watch :abs_srcdir '/sql/include/loop_watch.sql'
+\set ECHO none
+SELECT loop_cancelled(:'loop_module', 'string runs', 'SELECT * FROM t_long');
+   loop_cancelled   
+--------------------
+ 57014 after 1 turn
+(1 row)
+
+SELECT parquet_test_limits(:'parquet_module', NULL, NULL, NULL);
+ parquet_test_limits 
+---------------------
+ 
+(1 row)
+
+DROP FUNCTION workers_launched(text), loop_cancelled_everywhere(text, text, text),
+    loop_flagged(text, text, text), loop_cancelled(text, text, text, integer, boolean),
+    loop_turns(text, text, text);
+DROP FUNCTION interrupt_loop(text, text, integer, boolean, boolean), interrupt_turns();
+DROP TABLE h_eights, h_long;
+DROP FOREIGN TABLE t_rows, t_eights, t_long;
 DROP SERVER pq;
 DROP FUNCTION parquet_test_injection(), parquet_test_write(text, text),
-    parquet_test_limits(text, bigint, bigint, bigint);
+    parquet_test_limits(text, bigint, bigint, bigint), parquet_test_point(text, text, bool),
+    parquet_test_asks(text, int, int), differ(text, text);
 DROP EXTENSION tessera_parquet;
 DROP EXTENSION tessera;

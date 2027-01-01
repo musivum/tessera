@@ -30,7 +30,9 @@ or a tuple a parallel worker sends, keeps PostgreSQL's own limits.
   allocation with its header
 - **THEN** the rows of each path equal those of a heap table of the
   same rows, and `ANALYZE` ends without an error
-- **Verified by:** pending
+- **Verified by:**
+  `test/sql/parquet_wide.sql::-- spec: parquet-fdw/Values that pass one
+  allocation together`
 
 ### Requirement: The sample of ANALYZE
 The sample of `ANALYZE` SHALL hold whole rows, each as likely as another
