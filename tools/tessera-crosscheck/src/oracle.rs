@@ -22,7 +22,8 @@
 //! evaluated for, in the core either, so that is agreement when the error
 //! is the data's: the mode that returned rows raises a data exception too
 //! on the relaxed query (no LIMIT, no DISTINCT, joins that read every
-//! row), on a probe of one table (every row of it, through each largest
+//! row), on that query again (its joins in the order written, its EXISTS
+//! last), on a probe of one table (every row of it, through each largest
 //! part of the query's expressions that reads it alone), or on a probe of
 //! a condition, an output or a grouping key over several tables (every
 //! row of their join by the query's other conditions over them, where
@@ -613,13 +614,14 @@ impl<'c> Oracle<'c> {
         })
     }
 
-    /// The relaxed query in one mode, then its probes, in a transaction
-    /// whose settings make joins read every row of both sides: no nested
-    /// loop or merge join, no index, and with Tessera on the core's hash
-    /// join over Tessera's scans and filters (the least join cost unit
-    /// makes the node's join cost thousands of times the core's). A hash
-    /// join still skips its inner side after an empty outer one, in the
-    /// core and in Tessera alike; the probes do not.
+    /// The relaxed query in one mode, then the same joined in the order
+    /// written, then its probes, in a transaction whose settings make joins
+    /// read every row of both sides: no nested loop or merge join, no
+    /// index, and with Tessera on the core's hash join over Tessera's scans
+    /// and filters (the least join cost unit makes the node's join cost
+    /// thousands of times the core's). A hash join still skips its inner
+    /// side after an empty outer one, in the core and in Tessera alike; the
+    /// probes do not.
     /// With `twin`, all of them over the Parquet twin. The outcome is the
     /// first error of `class` (22, a data exception, after an error in
     /// one mode only), internal error or crash among them, or else the
@@ -660,8 +662,17 @@ impl<'c> Oracle<'c> {
         let probes = query.probes().into_iter().chain(joint).map(over);
         let outcome = settings.map_err(anyhow::Error::from).and_then(|()| {
             let mut outcome = None;
-            for sql in std::iter::once(wrapped).chain(probes) {
-                self.client.batch_execute("SAVEPOINT probe")?;
+            // With a limit of 1 the planner joins the tables in the order
+            // written, and makes the semi or anti join of an EXISTS after
+            // them: a plan of the relaxed query, whatever joins it has.
+            let runs = [("DEFAULT", wrapped.clone()), ("1", wrapped)];
+            for (limit, sql) in runs
+                .into_iter()
+                .chain(probes.map(|probe| ("DEFAULT", probe)))
+            {
+                self.client.batch_execute(&format!(
+                    "SAVEPOINT probe; SET LOCAL join_collapse_limit = {limit}"
+                ))?;
                 let probed = self.run(&sql);
                 let internal =
                     matches!(&probed, Outcome::Error { code, .. } if code.starts_with("XX"));
