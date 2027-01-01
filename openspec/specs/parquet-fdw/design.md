@@ -690,6 +690,37 @@ otherwise, and its `Datum`, the value's address. So a batch's strings
 cost one allocation an ask, not one a row, and no call into C allocates
 under a Rust frame.
 
+PostgreSQL gives at most 1 GB in one allocation, which 64 values of 17
+MiB pass, or a window's 1024 of a megabyte, though each value alone fits.
+So where the bytes of an ask pass one allocation, they go into several
+arenas:
+
+```
+the rows asked, in their order     v0  v1  v2 | v3  v4 | v5 ...
+each run fits one allocation       arena 1    | arena 2| arena 3
+```
+
+The C side asks the bytes form for each row's bytes and cuts the rows
+into runs. A row joins a run while the run's bytes, each row's counted
+with 7 more, fit one allocation. Seven bytes bound what a value takes
+beside its own: a header of four bytes, and up to three to align it. A
+row alone always makes a run. The reader then sizes and writes each run
+in turn, as an ask of its rows alone. The text of every row asked is
+checked before the cut, so an error is the same with one arena or
+several. One function makes the strings of the node's batches, of the
+wrapper's rows and of `ANALYZE`, in `parquet/scan.c`.
+
+Two other ways were refused. PostgreSQL can give more than 1 GB when
+asked for a huge allocation. It needs less code, but only values of
+gigabytes would test it; a cut is tested with small values under a
+limit the suites lower. New entry points of the reader, for a row's
+bytes and for a run, would say what the bytes form and an ask of fewer
+rows say already.
+
+Several arenas hold the same bytes as one would. They end the error, not
+the memory: the wrapper still makes the strings of a whole window, so a
+window of values of 4 MiB holds 4 GB of them.
+
 A consumer may ask a batch for one column several times, for rows that
 do not nest, in any order. The node keeps the values it made and a bit
 for each row made, and asks the reader only for the rows not made yet,
@@ -1091,11 +1122,51 @@ as the group's selection, and asks each window for its rows sampled.
 Each row has the same chance, however the files divide the rows into
 groups; a share fixed a group, refused, would leave out every other
 group of a file of small groups. Reading only the rows sampled still
-reads most pages of a wide file: the 30 000 rows of a sample fall in
-most of them, so that `ANALYZE` of ClickBench's file decompresses most
-of the file once. Since the table's rows are always the files' rows, the
-counts of distinct values `ANALYZE` stored as a share of the rows grow
-with files added after it.
+reads most pages of a file of narrow rows: the 30 000 rows of a sample
+fall in most of them, so that `ANALYZE` of ClickBench's file
+decompresses most of the file once. Since the table's rows are always
+the files' rows, the counts of distinct values `ANALYZE` stored as a
+share of the rows grow with files added after it.
+
+The sample holds whole rows in memory: the statistics target's count of
+them, 30 000 by default, or fewer where the rows are wide. 30 000 rows of
+a megabyte would take 30 GB. So the count is chosen by bytes, once,
+before any row is drawn:
+
+```
+n = min(rows, target, max(1, 256 MiB / estimated bytes of a row))
+```
+
+A table of no row, or one that reads no column, has no sample.
+
+A row's bytes are estimated from the footers: the bytes of the columns
+the table reads over the files' rows, and the headers of a tuple. Each
+chunk counts with the larger of two sizes, its bytes decompressed and,
+where the footer gives it, the bytes of its strings before encoding: a
+dictionary keeps a value once however many rows have it, so the first
+size alone hides wide values. 256 MiB is near what the core's own sample
+of a heap table holds, 30 000 rows of up to 8 kB, since a heap table
+keeps longer values apart.
+
+The estimate is a mean, so the sample can still take more: where a
+column's values are of unlike widths, where a dictionary hides them and
+the footer does not say their bytes, and where one row alone is wider
+than 256 MiB.
+
+Three other ways were refused. Drawing again with fewer rows when the
+rows drawn are too wide would refuse the samples that hold wide rows
+more often than others, so a wide row would be sampled less than a
+narrow one. Cutting a wide value to its first kilobyte would spoil the
+average width of its column, and a statistic on an expression such as
+its length. Comparing the two sizes over the whole column, not a chunk
+at a time, would miss wide values where only some chunks give the
+second.
+
+PostgreSQL keeps a row as one tuple, which must fit one allocation. A
+sampled row that does not is refused by an error of its own, before the
+core's allocation fails. The module computes the tuple's size itself:
+the core's function for it takes other arguments in some releases. An
+assertion compares the size with that of every tuple made.
 
 ## Memory, errors and cancel
 
@@ -1116,9 +1187,17 @@ order in which the two are freed does not matter. The cache of footers
 is the one exception, bounded by its count of files.
 
 The node checks for a cancel between the steps of the pass and before
-each batch it makes; the wrapper's rows check it between windows. The
-suites stop a scan at a window through an injection point, a named place
-in the code where a test module can act.
+each batch it makes; the wrapper's rows check it between windows, and
+the cut of strings into arenas between runs. The suites stop a scan at a
+window through an injection point, a named place in the code where a
+test module can act.
+
+The three limits of memory, the size of an arena, the size of a sampled
+tuple and the bytes of a sample, are fields of the scan, set as a scan
+or `ANALYZE` begins, in each parallel worker too. An injection point
+there lets the suites lower them, so that values of a few hundred bytes
+show what takes a gigabyte otherwise; another tells of a cut. A setting
+was refused, as a surface for a need of the tests alone.
 
 ## What the part does not do
 
@@ -1144,7 +1223,8 @@ in the code where a test module can act.
 - `parquet/fdw.c`: the wrapper's planning, paths, costs and callbacks,
   and the lines of EXPLAIN of both scans
 - `parquet/scan.c`: the scan of files and groups both paths share, the
-  wrapper's rows, the parallel list and its counters
+  making of strings, the wrapper's rows, the parallel list and its
+  counters
 - `parquet/node.c`: the source, its answers, and its node with its loop
   over a group's steps, its batches and the groups it counts skipped
 - `parquet/analyze.c`: the sample of ANALYZE
@@ -1183,7 +1263,8 @@ in the code where a test module can act.
 - `crates/tessera-parquet/src/bytes.rs`: the bytes form's places and
   checks
 - `crates/tessera-parquet/src/testing.rs`,
-  `crates/tessera-parquet-testing`: the writer of the tests' files
+  `crates/tessera-parquet-testing`: the writer of the tests' files, and
+  of the files of wide values
 - `docs/parquet.md`: the guide for the wrapper's users
 
 ## Tests
@@ -1206,6 +1287,10 @@ in the code where a test module can act.
   replaced between a parallel plan's leader and a worker, and the
   readers of every row the pass over the clauses makes for later
   columns, through injection points.
+- `test/sql/parquet_wide.sql`: strings cut into arenas on every path,
+  the sample's count by bytes and its row past one allocation, under
+  limits lowered through an injection point, which needs a PostgreSQL
+  built with them.
 - `test/installed/Makefile`: the module built from copies against the
   installed headers and runtime library.
 - `crates/tessera-parquet/src/*/tests.rs`: unit and property tests over
@@ -1243,6 +1328,9 @@ in the code where a test module can act.
 - `cargo clickbench decoders` (`tools/tessera-clickbench`): the
   decoder's instructions, cycles, branches and misses on a file's
   pages, against `snap`'s.
+- `tools/tessera-wide`: the peak memory of a backend that reads files of
+  values of 1 to 17 MiB, as rows, in batches and for `ANALYZE`. It
+  observes and judges nothing.
 - `tools/tessera-crosscheck`: random queries over a table of the
   wrapper whose files hold a heap table's rows, with Tessera on, decided
   against the heap table with Tessera off.

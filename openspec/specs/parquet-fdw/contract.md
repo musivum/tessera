@@ -137,8 +137,15 @@ a window and their places in it.
   given from the window's arrays without a copy, or arrays kept in
   another way: the node's batch, its asks and what it clears at each
   batch, and the C entries of the reader of groups that write a
-  column's rows; not the windows' reading, the clauses or the
-  wrapper.
+  column's rows; for strings, whose arenas one function of the C side
+  makes, the wrapper's rows and `ANALYZE` too; not the windows' reading
+  or the clauses.
+- **Another number of a column taken from the footers.** Such as the
+  bytes of its values, by which `ANALYZE` counts its sample: the mapping
+  of a column and its information in the C entries, the files' check
+  that sums it over the files, and the caller that needs it, the
+  planner's costs or `ANALYZE`; not the windows' reading, the clauses or
+  the node.
 - **When a column's reader is built anew, and what the pass over the
   clauses reads.** Such as a forward reader kept over a gap, or the
   clauses checked a clause at a time over a group: the reader's windows

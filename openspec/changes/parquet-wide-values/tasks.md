@@ -106,7 +106,7 @@ their findings checked and answered.
       `docs/measuring.md`. Tests: its files' specs, its arguments, the
       readings of a process's peak on macOS and Linux. Check: `make
       rust-check`
-- [ ] 2.6 The part's design for the strings in pieces and the sample;
+- [x] 2.6 The part's design for the strings in pieces and the sample;
       the forecast compared and updated under "Architecture", the
       roadmap's entry for simplifying the part opened. Check: "Specs"
 - [ ] 2.7 The counts and times of the measurement plan, `--mode on` and
