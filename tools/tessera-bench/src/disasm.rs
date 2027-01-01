@@ -51,18 +51,60 @@ pub fn listing(executable: &Path) -> Result<String> {
 /// one name. Only the root of a path names a crate.
 pub fn same_crates(listing: String, pairs: &[(String, String)]) -> String {
     pairs.iter().fold(listing, |text, (from, to)| {
-        let (from, to) = (format!("{from}::"), format!("{to}::"));
-        let mut named = String::with_capacity(text.len());
-        for (index, piece) in text.split(&from).enumerate() {
-            if index > 0 {
-                let inner = named
-                    .ends_with(|before: char| before.is_alphanumeric() || "_:".contains(before));
-                named.push_str(if inner { &from } else { &to });
-            }
-            named.push_str(piece);
-        }
-        named
+        let root = |before: &str, _: &str| !before.ends_with(in_name) && !before.ends_with(':');
+        replace(&text, &format!("{from}::"), &format!("{to}::"), root)
     })
+}
+
+/// The base's listing in which each name `old` of `pairs` is its `new`, one
+/// pair after another, so that a function the change renamed, and the calls
+/// to it, have the candidate's name. The candidate's listing stays as it
+/// is: a function that keeps its old name there, or a call that went from
+/// one function to another, then still differs. Only the symbols change,
+/// which objdump puts in angle brackets, and not an instruction of the
+/// same name. A name is whole, of one part or of a path's several: `old`
+/// inside a longer one stays.
+pub fn renamed(listing: String, pairs: &[(String, String)]) -> String {
+    if pairs.is_empty() {
+        return listing;
+    }
+    let whole =
+        |before: &str, after: &str| !before.ends_with(in_name) && !after.starts_with(in_name);
+    let mut out = String::with_capacity(listing.len());
+    for line in listing.split_inclusive('\n') {
+        let (code, symbols) = line.split_at(line.find('<').unwrap_or(line.len()));
+        out.push_str(code);
+        out.push_str(&pairs.iter().fold(symbols.to_owned(), |text, (old, new)| {
+            replace(&text, old, new, whole)
+        }));
+    }
+    out
+}
+
+/// Whether a character is part of a name in Rust.
+fn in_name(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+/// `text` with each `from` a `to`, where `wanted` takes what stands before
+/// it and after it.
+fn replace(text: &str, from: &str, to: &str, wanted: impl Fn(&str, &str) -> bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    // Up to `done` the text is in `out`; past a refused place the search
+    // goes on from its second character, where another may begin.
+    let (mut done, mut at) = (0, 0);
+    while let Some(found) = text[at..].find(from) {
+        let (start, end) = (at + found, at + found + from.len());
+        if wanted(&text[..start], &text[end..]) {
+            out.push_str(&text[done..start]);
+            out.push_str(to);
+            (done, at) = (end, end);
+        } else {
+            at = start + text[start..].chars().next().map_or(1, char::len_utf8);
+        }
+    }
+    out.push_str(&text[done..]);
+    out
 }
 
 /// Whether a function is Tessera's: its path or an instance's type
@@ -410,8 +452,9 @@ fn symbol_end(bytes: &[u8], end: usize) -> Option<usize> {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Place {
     pub entry: u64,
-    /// Each loop, innermost (shortest) first: its head's offset and its
-    /// instructions, from the head to the branch back to it.
+    /// Each loop, in the order of the branches back, an inner one before the
+    /// one around it: its head's offset and its instructions, from the head
+    /// to that branch.
     pub loops: Vec<(u64, usize)>,
 }
 
@@ -475,12 +518,22 @@ fn place(entry: u64, body: &[(u64, String)]) -> Place {
         let head = body[..=index].partition_point(|(at, _)| *at < target);
         loops.push((target % LINE, index - head + 1));
     }
-    loops.sort_by_key(|&(_, length)| length);
-    loops.dedup();
     Place {
         entry: entry % LINE,
         loops,
     }
+}
+
+/// Whether the bodies of a function may have a longer loop after than
+/// before: no means as many loops, each of at most the instructions of the
+/// one in its place, in the order of the code. Where the two sides have not
+/// as many, no loop is sure to be in its place, so one that went counts too.
+pub fn longer_loop(before: &[Place], after: &[Place]) -> bool {
+    before.len() != after.len()
+        || before.iter().zip(after).any(|(before, after)| {
+            before.loops.len() != after.loops.len()
+                || (before.loops.iter().zip(&after.loops)).any(|(b, a)| a.1 > b.1)
+        })
 }
 
 /// The target of a jump or a conditional branch (not a call): the address
@@ -897,6 +950,83 @@ Disassembly of section __TEXT,__text:
         assert_eq!(difference.same, 2);
         let inner = "<a::relkernels::B as my_relkernels::C>::d";
         assert_eq!(same_crates(inner.to_owned(), &pairs), inner);
+    }
+
+    #[test]
+    fn a_renamed_function_and_its_callers_meet_their_counterparts() {
+        let pairs = [
+            ("int4_filter".to_owned(), "i32_filter".to_owned()),
+            ("int::filter".to_owned(), "int::sieve".to_owned()),
+        ];
+        let listing = "0000 <relkernels::int::filter::int4_filter>:\n\
+             \x20      0: bl\t0x8 <relkernels::int::filter::pass>\n\
+             \x20      4: ret\n\
+             \n\
+             0008 <relkernels::int::filter::pass>:\n\
+             \x20      8: ret\n";
+        let after = listing
+            .replace("int4_filter", "i32_filter")
+            .replace("int::filter", "int::sieve");
+        assert_eq!(compare(&parse(listing), &parse(&after)).same, 0);
+        let before = renamed(listing.to_owned(), &pairs);
+        let difference = compare(&parse(&before), &parse(&after));
+        assert!(difference.is_empty(), "{difference:?}");
+        assert_eq!(difference.same, 2);
+        // A longer name that holds the old one is another name, and a name
+        // after a place that is none is found.
+        let longer = "<tess_int4_filter int4_filter64 print::filter int::filters>";
+        assert_eq!(renamed(longer.to_owned(), &pairs), longer);
+        let twice = [("a::a".to_owned(), "b".to_owned())];
+        assert_eq!(renamed("<xa::a::a>".to_owned(), &twice), "<xa::b>");
+    }
+
+    #[test]
+    fn a_renamed_pair_hides_no_other_function() {
+        let listing = |old: &str, new: &str, called: &str| {
+            format!(
+                "0000 <relkernels::{old}>:\n\
+                 \x20      0: ret\n\
+                 \n\
+                 0004 <relkernels::{new}>:\n\
+                 \x20      4: add\tx0, x0, x1\n\
+                 \x20      8: ret\n\
+                 \n\
+                 000c <relkernels::caller>:\n\
+                 \x20      c: b\t0x0 <relkernels::{called}>\n"
+            )
+        };
+        // Both functions stay, and the caller goes from one to the other.
+        let pairs = [("f".to_owned(), "g".to_owned())];
+        let before = parse(&renamed(listing("f", "g", "f"), &pairs));
+        let difference = compare(&before, &parse(&listing("f", "g", "g")));
+        assert!(!difference.is_empty(), "{difference:?}");
+        // A name that an instruction or a register has too.
+        let pairs =
+            [("add", "sub"), ("x1", "x2")].map(|(old, new)| (old.to_owned(), new.to_owned()));
+        let code = listing("f", "g", "f");
+        assert_eq!(renamed(code.clone(), &pairs), code);
+    }
+
+    #[test]
+    fn no_longer_loop_goes_untold() {
+        let place = |loops: &[(u64, usize)]| Place {
+            entry: 0,
+            loops: loops.to_vec(),
+        };
+        let before = [place(&[(0, 3), (0, 20)])];
+        for (after, longer) in [
+            (vec![place(&[(8, 3), (16, 20)])], false),
+            (vec![place(&[(0, 2), (0, 19)])], false),
+            (vec![place(&[(0, 4), (0, 20)])], true),
+            // The short loop grew: to the length of one that went, and while
+            // the other shrank.
+            (vec![place(&[(0, 20)])], true),
+            (vec![place(&[(0, 20), (0, 3)])], true),
+            (vec![place(&[(0, 1), (0, 3), (0, 20)])], true),
+            (vec![place(&[(0, 3)]), place(&[(0, 20)])], true),
+        ] {
+            assert_eq!(longer_loop(&before, &after), longer, "{after:?}");
+        }
     }
 
     #[test]

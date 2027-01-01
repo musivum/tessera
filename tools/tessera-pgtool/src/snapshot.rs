@@ -109,6 +109,25 @@ fn shapes_build(name: &str) -> bool {
         || (name.starts_with("crates/tessera-capi/benches/") && name.ends_with(".rs"))
 }
 
+/// The files of a build that two sides may differ in, when the comparison
+/// asks for it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BuildFiles {
+    /// The manifests and the lock files.
+    Manifests,
+    /// The sources of the benchmark programs.
+    Benchmarks,
+}
+
+impl BuildFiles {
+    fn hold(self, path: &Path) -> bool {
+        match self {
+            Self::Manifests => path.ends_with("Cargo.toml") || path.ends_with("Cargo.lock"),
+            Self::Benchmarks => path.extension().is_some_and(|extension| extension == "rs"),
+        }
+    }
+}
+
 fn copy_files(source: &Path, destination: &Path, paths: &[PathBuf]) -> Result<()> {
     for path in paths {
         ensure!(
@@ -420,21 +439,21 @@ impl Snapshot {
         })
     }
 
-    /// Refuse two sides whose builds differ. Without `manifests`, the
-    /// manifests and the lock file may: a comparison of machine code
-    /// across a move between crates accepts that.
-    pub fn check_compatible(&self, other: &Self, manifests: bool) -> Result<()> {
-        let differences: Vec<_> = self
+    /// Refuse two sides whose builds differ, but in the files of
+    /// `may_differ`: a comparison across a move between crates, or across
+    /// new names, accepts that. Gives those files that do differ.
+    pub fn check_compatible(
+        &self,
+        other: &Self,
+        may_differ: &[BuildFiles],
+    ) -> Result<BTreeSet<PathBuf>> {
+        let (accepted, differences): (BTreeSet<_>, BTreeSet<_>) = self
             .compatibility
             .keys()
             .chain(other.compatibility.keys())
             .filter(|path| self.compatibility.get(*path) != other.compatibility.get(*path))
-            .filter(|path| {
-                manifests || !(path.ends_with("Cargo.toml") || path.ends_with("Cargo.lock"))
-            })
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect();
+            .cloned()
+            .partition(|path| may_differ.iter().any(|files| files.hold(path)));
         ensure!(
             differences.is_empty(),
             "incompatible benchmark/build files: {differences:?}; establish a new baseline after benchmark changes"
@@ -449,15 +468,17 @@ impl Snapshot {
                 "missing {required}"
             );
         }
-        ensure!(
-            fs::read_to_string(
-                self.directory
-                    .join("crates/tessera-capi/benches/support/mod.rs")
-            )?
-            .contains("pub mod runner"),
-            "legacy benchmarks are not supported; establish a counter baseline"
-        );
-        Ok(())
+        for side in [self, other] {
+            ensure!(
+                fs::read_to_string(
+                    side.directory
+                        .join("crates/tessera-capi/benches/support/mod.rs")
+                )?
+                .contains("pub mod runner"),
+                "legacy benchmarks are not supported; establish a counter baseline"
+            );
+        }
+        Ok(accepted)
     }
 }
 
@@ -563,17 +584,41 @@ mod tests {
         assert!(current.directory.join("new.rs").exists());
         assert!(!current.directory.join("remove").exists());
         assert!(!current.directory.join("target").exists());
-        clean.check_compatible(&current, true)?;
+        clean.check_compatible(&current, &[])?;
         assert_ne!(clean.source_sha256, current.source_sha256);
         let duplicate = current.duplicate(temp.path().join("duplicate"))?;
         assert_eq!(current.source_sha256, duplicate.source_sha256);
         fs::write(repo.join("Cargo.lock"), "changed")?;
         let changed = Snapshot::capture(&repo, "WORKTREE", temp.path().join("changed"))?;
-        assert!(current.check_compatible(&changed, true).is_err());
-        current.check_compatible(&changed, false)?;
+        assert!(current.check_compatible(&changed, &[]).is_err());
+        current.check_compatible(&changed, &[BuildFiles::Manifests])?;
         fs::write(repo.join("rust-toolchain.toml"), "other")?;
         let other = Snapshot::capture(&repo, "WORKTREE", temp.path().join("other"))?;
-        assert!(current.check_compatible(&other, false).is_err());
+        assert!(
+            current
+                .check_compatible(&other, &[BuildFiles::Manifests])
+                .is_err()
+        );
+        fs::write(
+            repo.join("crates/tessera-capi/benches/support/mod.rs"),
+            "pub mod runner;\npub mod renamed;",
+        )?;
+        let named = Snapshot::capture(&repo, "WORKTREE", temp.path().join("named"))?;
+        assert!(
+            other
+                .check_compatible(&named, &[BuildFiles::Manifests])
+                .is_err()
+        );
+        assert_eq!(
+            other.check_compatible(&named, &[BuildFiles::Benchmarks])?,
+            BTreeSet::from([PathBuf::from("crates/tessera-capi/benches/support/mod.rs")])
+        );
+        // The benchmarks may differ, the toolchain and the lock may not.
+        assert!(
+            current
+                .check_compatible(&named, &[BuildFiles::Benchmarks])
+                .is_err()
+        );
         assert!(Snapshot::capture(&repo, "HEAD", clean.directory).is_err());
         Ok(())
     }
@@ -721,7 +766,7 @@ mod tests {
         write(&b, "crates/relhash/src/lib.rs", "// edited")?;
         write(&b, "crates/relhash/src/untracked.rs", "")?;
         let [before, after] = fixture.sides("run", &a, &b)?;
-        before.check_compatible(&after, true)?;
+        before.check_compatible(&after, &[])?;
         assert_ne!(before.source_sha256, after.source_sha256);
         let source = |side: &Snapshot| {
             fs::read_to_string(side.directory.join("relblocks/crates/relhash/src/lib.rs"))
@@ -755,13 +800,13 @@ mod tests {
             manifest + "[features]\nsimd = []\n"
         })?;
         let [before, after] = fixture.sides("manifests", &a, &b)?;
-        let Err(error) = before.check_compatible(&after, true) else {
+        let Err(error) = before.check_compatible(&after, &[]) else {
             panic!("the manifests of the checkouts differ")
         };
         assert!(
             error
                 .to_string()
-                .contains("[\"relblocks/crates/relkernels/Cargo.toml\"]"),
+                .contains("{\"relblocks/crates/relkernels/Cargo.toml\"}"),
             "{error}"
         );
         Ok(())
@@ -778,7 +823,7 @@ mod tests {
             ["before", "after"].map(|side| fixture.temp.path().join(side)),
             Some((&checkout, &checkout)),
         )?;
-        before.check_compatible(&after, true)?;
+        before.check_compatible(&after, &[])?;
         let source = |side: &Snapshot, file: &str| fs::read_to_string(side.directory.join(file));
         assert_eq!(source(&before, "user/src/lib.rs")?, "");
         assert_eq!(source(&after, "user/src/lib.rs")?, "// changed");
@@ -808,7 +853,7 @@ mod tests {
             ["before", "after"].map(|side| fixture.temp.path().join(side)),
             Some((&checkout, &checkout)),
         )?;
-        before.check_compatible(&after, true)?;
+        before.check_compatible(&after, &[])?;
         // Another patch of the branch stays, with the crates' beside it.
         let text = patched("[workspace]\n[patch.crates-io]\nserde.path = \"serde\"\n[profile]\n")?;
         assert!(text.starts_with("[workspace]\nexclude = [\"relblocks\"]\n[profile]\n"));
@@ -825,7 +870,7 @@ mod tests {
         }
         commit(&fixture.repo)?;
         let [before, after] = fixture.sides("run", &checkout, &checkout)?;
-        before.check_compatible(&after, true)?;
+        before.check_compatible(&after, &[])?;
         Ok(())
     }
 
