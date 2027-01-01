@@ -25,8 +25,8 @@ CREATE FUNCTION parquet_test_limits(text, bigint, bigint, bigint) RETURNS void
     AS :'parquet_test', 'tessera_parquet_test_limits' LANGUAGE C;
 CREATE SERVER pq FOREIGN DATA WRAPPER tessera_parquet;
 
--- The limits reach each worker of a parallel plan, which says so, in the
--- wrapper's rows and in the source's batches.
+-- The limits reach each worker of a parallel plan, which says so at the
+-- level log, in the wrapper's rows and in the source's batches.
 \getenv abs_builddir PG_ABS_BUILDDIR
 \set rows :abs_builddir '/results/parquet_files/wide_rows.parquet'
 SELECT parquet_test_write(:'rows',
@@ -39,12 +39,14 @@ SET parallel_setup_cost = 0;
 SET parallel_tuple_cost = 0;
 SET tessera.scan_parallel_setup_cost = 0;
 SELECT parquet_test_limits(:'parquet_module', 1000, NULL, NULL);
+SET client_min_messages = log;
 SET tessera.enable = off;
 EXPLAIN (COSTS OFF) SELECT count(i) FROM t_rows;
 SELECT count(i) FROM t_rows;
 RESET tessera.enable;
 EXPLAIN (COSTS OFF) SELECT count(i) FROM t_rows;
 SELECT count(i) FROM t_rows;
+RESET client_min_messages;
 SELECT parquet_test_limits(:'parquet_module', NULL, NULL, NULL);
 RESET tessera.scan_parallel_setup_cost;
 RESET parallel_tuple_cost;
@@ -67,6 +69,8 @@ CREATE FUNCTION parquet_test_point(text, text, bool) RETURNS void
     AS :'parquet_test', 'tessera_parquet_test_point' LANGUAGE C STRICT;
 CREATE FUNCTION parquet_test_asks(text, int, int) RETURNS TABLE (col text, n int, ask text, value text)
     AS :'parquet_test', 'tessera_parquet_test_asks' LANGUAGE C STRICT;
+CREATE FUNCTION parquet_test_holds() RETURNS bigint
+    AS :'parquet_test', 'tessera_parquet_test_holds' LANGUAGE C STRICT;
 -- The rows two queries differ by, counted both ways.
 CREATE FUNCTION differ(a text, b text) RETURNS bigint LANGUAGE plpgsql AS $$
 DECLARE n bigint;
@@ -113,6 +117,27 @@ DROP TABLE r_eights, r_long;
 CREATE TEMP TABLE r_long AS SELECT s, b FROM t_long WHERE i > 20 AND i % 3 = 0;
 SELECT differ('TABLE r_long', 'SELECT s, b FROM h_long WHERE i > 20 AND i % 3 = 0') AS filtered;
 DROP TABLE r_long;
+-- In a worker of a parallel plan, which reads the one group while the
+-- leader reads none: the wrapper's rows, then the source's batches. The
+-- context of a notice tells that a worker made the cut.
+\set SHOW_CONTEXT always
+BEGIN;
+SET LOCAL max_parallel_workers_per_gather = 2;
+SET LOCAL min_parallel_table_scan_size = 0;
+SET LOCAL parallel_leader_participation = off;
+SET LOCAL parallel_setup_cost = 0;
+SET LOCAL parallel_tuple_cost = 0;
+SET LOCAL tessera.scan_parallel_setup_cost = 0;
+SET LOCAL tessera.enable = off;
+EXPLAIN (COSTS OFF) SELECT * FROM t_long;
+CREATE TEMP TABLE r_rows AS SELECT * FROM t_long;
+SET LOCAL tessera.enable = on;
+EXPLAIN (COSTS OFF) SELECT * FROM t_long;
+CREATE TEMP TABLE r_batches AS SELECT * FROM t_long;
+COMMIT;
+\set SHOW_CONTEXT errors
+SELECT differ('TABLE r_rows', 'TABLE h_long') AS rows, differ('TABLE r_batches', 'TABLE h_long') AS batches;
+DROP TABLE r_rows, r_batches;
 -- A batch asked for its last row, then for the others, which are cut: the
 -- first ask's strings are where they were.
 CREATE TEMP TABLE r_asks AS SELECT * FROM parquet_test_asks('SELECT i, s, b FROM t_long', 64, 0);
@@ -142,6 +167,8 @@ SELECT parquet_test_point(:'parquet_module', 'tessera-parquet-strings-cut', fals
 \i :loop_watch
 \set ECHO all
 SELECT loop_cancelled(:'loop_module', 'string runs', 'SELECT * FROM t_long');
+-- The cut let go of the window's array it took the rows' bytes from.
+SELECT parquet_test_holds() AS left_after_the_cancel;
 SELECT parquet_test_limits(:'parquet_module', NULL, NULL, NULL);
 DROP FUNCTION workers_launched(text), loop_cancelled_everywhere(text, text, text),
     loop_flagged(text, text, text), loop_cancelled(text, text, text, integer, boolean),
@@ -149,22 +176,28 @@ DROP FUNCTION workers_launched(text), loop_cancelled_everywhere(text, text, text
 DROP FUNCTION interrupt_loop(text, text, integer, boolean, boolean), interrupt_turns();
 
 -- spec: parquet-fdw/A sample of wide rows
--- 200 rows of 5000 bytes beside an integer of one value: by the footer a
--- row is about 5060 bytes, its tuple's header with it, so a sample of
--- 104 000 bytes holds 20. ANALYZE VERBOSE tells the rows sampled, in a
--- second session, whose other lines the suite leaves out.
+-- 200 rows of 5000 bytes beside an integer of one value and their number:
+-- by the footer a row's values are about 5012 bytes, and 5064 with its
+-- tuple's headers, so a sample of 105 500 bytes holds 20, where it would
+-- hold 21 by the values alone. ANALYZE VERBOSE tells the rows sampled, in a
+-- second session, whose other lines the suite leaves out. The rows are
+-- drawn from all the groups: the first 20 alone would be drawn once in some
+-- 10^27 times.
 \set wide :abs_builddir '/results/parquet_files/wide_sample.parquet'
 SELECT parquet_test_write(:'wide', json_build_object('group_rows', 50, 'columns', json_build_array(
     json_build_object('name', 'i', 'type', 'int32', 'values', (SELECT json_agg(7) FROM generate_series(1, 200))),
+    json_build_object('name', 'n', 'type', 'int32', 'values', (SELECT json_agg(n ORDER BY n) FROM generate_series(1, 200) n)),
     json_build_object('name', 's', 'type', 'bytes', 'values',
         (SELECT json_agg(repeat(chr(97 + n % 26), 5000) ORDER BY n) FROM generate_series(1, 200) n))))::text);
-CREATE FOREIGN TABLE t_wide (i int, s bytea) SERVER pq OPTIONS (files :'wide');
+CREATE FOREIGN TABLE t_wide (i int, n int, s bytea) SERVER pq OPTIONS (files :'wide');
 SELECT setting AS bindir FROM pg_config WHERE name = 'BINDIR' \gset
 \setenv WIDE_PSQL :bindir/psql
 \setenv WIDE_DB :DBNAME
-SELECT parquet_test_limits(:'parquet_module', NULL, NULL, 104000);
+SELECT parquet_test_limits(:'parquet_module', NULL, NULL, 105500);
 \! "$WIDE_PSQL" -X -q -d "$WIDE_DB" -c "ANALYZE VERBOSE t_wide" 2>&1 | grep -E 'ERROR|rows sampled'
-SELECT attname, null_frac, avg_width, most_common_vals FROM pg_stats WHERE tablename = 't_wide' ORDER BY attname;
+SELECT attname, null_frac, avg_width, n_distinct, most_common_vals FROM pg_stats WHERE tablename = 't_wide' ORDER BY attname;
+SELECT array_length(b, 1) AS bounds, b[array_length(b, 1)] > 20 AS past_the_first
+FROM (SELECT histogram_bounds::text::int[] AS b FROM pg_stats WHERE tablename = 't_wide' AND attname = 'n') s;
 -- spec: parquet-fdw/A sample of one row
 SELECT parquet_test_limits(:'parquet_module', NULL, NULL, 1000);
 \! "$WIDE_PSQL" -X -q -d "$WIDE_DB" -c "ANALYZE VERBOSE t_wide" 2>&1 | grep -E 'ERROR|rows sampled'
@@ -185,6 +218,6 @@ DROP FOREIGN TABLE t_rows, t_eights, t_long, t_wide, t_twice;
 DROP SERVER pq;
 DROP FUNCTION parquet_test_injection(), parquet_test_write(text, text),
     parquet_test_limits(text, bigint, bigint, bigint), parquet_test_point(text, text, bool),
-    parquet_test_asks(text, int, int), differ(text, text);
+    parquet_test_asks(text, int, int), parquet_test_holds(), differ(text, text);
 DROP EXTENSION tessera_parquet;
 DROP EXTENSION tessera;
