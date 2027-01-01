@@ -114,7 +114,7 @@ pub(super) unsafe fn guard(status: *mut Status, body: impl FnOnce() -> Result<()
                     ErrorKind::Damaged => Code::DataCorrupted,
                 },
                 classified.sqlstate(),
-                classified.to_string(),
+                classified.message(),
             ),
             // A misuse of the call: the caller's bug, an internal error.
             None => (Code::InvalidArgument, "XX000", format!("{error:#}")),

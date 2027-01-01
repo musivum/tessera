@@ -975,7 +975,10 @@ mod tests {
     fn a_merged_count_past_the_int8_range_fails() {
         let (mut into, _) = grouped(&[7], 5, |_| [0, i64::MAX, 0, 0, 0], 64);
         let error = merge(&mut into, &[7], |_| [0, 1, 0, 0, 0], &COMBINES).unwrap_err();
-        assert!(error.to_string().contains("bigint out of range"), "{error}");
+        assert_eq!(
+            error.downcast_ref::<ArithmeticError>(),
+            Some(&ArithmeticError::BigintOutOfRange)
+        );
         let (mut table, _) = grouped(&[7], 5, |_| [0; 5], 64);
         let chunk = table.chunks() - 1;
         let mut at = CHUNK_HEADER;
