@@ -54,10 +54,11 @@ static void scan_contexts(ParquetScan *scan);
  * initializes the nodes of every slice of a dispatched plan, for a table
  * read on every segment, and a segment for a table read on the
  * coordinator. A backend in utility mode reads either table as its own,
- * with its own number.
+ * with its own number. What the files' check finds is added to `found`,
+ * unless it is NULL.
  */
 ParquetScan *
-parquet_scan_begin(Oid relid, List *patterns, List *attnums, bool segments)
+parquet_scan_begin(Oid relid, List *patterns, List *attnums, bool segments, ParquetFound *found)
 {
 	ParquetScan *scan;
 	int			i = 0;
@@ -75,7 +76,7 @@ parquet_scan_begin(Oid relid, List *patterns, List *attnums, bool segments)
 	scan->group_rows = palloc0_array(uint64_t *, Max(list_length(scan->paths), 1));
 	/* The files as they are now, their columns checked again. */
 	(void) parquet_check_files(scan->paths, relid, attnums, scan->identities, scan->groups,
-							   scan->group_rows, NULL);
+							   scan->group_rows, found);
 	scan->ncolumns = list_length(attnums);
 	scan->columns = palloc_array(ParquetColumn, Max(scan->ncolumns, 1));
 	foreach_int(attnum, attnums)

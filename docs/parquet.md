@@ -289,10 +289,19 @@ The planner takes a table's rows from its files' footers, as they are
 when the query is planned. `ANALYZE` samples rows at random across all
 the groups of all the files, reads only the rows it samples, and keeps
 their statistics as for a heap table. Its sample, 30 000 rows by
-default, falls in most pages of a wide file, so that `ANALYZE` decompresses most of
-such a file once. Run it again when the files change much: the counts
-of distinct values it stores grow with the rows, but the rest of the
-statistics do not follow the files.
+default, falls in most pages of a file of narrow rows, so that `ANALYZE`
+decompresses most of such a file once. Run it again when the files
+change much: the counts of distinct values it stores grow with the
+rows, but the rest of the statistics do not follow the files.
+
+`ANALYZE` keeps its sample in memory, so a table of wide rows gets a
+smaller one: as many rows as 256 MiB holds, and one at least. It takes
+the width of a row from the footers, as a mean over the files. Where
+the rows' widths differ much, or a dictionary hides them from a footer
+that does not give the bytes of the strings, the sample can take more.
+`ANALYZE VERBOSE` tells the rows sampled. A sampled row of more than
+1 GB, all its columns together, is an error (`54000`), as PostgreSQL
+cannot hold it in one piece.
 
 ## What EXPLAIN shows
 

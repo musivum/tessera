@@ -9,6 +9,7 @@
 #include <math.h>
 
 #include "access/htup_details.h"
+#include "access/tupmacs.h"
 #include "common/pg_prng.h"
 #include "foreign/fdwapi.h"
 #include "miscadmin.h"
@@ -140,9 +141,6 @@ read_window(ParquetScan *scan, uint64_t start, size_t len, SampleColumn *columns
 	TessParquetGroup *reading;
 	size_t		count = 0;
 
-	/* A table of no column read has no file open and samples no row. */
-	if (scan->ncolumns == 0)
-		return 0;
 	for (size_t p = 0; p < len; p++)
 	{
 		uint64_t	r = start + p;
@@ -179,6 +177,72 @@ read_window(ParquetScan *scan, uint64_t start, size_t len, SampleColumn *columns
 	return count;
 }
 
+/*
+ * The rows to sample of `total`, whose columns read take `value_bytes`:
+ * the target's, all of them, or as many as the limit of a sample holds by
+ * an estimate of a row, one at least; the estimate is the mean of the
+ * rows' values, with what a tuple adds to them. Chosen before any row is
+ * drawn, so that no row's width changes its chance.
+ */
+static int
+sample_size(TupleDesc desc, uint64_t total, int targrows, double value_bytes, uint64 limit)
+{
+	double		row = HEAPTUPLESIZE + MAXALIGN(SizeofHeapTupleHeader + BITMAPLEN(desc->natts));
+
+	if (total == 0)
+		return 0;
+	row += value_bytes / (double) total;
+	for (int a = 0; a < desc->natts; a++)
+	{
+		Form_pg_attribute att = TupleDescAttr(desc, a);
+
+		/* The header of a string's length. */
+		if (!att->attisdropped && att->attlen == -1)
+			row += VARHDRSZ;
+	}
+	return (int) Min((double) Min(total, (uint64_t) targrows), Max(floor((double) limit / row), 1));
+}
+
+/*
+ * The tuple of a sampled row; 54000 where heap_form_tuple would allocate
+ * more than `limit` bytes for it. They are counted here as it counts them,
+ * strings being as the reader gives them, those of up to 126 bytes with a
+ * short header: the core's own count is declared apart in its revisions.
+ */
+static HeapTuple
+sampled_tuple(Relation rel, Datum *values, bool *nulls, Size limit)
+{
+	TupleDesc	desc = RelationGetDescr(rel);
+	Size		header = SizeofHeapTupleHeader;
+	Size		data = 0;
+	Size		size;
+	HeapTuple	tuple;
+
+	for (int a = 0; a < desc->natts; a++)
+	{
+		Form_pg_attribute att = TupleDescAttr(desc, a);
+
+		if (nulls[a])
+			header = SizeofHeapTupleHeader + BITMAPLEN(desc->natts);
+		else
+		{
+			data = att_align_datum(data, att->attalign, att->attlen, values[a]);
+			data = att_addlength_datum(data, att->attlen, values[a]);
+		}
+	}
+	size = HEAPTUPLESIZE + MAXALIGN(header) + data;
+	if (size > limit)
+		ereport(ERROR,
+				(errcode(ERRCODE_PROGRAM_LIMIT_EXCEEDED),
+				 errmsg("a row of \"%s\" that ANALYZE samples takes %zu bytes, more than the %zu of one allocation",
+						RelationGetRelationName(rel), size, limit)));
+	tuple = heap_form_tuple(desc, values, nulls);
+	/* A value of another header, such as one the reader left without its
+	 * short one, would count otherwise. */
+	Assert(HEAPTUPLESIZE + tuple->t_len == size);
+	return tuple;
+}
+
 static int
 sample_rows(Relation rel, int elevel, HeapTuple *rows, int targrows, double *totalrows,
 			double *totaldeadrows)
@@ -192,17 +256,18 @@ sample_rows(Relation rel, int elevel, HeapTuple *rows, int targrows, double *tot
 	List	   *items;
 	bool		segments;
 	ParquetScan *scan;
+	ParquetFound found = {0};
 	SampleColumn *columns;
 	uint64_t	total = 0;
 	uint64_t	seen = 0;
 	uint64_t   *positions = NULL;
-	int			wanted;
+	int			wanted = 0;
 	int			next = 0;
 	int			taken = 0;
 
 	MemoryContextSwitchTo(work);
 	items = parquet_table_files(RelationGetRelid(rel), &segments);
-	scan = parquet_scan_begin(RelationGetRelid(rel), items, columns_of(rel), segments);
+	scan = parquet_scan_begin(RelationGetRelid(rel), items, columns_of(rel), segments, &found);
 #if TESS_MPP
 	if (scan == NULL)
 		parquet_scan_elsewhere();
@@ -220,10 +285,12 @@ sample_rows(Relation rel, int elevel, HeapTuple *rows, int targrows, double *tot
 	}
 	*totalrows = (double) total;
 	*totaldeadrows = 0;
+	/* A table of no column read has no file open and samples no row. */
+	if (scan->ncolumns > 0)
+		wanted = sample_size(desc, total, targrows, found.value_bytes, scan->limits.sample);
 	/* Every row where the files hold no more than the sample. */
-	wanted = (int) Min(total, (uint64_t) targrows);
-	if (total > (uint64_t) targrows)
-		positions = sample_positions(total, targrows);
+	if (total > (uint64_t) wanted)
+		positions = sample_positions(total, wanted);
 	while (taken < wanted && parquet_scan_next_group(scan))
 	{
 		uint64_t	group = parquet_scan_group_rows(scan);
@@ -246,7 +313,7 @@ sample_rows(Relation rel, int elevel, HeapTuple *rows, int targrows, double *tot
 			any = group > 0;
 		}
 		/* The positions taken in this group, the next ones in order. */
-		for (; positions != NULL && next < targrows && positions[next] < seen + group; next++)
+		for (; positions != NULL && next < wanted && positions[next] < seen + group; next++)
 		{
 			uint64_t	r = positions[next] - seen;
 
@@ -282,7 +349,7 @@ sample_rows(Relation rel, int elevel, HeapTuple *rows, int targrows, double *tot
 					nulls[a] = columns[c].isnull[p];
 					values[a] = nulls[a] ? (Datum) 0 : (Datum) columns[c].values[p];
 				}
-				rows[taken++] = heap_form_tuple(desc, values, nulls);
+				rows[taken++] = sampled_tuple(rel, values, nulls, scan->limits.tuple);
 			}
 			MemoryContextSwitchTo(work);
 			MemoryContextReset(scan->window_cxt);

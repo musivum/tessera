@@ -398,6 +398,9 @@ pub struct ColumnInfo {
     pub nullable: bool,
     /// The bytes of the column's chunks in the file, compressed.
     pub bytes: u64,
+    /// The bytes of its values, as [`MappedColumn::value_bytes`] gives
+    /// them.
+    pub value_bytes: u64,
 }
 
 /// Writes what the wrapper needs of `column`.
@@ -421,6 +424,7 @@ pub unsafe extern "C" fn tess_parquet_column_info(
                     gives_datums: column.plan().gives_datums(),
                     nullable: column.nullable(),
                     bytes: column.chunk_bytes(),
+                    value_bytes: column.value_bytes(),
                 },
             )
         })

@@ -290,7 +290,7 @@ fn the_info_of_a_column_and_a_message_cut_at_a_character() {
         ColumnInfo {
             gives_datums: true,
             nullable: true,
-            bytes: info.bytes
+            ..info
         }
     );
     let s = column(file, "s", oid::TEXT, -1).unwrap();
@@ -301,7 +301,7 @@ fn the_info_of_a_column_and_a_message_cut_at_a_character() {
         ColumnInfo {
             gives_datums: false,
             nullable: false,
-            bytes: info.bytes
+            ..info
         }
     );
     assert!(!unsafe { tess_parquet_column_info(s, ptr::null_mut(), &mut st) });
@@ -335,6 +335,57 @@ fn the_info_of_a_column_and_a_message_cut_at_a_character() {
         tess_parquet_column_free(s);
         tess_parquet_file_free(file);
     }
+}
+
+/// The bytes of a column's values, summed over its chunks, each the larger
+/// of its pages' and its strings' before encoding: of a string of 1000
+/// bytes a hundred times through a dictionary in three groups, whose
+/// footer gives the latter for the first, not for the second, and a number
+/// below zero for the third; of integers, the pages'; and a sum past 64
+/// bits stays at their greatest.
+#[test]
+fn the_bytes_of_a_column_s_values() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("t.parquet");
+    let strings = vec![Some(vec![b'x'; 1000]); 300];
+    let columns = [
+        Column::new("s", Values::Bytes(strings)),
+        Column::new("i", Values::Int32(vec![Some(7); 300])),
+    ];
+    testing::write(&path, &columns, 100, true).unwrap();
+    let rewrite = |group: usize, bytes: Option<i64>| {
+        let unencoded = Some((group, bytes));
+        let rewrite = testing::Rewrite {
+            unencoded,
+            ..testing::Rewrite::default()
+        };
+        testing::rewrite_footer(&path, rewrite).unwrap();
+    };
+    let value_bytes = |name: &str, type_oid: u32| {
+        let file = open(&path);
+        let col = column(file, name, type_oid, -1).unwrap();
+        let mut info = ColumnInfo::default();
+        let mut st = status();
+        assert!(unsafe { tess_parquet_column_info(col, &mut info, &mut st) });
+        unsafe {
+            tess_parquet_column_free(col);
+            tess_parquet_file_free(file);
+        }
+        info.value_bytes
+    };
+    // The values' own bytes, and the pages' of one string and its indexes.
+    assert_eq!(value_bytes("s", oid::BYTEA), 300_000);
+    rewrite(1, None);
+    let one_by_pages = value_bytes("s", oid::BYTEA) - 200_000;
+    assert!((1000..1200).contains(&one_by_pages), "{one_by_pages}");
+    rewrite(2, Some(-1));
+    assert_eq!(value_bytes("s", oid::BYTEA), 100_000 + 2 * one_by_pages);
+    let integers = value_bytes("i", oid::INT4);
+    assert!((1..1200).contains(&integers), "{integers}");
+    for group in 0..3 {
+        rewrite(group, Some(i64::MAX));
+    }
+    assert_eq!(value_bytes("s", oid::BYTEA), u64::MAX);
 }
 
 #[test]

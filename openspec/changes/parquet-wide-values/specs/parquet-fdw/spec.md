@@ -57,13 +57,15 @@ VERBOSE` SHALL report the rows sampled.
 - **THEN** `ANALYZE VERBOSE` reports 20 rows sampled, and `pg_stats`
   gives the wide column the average width PostgreSQL gives values of
   that length and the narrow column its one value as its common value
-- **Verified by:** pending
+- **Verified by:**
+  `test/sql/parquet_wide.sql::-- spec: parquet-fdw/A sample of wide rows`
 
 #### Scenario: A sample of one row
 - **WHEN**, with the bytes of a sample lowered, a table whose estimate
   holds less than one row is analyzed
 - **THEN** `ANALYZE VERBOSE` reports one row sampled
-- **Verified by:** pending
+- **Verified by:**
+  `test/sql/parquet_wide.sql::-- spec: parquet-fdw/A sample of one row`
 
 #### Scenario: A sampled row larger than one allocation
 - **WHEN**, with the size of one allocation for a tuple lowered and
@@ -71,7 +73,9 @@ VERBOSE` SHALL report the rows sampled.
   with it, would pass the size of one allocation for a tuple, though
   each of its values fits
 - **THEN** it raises `54000`
-- **Verified by:** pending
+- **Verified by:**
+  `test/sql/parquet_wide.sql::-- spec: parquet-fdw/A sampled row larger
+  than one allocation`
 
 ## MODIFIED Requirements
 

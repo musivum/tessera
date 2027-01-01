@@ -345,7 +345,7 @@ begin_scan(ForeignScanState *node, int eflags)
 	node->fdw_state = parquet_scan_begin(RelationGetRelid(node->ss.ss_currentRelation),
 										 parquet_strings(linitial(scan->fdw_private)),
 										 lsecond(scan->fdw_private),
-										 parquet_planned_segments(scan->fdw_private));
+										 parquet_planned_segments(scan->fdw_private), NULL);
 }
 
 static void

@@ -1523,6 +1523,12 @@ FROM generate_series(0, 2499) n;
 ANALYZE t_analyzed;
 ANALYZE h_analyzed;
 SELECT reltuples FROM pg_class WHERE relname = 't_analyzed';
+-- A table of no rows.
+\set no_rows :dir '/no_group.parquet,' :dir '/empty_group.parquet'
+CREATE FOREIGN TABLE t_empty_rows (a int, s text) SERVER pq OPTIONS (files :'no_rows');
+ANALYZE t_empty_rows;
+SELECT reltuples, (SELECT count(*) FROM pg_stats WHERE tablename = 't_empty_rows') AS columns
+FROM pg_class WHERE relname = 't_empty_rows';
 -- A table whose every column is dropped: its rows counted, none read.
 CREATE FOREIGN TABLE t_no_columns (i int) SERVER pq OPTIONS (files :'analyzed');
 ALTER FOREIGN TABLE t_no_columns DROP COLUMN i;
@@ -2371,7 +2377,7 @@ SELECT i FROM t_damaged;
 DROP FOREIGN TABLE t_files, t_owned, t_plain, t_none, t_gzip, t_types, t_drop, t_clickbench,
     t_mappings, t_check_plain, t_check_dict, t_trust, t_bytes, t_vc_three, t_vc_four, t_vc_trust,
     t_rep, t_cur, t_two, t_cut, t_damaged, t_far, t_windows, t_empty, t_wide, t_asks,
-    t_damaged_pages, t_eight, t_groups, t_analyzed, t_no_columns, t_sparse, t_alternating, t_widths,
+    t_damaged_pages, t_eight, t_groups, t_analyzed, t_empty_rows, t_no_columns, t_sparse, t_alternating, t_widths,
     t_one_more, t_clauses, t_far_seconds, t_mixed, t_eight_groups, t_dated_groups, t_odd_values,
     t_headed_groups, t_fallen_back, t_unsaid, t_unsigned_old, t_unsigned_old_ordered,
     t_unsigned_unordered, t_uncounted, t_strings, t_string_groups, t_empty_groups, t_leaves,

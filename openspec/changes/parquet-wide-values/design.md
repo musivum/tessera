@@ -161,11 +161,11 @@ the header of its management, its header with the bitmap of `NULL`
 values, aligned, and 4 bytes for each column of strings. A column's
 bytes are summed over its chunks, each chunk the larger of its
 decompressed bytes and, where its footer gives it, the bytes of its
-strings before encoding. The sums are 64-bit integers that saturate,
-the division rounds down, and a row of no bytes counts one. The reader
-gives each column's sum, through its information, beside the
-compressed bytes the costs use, which stay as they are; the files'
-check gives the sums to `ANALYZE` as it gives them to the planner.
+strings before encoding. The sums are numbers of double precision, as
+the planner's are, and the count of rows rounds down. The reader gives
+each column's sum, through its information, beside the compressed bytes
+the costs use, which stay as they are; the files' check gives the sums
+to `ANALYZE` as it gives them to the planner.
 
 The rows are drawn at random as now, with `n` everywhere the target was
 used: whether to draw, the draw, and the walk of the groups, so that

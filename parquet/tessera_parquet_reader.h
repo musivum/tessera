@@ -108,6 +108,9 @@ typedef struct TessParquetColumnInfo
 	bool		gives_datums;	/* as Datum words, else as text */
 	bool		nullable;		/* the file column may hold NULL */
 	uint64_t	bytes;			/* the bytes of its chunks, compressed */
+	uint64_t	value_bytes;	/* of its values: of each chunk the larger of
+								 * its pages', decompressed, and its strings'
+								 * before encoding, where the file gives it */
 } TessParquetColumnInfo;
 
 extern bool tess_parquet_column_info(const TessParquetColumn *column,
