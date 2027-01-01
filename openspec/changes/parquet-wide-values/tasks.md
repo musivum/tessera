@@ -89,7 +89,7 @@ their findings checked and answered.
       tuple that fills the lowered size exactly; "Rows from the files"
       over narrow values, as the requirement "Estimates and ANALYZE"
       now says. Check: `make rust-check`; "Suites"; "Disasm"; "Round"
-- [ ] 2.4 The generator of `crates/tessera-parquet-testing` learns
+- [x] 2.4 The generator of `crates/tessera-parquet-testing` learns
       files of one group of wide values, plain, through a dictionary of
       a count of distinct values and a page limit given, or in
       `DELTA_BYTE_ARRAY`, with a write batch given. Tests: in Rust,
