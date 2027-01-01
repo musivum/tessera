@@ -313,8 +313,79 @@ DROP FUNCTION workers_launched(text), loop_cancelled_everywhere(text, text, text
     loop_flagged(text, text, text), loop_cancelled(text, text, text, integer, boolean),
     loop_turns(text, text, text);
 DROP FUNCTION interrupt_loop(text, text, integer, boolean, boolean), interrupt_turns();
+-- spec: parquet-fdw/A sample of wide rows
+-- 200 rows of 5000 bytes beside an integer of one value: by the footer a
+-- row is about 5060 bytes, its tuple's header with it, so a sample of
+-- 104 000 bytes holds 20. ANALYZE VERBOSE tells the rows sampled, in a
+-- second session, whose other lines the suite leaves out.
+\set wide :abs_builddir '/results/parquet_files/wide_sample.parquet'
+SELECT parquet_test_write(:'wide', json_build_object('group_rows', 50, 'columns', json_build_array(
+    json_build_object('name', 'i', 'type', 'int32', 'values', (SELECT json_agg(7) FROM generate_series(1, 200))),
+    json_build_object('name', 's', 'type', 'bytes', 'values',
+        (SELECT json_agg(repeat(chr(97 + n % 26), 5000) ORDER BY n) FROM generate_series(1, 200) n))))::text);
+ parquet_test_write 
+--------------------
+ 
+(1 row)
+
+CREATE FOREIGN TABLE t_wide (i int, s bytea) SERVER pq OPTIONS (files :'wide');
+SELECT setting AS bindir FROM pg_config WHERE name = 'BINDIR' \gset
+\setenv WIDE_PSQL :bindir/psql
+\setenv WIDE_DB :DBNAME
+SELECT parquet_test_limits(:'parquet_module', NULL, NULL, 104000);
+ parquet_test_limits 
+---------------------
+ 
+(1 row)
+
+\! "$WIDE_PSQL" -X -q -d "$WIDE_DB" -c "ANALYZE VERBOSE t_wide" 2>&1 | grep -E 'ERROR|rows sampled'
+INFO:  "t_wide": 20 rows sampled of 200 in its Parquet files
+SELECT attname, null_frac, avg_width, most_common_vals FROM pg_stats WHERE tablename = 't_wide' ORDER BY attname;
+ attname | null_frac | avg_width | most_common_vals 
+---------+-----------+-----------+------------------
+ i       |         0 |         4 | {7}
+ s       |         0 |      5004 | 
+(2 rows)
+
+-- spec: parquet-fdw/A sample of one row
+SELECT parquet_test_limits(:'parquet_module', NULL, NULL, 1000);
+ parquet_test_limits 
+---------------------
+ 
+(1 row)
+
+\! "$WIDE_PSQL" -X -q -d "$WIDE_DB" -c "ANALYZE VERBOSE t_wide" 2>&1 | grep -E 'ERROR|rows sampled'
+INFO:  "t_wide": 1 rows sampled of 200 in its Parquet files
+-- spec: parquet-fdw/A sampled row larger than one allocation
+-- A tuple of an integer and the same string twice, 24 bytes of its
+-- management, 24 of its header, 4, and 5004 for each string with its own
+-- header, under a limit of its size and of a byte less.
+CREATE FOREIGN TABLE t_twice (i int, s bytea, t text OPTIONS (column 's')) SERVER pq OPTIONS (files :'wide');
+SELECT parquet_test_limits(:'parquet_module', NULL, 10060, NULL);
+ parquet_test_limits 
+---------------------
+ 
+(1 row)
+
+ANALYZE t_twice;
+SELECT parquet_test_limits(:'parquet_module', NULL, 10059, NULL);
+ parquet_test_limits 
+---------------------
+ 
+(1 row)
+
+ANALYZE t_twice;
+ERROR:  a row of "t_twice" that ANALYZE samples takes 10060 bytes, more than the 10059 of one allocation
+\echo :LAST_ERROR_SQLSTATE
+54000
+SELECT parquet_test_limits(:'parquet_module', NULL, NULL, NULL);
+ parquet_test_limits 
+---------------------
+ 
+(1 row)
+
 DROP TABLE h_eights, h_long;
-DROP FOREIGN TABLE t_rows, t_eights, t_long;
+DROP FOREIGN TABLE t_rows, t_eights, t_long, t_wide, t_twice;
 DROP SERVER pq;
 DROP FUNCTION parquet_test_injection(), parquet_test_write(text, text),
     parquet_test_limits(text, bigint, bigint, bigint), parquet_test_point(text, text, bool),

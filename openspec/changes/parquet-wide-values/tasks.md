@@ -73,7 +73,7 @@ their findings checked and answered.
       cuts of each path, `ANALYZE` too, seen by their notices, Datums of
       earlier asks read after later ones. Check: `make rust-check`;
       "Suites"; "Disasm"; "Round"
-- [ ] 2.3 The sample's count chosen before the draw: each column's bytes
+- [x] 2.3 The sample's count chosen before the draw: each column's bytes
       for the sample, each chunk the larger of its decompressed bytes
       and its bytes before encoding, in the column's information beside
       the compressed bytes of the costs; the count used wherever the

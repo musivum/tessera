@@ -427,6 +427,7 @@ pub unsafe extern "C" fn tess_parquet_test_rewrite(
                     .ok()
                     .map(|leaf| (leaf, Compression::GZIP(Default::default()))),
                 first_group_rows: None,
+                unencoded: None,
             };
             testing::rewrite_footer(Path::new(path), rewrite).map_err(|e| e.to_string())
         })

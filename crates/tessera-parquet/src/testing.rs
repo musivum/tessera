@@ -420,6 +420,9 @@ pub struct Rewrite {
     /// The count of rows the footer gives the first group, and the file
     /// the sum of its groups'.
     pub first_group_rows: Option<i64>,
+    /// The bytes of strings before encoding the footer gives the chunks of
+    /// the group of this number, or that it gives none.
+    pub unencoded: Option<(usize, Option<i64>)>,
 }
 
 /// Rewrites the footer of the file at `path` as `rewrite` says, its pages
@@ -446,7 +449,7 @@ pub fn rewrite_footer(path: &Path, rewrite: Rewrite) -> Result<()> {
     let file_meta = metadata.file_metadata();
     let schema = file_meta.schema_descr_ptr();
     let mut groups = Vec::new();
-    for group in metadata.row_groups() {
+    for (number, group) in metadata.row_groups().iter().enumerate() {
         let mut columns = Vec::new();
         for (leaf, column) in group.columns().iter().enumerate() {
             let mut builder = column.clone().into_builder();
@@ -457,6 +460,11 @@ pub fn rewrite_footer(path: &Path, rewrite: Rewrite) -> Result<()> {
             }
             if rewrite.drop_encoding_stats {
                 builder = builder.clear_page_encoding_stats();
+            }
+            if let Some((at, bytes)) = rewrite.unencoded
+                && at == number
+            {
+                builder = builder.set_unencoded_byte_array_data_bytes(bytes);
             }
             if let Some(stats) = column.statistics() {
                 let changed = restate(stats, rewrite);

@@ -42,12 +42,14 @@ typedef struct ParquetFileEntry
 	uint64_t	rows;
 } ParquetFileEntry;
 
-/* What planning finds of a table's files, beside their rows. */
+/* What a check of a table's files finds, beside their rows. */
 typedef struct ParquetFound
 {
 	uint64_t	groups;			/* the groups of rows */
 	double		file_bytes;		/* the bytes of the files */
 	double		column_bytes;	/* the bytes of the chunks of the columns read */
+	double		value_bytes;	/* the bytes of those columns' values, as
+								 * TessParquetColumnInfo gives them */
 } ParquetFound;
 
 /* The share of a row's cost that the source's batches cost, of what the
@@ -173,7 +175,7 @@ extern void parquet_write_register(void);
 
 /* scan.c */
 extern ParquetScan *parquet_scan_begin(Oid relid, List *patterns, List *attnums,
-									  bool segments);
+									  bool segments, ParquetFound *found);
 extern void parquet_scan_rescan(ParquetScan *scan);
 extern void parquet_scan_end(ParquetScan *scan);
 #if TESS_MPP

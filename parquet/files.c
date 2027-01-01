@@ -269,6 +269,7 @@ parquet_check_files(List *paths, Oid relid, List *attnums,
 			if (!tess_parquet_column_info(mapped, &info, &status))
 				parquet_raise(&status);
 			found->column_bytes += (double) info.bytes;
+			found->value_bytes += (double) info.value_bytes;
 		}
 		rows += (double) entry->rows;
 		if (found != NULL)

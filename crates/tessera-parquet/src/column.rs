@@ -128,6 +128,20 @@ impl MappedColumn {
             .sum()
     }
 
+    /// The bytes of the column's values, as near as the footer gives them:
+    /// of each chunk the larger of its pages' bytes, decompressed, and its
+    /// strings' bytes before encoding, where the footer gives those, as a
+    /// dictionary's pages hide them.
+    pub fn value_bytes(&self) -> u64 {
+        let groups = self.view.metadata().row_groups().iter();
+        groups.fold(0, |sum, group| {
+            let chunk = group.column(0);
+            let strings = chunk.unencoded_byte_array_data_bytes().unwrap_or(0);
+            let bytes = chunk.uncompressed_size().max(strings);
+            sum.saturating_add(u64::try_from(bytes).unwrap_or(0))
+        })
+    }
+
     /// The read plan of the column's values, as the reader gives them in a
     /// plain array.
     pub fn plan(&self) -> &ReadPlan {
