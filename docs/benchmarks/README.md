@@ -7,6 +7,15 @@ of the kernels' benchmarks of
 [`crates/tessera-capi/benches`](../../crates/tessera-capi/benches/README.md),
 with the plans of the cases the README cites, newest first:
 
+- [2027-01-01, strings of Parquet in pieces,
+  `parquet-wide-values`](2027-01-01-parquet-wide-values/README.md):
+  ClickBench's 43 queries over the one file of 100 M rows with Tessera
+  on, and 41 of them with Tessera off, cycles and instructions, before
+  and after the strings of a column are cut at one allocation; the
+  answers on and off; the peak memory of a scan over ten files of values
+  of 1 to 17 MiB and over the sparse queries; the same cycles, and no
+  failure where the base failed 23 statements of 50; Apple M5 Pro,
+  PostgreSQL 19.0.
 - [2026-12-10, constraints in batches,
   `regexp-constraints`](2026-12-10-regexp-constraints/README.md): the
   family `regexp`'s thirteen cases of anchors anywhere, `\A` and `\Z`

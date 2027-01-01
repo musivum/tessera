@@ -1,0 +1,12 @@
+Peak memory of the backend, MiB.
+xenitN: eed961868461, PostgreSQL 19.0, macos
+a4YNck: adb86572fac8, PostgreSQL 19.0, macos
+file               tessera           xenitN           a4YNck  statement
+hits.parquet       off                   32               31  SELECT COUNT(*) FROM hits WHERE URL LIKE '%google%'
+hits.parquet       on                    32               33  SELECT COUNT(*) FROM hits WHERE URL LIKE '%google%'
+hits.parquet       off                   35               35  SELECT SearchPhrase, MIN(URL), COUNT(*) AS c FROM hits WHERE URL LIKE '%google%' AND SearchPhrase <> '' GROUP BY SearchPhrase ORDER BY c DESC LIMIT 10
+hits.parquet       on                    78               78  SELECT SearchPhrase, MIN(URL), COUNT(*) AS c FROM hits WHERE URL LIKE '%google%' AND SearchPhrase <> '' GROUP BY SearchPhrase ORDER BY c DESC LIMIT 10
+hits.parquet       off                   44               43  SELECT SearchPhrase, MIN(URL), MIN(Title), COUNT(*) AS c, COUNT(DISTINCT UserID) FROM hits WHERE Title LIKE '%Google%' AND URL NOT LIKE '%.google.%' AND SearchPhrase <> '' GROUP BY SearchPhrase ORDER BY c DESC LIMIT 10
+hits.parquet       on                   207              174  SELECT SearchPhrase, MIN(URL), MIN(Title), COUNT(*) AS c, COUNT(DISTINCT UserID) FROM hits WHERE Title LIKE '%Google%' AND URL NOT LIKE '%.google.%' AND SearchPhrase <> '' GROUP BY SearchPhrase ORDER BY c DESC LIMIT 10
+hits.parquet       off                  122              123  SELECT * FROM hits WHERE URL LIKE '%google%' ORDER BY EventTime LIMIT 10
+hits.parquet       on                   208              208  SELECT * FROM hits WHERE URL LIKE '%google%' ORDER BY EventTime LIMIT 10

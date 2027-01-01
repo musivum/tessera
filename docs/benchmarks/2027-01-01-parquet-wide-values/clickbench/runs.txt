@@ -1,0 +1,182 @@
+Now drawing from 'AC Power'
+base 1 on 1-16 eed96186 clickbench-tTmpqo rc=0
+base 1 on 17-23 eed96186 clickbench-na9CQk rc=0
+base 1 on 24-28,30-33 eed96186 clickbench-EzlwCn rc=0
+base 1 on 29,36-43 eed96186 clickbench-YPHIPn rc=0
+base 1 on 34,35 eed96186 clickbench-d9UHX8 rc=0
+end 1 on 1-16 adb86572 clickbench-JOeuPv rc=0
+end 1 on 17-23 adb86572 clickbench-Go8t0e rc=0
+end 1 on 24-28,30-33 adb86572 clickbench-eCdsIs rc=0
+end 1 on 29,36-43 adb86572 clickbench-Ol7grG rc=0
+end 1 on 34,35 adb86572 clickbench-smCOhC rc=0
+round 1 on done
+Now drawing from 'AC Power'
+base 2 on 1-16 eed96186 clickbench-iKBEMh rc=0
+base 2 on 17-23 eed96186 clickbench-2rsr1H rc=0
+base 2 on 24-28,30-33 eed96186 clickbench-B3oBgn rc=0
+base 2 on 29,36-43 eed96186 clickbench-nxldIS rc=0
+base 2 on 34,35 eed96186 clickbench-DMmPKm rc=0
+end 2 on 1-16 adb86572 clickbench-dcshHX rc=0
+end 2 on 17-23 adb86572 clickbench-mr5BdV rc=0
+end 2 on 24-28,30-33 adb86572 clickbench-TF22KF rc=0
+end 2 on 29,36-43 adb86572 clickbench-5LRpIT rc=0
+end 2 on 34,35 adb86572 clickbench-dHZBWu rc=0
+round 2 on done
+Now drawing from 'AC Power'
+base 3 on 1-16 eed96186 clickbench-drXC8y rc=0
+base 3 on 17-23 eed96186 clickbench-Jb79YM rc=0
+base 3 on 24-28,30-33 eed96186 clickbench-X0cuj7 rc=0
+base 3 on 29,36-43 eed96186 clickbench-p5VAqv rc=0
+base 3 on 34,35 eed96186 clickbench-MEWdAM rc=0
+end 3 on 1-16 adb86572 clickbench-NOoFcP rc=0
+end 3 on 17-23 adb86572 clickbench-6m8RIN rc=0
+end 3 on 24-28,30-33 adb86572 clickbench-4UE4zP rc=0
+end 3 on 29,36-43 adb86572 clickbench-0knxI7 rc=0
+end 3 on 34,35 adb86572 clickbench-6jUuV6 rc=0
+round 3 on done
+chain on done
+Now drawing from 'AC Power'
+base 1 off 1-5 eed96186 clickbench-r3qysE rc=0
+base 1 off 6-8,11 eed96186 clickbench-8zMhA3 rc=0
+base 1 off 9,12 eed96186 clickbench-c6jxFK rc=0
+base 1 off 10,13 eed96186 clickbench-0SrQs6 rc=0
+base 1 off 14-16 eed96186 clickbench-qmrWuh rc=0
+base 1 off 17,18,20 eed96186 clickbench-3JgN75 rc=0
+base 1 off 19 eed96186 clickbench-PjyjEY rc=0
+base 1 off 21,22 eed96186 clickbench-880dM6 rc=0
+base 1 off 23,43 eed96186 clickbench-RcKib9 rc=0
+base 1 off 25-27,39 eed96186 clickbench-Vu02Gs rc=0
+base 1 off 28,38 eed96186 clickbench-I5Ar7A rc=0
+base 1 off 31,40 eed96186 clickbench-Ryir9k rc=0
+base 1 off 32,37 eed96186 clickbench-5RTdAD rc=0
+base 1 off 34 eed96186 clickbench-WJKV4t rc=0
+base 1 off 35,41 eed96186 clickbench-Tne8ME rc=0
+base 1 off 36,42 eed96186 clickbench-dWJE9X rc=0
+round 1 off done
+Now drawing from 'AC Power'
+base 1 off 24 eed96186 clickbench-wDrXpL rc=0
+round 1 off done
+Now drawing from 'AC Power'
+base 1 off 30 eed96186 clickbench-U3K1kg rc=0
+round 1 off done
+Now drawing from 'AC Power'
+end 1 off 1-5 adb86572 clickbench-paJpkd rc=0
+end 1 off 6-8,11 adb86572 clickbench-byOabt rc=0
+end 1 off 9,12 adb86572 clickbench-BfxIJO rc=0
+end 1 off 10,13 adb86572 clickbench-UYdxff rc=0
+end 1 off 14-16 adb86572 clickbench-8qf4EC rc=0
+end 1 off 17,18,20 adb86572 clickbench-wBtfk7 rc=0
+end 1 off 19 adb86572 clickbench-eHBp0r rc=0
+end 1 off 21,22 adb86572 clickbench-1lsdTv rc=0
+end 1 off 23,43 adb86572 clickbench-vg7Mvv rc=0
+end 1 off 25-27,39 adb86572 clickbench-1oATM4 rc=0
+end 1 off 28,38 adb86572 clickbench-u5Us5A rc=0
+end 1 off 31,40 adb86572 clickbench-xKK0Lq rc=0
+end 1 off 32,37 adb86572 clickbench-9DBoUn rc=0
+end 1 off 34 adb86572 clickbench-ieOB3F rc=0
+end 1 off 35,41 adb86572 clickbench-6rPNLU rc=0
+end 1 off 36,42 adb86572 clickbench-HhRVsd rc=0
+round 1 off done
+Now drawing from 'AC Power'
+end 1 off 24 adb86572 clickbench-AhPwzv rc=0
+round 1 off done
+Now drawing from 'AC Power'
+end 1 off 30 adb86572 clickbench-kvOqW3 rc=0
+round 1 off done
+Now drawing from 'AC Power'
+base 2 off 1-5 eed96186 clickbench-QbCyBU rc=0
+base 2 off 6-8,11 eed96186 clickbench-xDP3ia rc=0
+base 2 off 9,12 eed96186 clickbench-X0LTpZ rc=0
+base 2 off 10,13 eed96186 clickbench-nWL6sr rc=0
+base 2 off 14-16 eed96186 clickbench-L4ui7Z rc=0
+base 2 off 17,18,20 eed96186 clickbench-dHgtCH rc=0
+base 2 off 19 eed96186 clickbench-L4mZJd rc=0
+base 2 off 21,22 eed96186 clickbench-jHcuhC rc=0
+base 2 off 23,43 eed96186 clickbench-GFOKUE rc=0
+base 2 off 25-27,39 eed96186 clickbench-1Lzvsb rc=0
+base 2 off 28,38 eed96186 clickbench-RxHvDa rc=0
+base 2 off 31,40 eed96186 clickbench-LOiP1p rc=0
+base 2 off 32,37 eed96186 clickbench-OJnZ5s rc=0
+base 2 off 34 eed96186 clickbench-I3f6I3 rc=0
+base 2 off 35,41 eed96186 clickbench-g8Dc8t rc=0
+base 2 off 36,42 eed96186 clickbench-DCM0a4 rc=0
+round 2 off done
+Now drawing from 'AC Power'
+base 2 off 24 eed96186 clickbench-TNu5qT rc=0
+round 2 off done
+Now drawing from 'AC Power'
+base 2 off 30 eed96186 clickbench-eYwZW5 rc=0
+round 2 off done
+Now drawing from 'AC Power'
+end 2 off 1-5 adb86572 clickbench-0ohPEl rc=0
+end 2 off 6-8,11 adb86572 clickbench-msZY0e rc=0
+end 2 off 9,12 adb86572 clickbench-JoVyzk rc=0
+end 2 off 10,13 adb86572 clickbench-EGnIY1 rc=0
+end 2 off 14-16 adb86572 clickbench-t2YAb2 rc=0
+end 2 off 17,18,20 adb86572 clickbench-DnOGfE rc=0
+end 2 off 19 adb86572 clickbench-zt9S8N rc=0
+end 2 off 21,22 adb86572 clickbench-uaBKbK rc=0
+end 2 off 23,43 adb86572 clickbench-SgkoSS rc=0
+end 2 off 25-27,39 adb86572 clickbench-a0pm6b rc=0
+end 2 off 28,38 adb86572 clickbench-rY84bl rc=0
+end 2 off 31,40 adb86572 clickbench-UPvpqO rc=0
+end 2 off 32,37 adb86572 clickbench-8PJKT0 rc=0
+end 2 off 34 adb86572 clickbench-Cp1i7r rc=0
+end 2 off 35,41 adb86572 clickbench-LLDIOS rc=0
+end 2 off 36,42 adb86572 clickbench-zoJaJI rc=0
+round 2 off done
+Now drawing from 'AC Power'
+end 2 off 24 adb86572 clickbench-vKSRSE rc=0
+round 2 off done
+Now drawing from 'AC Power'
+end 2 off 30 adb86572 clickbench-ub6trl rc=0
+round 2 off done
+Now drawing from 'AC Power'
+base 3 off 1-5 eed96186 clickbench-jH8jYj rc=0
+base 3 off 6-8,11 eed96186 clickbench-BQ3Oks rc=0
+base 3 off 9,12 eed96186 clickbench-d9AGB2 rc=0
+base 3 off 10,13 eed96186 clickbench-WrGAV3 rc=0
+base 3 off 14-16 eed96186 clickbench-VCL3gX rc=0
+base 3 off 17,18,20 eed96186 clickbench-ev7oDh rc=0
+base 3 off 19 eed96186 clickbench-DwtSx1 rc=0
+base 3 off 21,22 eed96186 clickbench-choRzE rc=0
+base 3 off 23,43 eed96186 clickbench-Vfv6JC rc=0
+base 3 off 25-27,39 eed96186 clickbench-8t13Zz rc=0
+base 3 off 28,38 eed96186 clickbench-WYwoEY rc=0
+base 3 off 31,40 eed96186 clickbench-R6Qtid rc=0
+base 3 off 32,37 eed96186 clickbench-ChgFXL rc=0
+base 3 off 34 eed96186 clickbench-yABuCC rc=0
+base 3 off 35,41 eed96186 clickbench-kZIgLT rc=0
+base 3 off 36,42 eed96186 clickbench-udePK3 rc=0
+round 3 off done
+Now drawing from 'AC Power'
+base 3 off 24 eed96186 clickbench-ZtMZlp rc=0
+round 3 off done
+Now drawing from 'AC Power'
+base 3 off 30 eed96186 clickbench-KLz04n rc=0
+round 3 off done
+Now drawing from 'AC Power'
+end 3 off 1-5 adb86572 clickbench-qrU1jK rc=0
+end 3 off 6-8,11 adb86572 clickbench-X9hivS rc=0
+end 3 off 9,12 adb86572 clickbench-I7bn6S rc=0
+end 3 off 10,13 adb86572 clickbench-V7H0se rc=0
+end 3 off 14-16 adb86572 clickbench-UtarC7 rc=0
+end 3 off 17,18,20 adb86572 clickbench-7EvJrV rc=0
+end 3 off 19 adb86572 clickbench-aXylvu rc=0
+end 3 off 21,22 adb86572 clickbench-xKRUT2 rc=0
+end 3 off 23,43 adb86572 clickbench-cdCrkd rc=0
+end 3 off 25-27,39 adb86572 clickbench-4hevCr rc=0
+end 3 off 28,38 adb86572 clickbench-fq9qoJ rc=0
+end 3 off 31,40 adb86572 clickbench-NGHYk2 rc=0
+end 3 off 32,37 adb86572 clickbench-AKGh4l rc=0
+end 3 off 34 adb86572 clickbench-xNPzl6 rc=0
+end 3 off 35,41 adb86572 clickbench-tKzcvO rc=0
+end 3 off 36,42 adb86572 clickbench-cUYmFz rc=0
+round 3 off done
+Now drawing from 'AC Power'
+end 3 off 24 adb86572 clickbench-cPCmtD rc=0
+round 3 off done
+Now drawing from 'AC Power'
+end 3 off 30 adb86572 clickbench-5G5PFf rc=0
+round 3 off done
+chain off done

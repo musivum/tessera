@@ -1,0 +1,52 @@
+## 1-7, adb86572
+Q1    off 5.58 s reference  on 0.04 s same  1 rows
+Q2    off 5.71 s reference  on 0.12 s same  1 rows
+Q3    off 7.00 s reference  on 0.70 s same  1 rows
+Q4    off 6.02 s reference  on 0.40 s same  1 rows
+Q5    off 11.71 s reference  on 2.26 s same  1 rows
+Q6    off 17.91 s reference  on 4.42 s same  1 rows
+Q7    off 6.11 s reference  on 0.30 s same  1 rows
+## 8-14, adb86572
+Q8    off 5.66 s reference  on 0.17 s same  18 rows
+Q9    off 31.09 s reference  on 3.30 s same  10 rows
+Q10   off 30.92 s reference  on 4.85 s same  10 rows
+Q11   off 9.79 s reference  on 0.74 s same  10 rows
+Q12   off 10.41 s reference  on 0.90 s same  10 rows
+Q13   off 11.05 s reference  on 3.71 s same  10 rows
+Q14   off 14.65 s reference  on 4.77 s same  10 rows
+## 15-18, adb86572
+Q15   off 11.62 s reference  on 4.10 s same  10 rows
+Q16   off 12.78 s reference  on 1.91 s same  10 rows
+Q17   off 19.48 s reference  on 6.08 s same  10 rows
+Q18   off 16.94 s reference  on 5.33 s same (cut rows contained)  10 rows
+## 19-24, adb86572
+Q19   off 37.81 s reference  on 14.20 s same  10 rows
+Q20   off 5.66 s reference  on 0.07 s same  4 rows
+Q21   off 17.55 s reference  on 2.80 s same  1 rows
+Q22   off 20.35 s reference  on 3.35 s same  10 rows
+Q23   off 34.06 s reference  on 6.47 s same  10 rows
+Q24   off 101.37 s reference  on 4.42 s same  10 rows
+## 25-28, adb86572
+Q25   off 9.51 s reference  on 1.77 s same (cut rows contained)  10 rows
+Q26   off 9.13 s reference  on 2.64 s same  10 rows
+Q27   off 9.43 s reference  on 3.09 s same  10 rows
+Q28   off 22.76 s reference  on 9.10 s same  25 rows
+## 29, adb86572
+Q29   off 300.00 s timeout  on 46.22 s no reference  - rows
+## 30-33, adb86572
+Q30   off 74.53 s reference  on 1.09 s same  1 rows
+Q31   off 20.26 s reference  on 8.26 s same  10 rows
+Q32   off 26.27 s reference  on 8.63 s same (cut rows contained)  10 rows
+Q33   off 155.99 s reference  on 10.80 s same (cut rows contained)  10 rows
+## 34-38, adb86572
+Q34   off 27.94 s reference  on 14.32 s same  10 rows
+Q35   off 27.67 s reference  on 14.45 s same  10 rows
+Q36   off 16.58 s reference  on 3.07 s same  10 rows
+Q37   off 12.89 s reference  on 0.13 s same  10 rows
+Q38   off 18.23 s reference  on 0.11 s same  10 rows
+## 39-43, adb86572
+Q39   off 12.28 s reference  on 0.04 s same (cut rows contained)  10 rows
+Q40   off 18.57 s reference  on 0.21 s same (cut rows contained)  10 rows
+Q41   off 7.88 s reference  on 0.03 s same (cut rows contained)  10 rows
+Q42   off 7.24 s reference  on 0.03 s same (cut rows contained)  10 rows
+Q43   off 6.71 s reference  on 0.02 s same  10 rows
