@@ -109,7 +109,7 @@ their findings checked and answered.
 - [x] 2.6 The part's design for the strings in pieces and the sample;
       the forecast compared and updated under "Architecture", the
       roadmap's entry for simplifying the part opened. Check: "Specs"
-- [ ] 2.7 The counts and times of the measurement plan, `--mode on` and
+- [x] 2.7 The counts and times of the measurement plan, `--mode on` and
       `--mode off`, on an idle machine, their record under
       `docs/benchmarks/`; "Memory". Check: "Records"; "Specs"
 
