@@ -30,6 +30,11 @@
 //! the format's converted types by name. `encoding` is that of the pages
 //! not through a dictionary: `plain` or `delta_byte_array` of the columns
 //! of bytes, `delta_binary_packed` of the columns of integers.
+//!
+//! The files of wide values of `tools/tessera-wide`, too large for a list
+//! of their values, are [`wide::Wide`]'s.
+
+pub mod wide;
 
 use std::ffi::c_char;
 use std::panic::{self, AssertUnwindSafe};
