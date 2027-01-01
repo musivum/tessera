@@ -28,6 +28,12 @@ pub trait SqlError: std::error::Error + Send + Sync + 'static {
     fn sqlstate(&self) -> &'static str;
     /// How the C boundary reports it.
     fn kind(&self) -> ErrorKind;
+    /// Its text for the SQL user, the one the core gives: the error's own
+    /// text, but for the errors of `relkernels`. That crate serves any
+    /// engine and words its errors for none, so they are worded here.
+    fn message(&self) -> String {
+        self.to_string()
+    }
 }
 
 impl SqlError for ArithmeticError {
@@ -45,6 +51,16 @@ impl SqlError for ArithmeticError {
             }
             Self::DivisionByZero => ErrorKind::DivisionByZero,
         }
+    }
+
+    fn message(&self) -> String {
+        match self {
+            Self::IntegerOutOfRange => "integer out of range",
+            Self::BigintOutOfRange => "bigint out of range",
+            Self::SmallintOutOfRange => "smallint out of range",
+            Self::DivisionByZero => "division by zero",
+        }
+        .to_owned()
     }
 }
 
@@ -75,6 +91,13 @@ impl SqlError for TextError {
 
     fn kind(&self) -> ErrorKind {
         ErrorKind::Data
+    }
+
+    fn message(&self) -> String {
+        match self {
+            Self::NegativeSubstringLength => "negative substring length not allowed",
+        }
+        .to_owned()
     }
 }
 
@@ -116,34 +139,56 @@ mod tests {
     use super::*;
 
     #[test]
-    fn errors_of_the_kernels_have_the_core_s_sqlstate() {
+    fn errors_of_the_kernels_have_the_core_s_sqlstate_and_text() {
         let of = |error: anyhow::Error| {
             let wrapped = error.context("a call");
-            classify(&wrapped).map(|error| (error.sqlstate(), error.kind()))
+            classify(&wrapped).map(|error| (error.sqlstate(), error.kind(), error.message()))
         };
-        for (error, expected) in [
+        let expected = |sqlstate, kind, text: &str| Some((sqlstate, kind, text.to_owned()));
+        for (error, (sqlstate, kind, text)) in [
             (
                 ArithmeticError::IntegerOutOfRange,
-                ("22003", ErrorKind::IntegerOutOfRange),
+                (
+                    "22003",
+                    ErrorKind::IntegerOutOfRange,
+                    "integer out of range",
+                ),
             ),
             (
                 ArithmeticError::BigintOutOfRange,
-                ("22003", ErrorKind::IntegerOutOfRange),
+                ("22003", ErrorKind::IntegerOutOfRange, "bigint out of range"),
             ),
             (
                 ArithmeticError::SmallintOutOfRange,
-                ("22003", ErrorKind::IntegerOutOfRange),
+                (
+                    "22003",
+                    ErrorKind::IntegerOutOfRange,
+                    "smallint out of range",
+                ),
             ),
             (
                 ArithmeticError::DivisionByZero,
-                ("22012", ErrorKind::DivisionByZero),
+                ("22012", ErrorKind::DivisionByZero, "division by zero"),
             ),
         ] {
-            assert_eq!(of(error.into()), Some(expected), "{error}");
+            assert_eq!(
+                of(error.into()),
+                expected(sqlstate, kind, text),
+                "{error:?}"
+            );
         }
         assert_eq!(
             of(TextError::NegativeSubstringLength.into()),
-            Some(("22011", ErrorKind::Data))
+            expected(
+                "22011",
+                ErrorKind::Data,
+                "negative substring length not allowed"
+            )
+        );
+        // An error of this crate has the core's text itself.
+        assert_eq!(
+            of(CalendarError::DateOutOfRange.into()),
+            expected("22008", ErrorKind::Data, "date out of range")
         );
         assert_eq!(of(anyhow::anyhow!("a misuse")), None);
     }
