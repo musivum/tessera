@@ -1,0 +1,186 @@
+SET
+                                           QUERY PLAN                                            
+-------------------------------------------------------------------------------------------------
+ Custom Scan (TessAgg) (actual rows=1.00 loops=1)
+   Output: (max(regexp_replace((s)::text, '[^\x00-\x7F]'::text, ''::text, 'g'::text)))
+   Input Batches: 5575
+   Input Rows: 200000
+   Gathered Rows: 10
+   Kernel Calls: 0
+   Computed Datums: 200000
+   ->  Custom Scan (TessHeapScan) on public.bench_regexp_scripts (actual rows=200000.00 loops=1)
+         Output: s
+         Batch Size: 64
+         Batches: 5575
+         Pages: 2788
+         Deformed Datums: 200000
+         Restarted Datums: 0
+(14 rows)
+
+                                           QUERY PLAN                                            
+-------------------------------------------------------------------------------------------------
+ Custom Scan (TessAgg) (actual rows=1.00 loops=1)
+   Output: (max(regexp_replace((s)::text, '[^[:ascii:]]'::text, ''::text, 'g'::text)))
+   Input Batches: 5575
+   Input Rows: 200000
+   Gathered Rows: 10
+   Kernel Calls: 0
+   Computed Datums: 200000
+   ->  Custom Scan (TessHeapScan) on public.bench_regexp_scripts (actual rows=200000.00 loops=1)
+         Output: s
+         Batch Size: 64
+         Batches: 5575
+         Pages: 2788
+         Deformed Datums: 200000
+         Restarted Datums: 0
+(14 rows)
+
+                                              QUERY PLAN                                               
+-------------------------------------------------------------------------------------------------------
+ Custom Scan (TessAgg) (actual rows=1.00 loops=1)
+   Output: (count(*))
+   Input Batches: 2092
+   Input Rows: 85711
+   Gathered Rows: 70260
+   Kernel Calls: 2092
+   ->  Custom Scan (TessFilter) on public.bench_regexp_scripts (actual rows=85711.00 loops=1)
+         Batch Filter: ((bench_regexp_scripts.s)::text ~ '[а-яё]{5}'::text)
+         Rows Removed by Batch Filter: 114289
+         Input Batches: 5575
+         Input Rows: 200000
+         Output Rows: 85711
+         ->  Custom Scan (TessHeapScan) on public.bench_regexp_scripts (actual rows=200000.00 loops=1)
+               Output: s
+               Batch Size: 64
+               Batches: 5575
+               Pages: 2788
+               Deformed Datums: 200000
+               Restarted Datums: 0
+(19 rows)
+
+                                               QUERY PLAN                                                
+---------------------------------------------------------------------------------------------------------
+ Custom Scan (TessAgg) (actual rows=1.00 loops=1)
+   Output: (count(*))
+   Input Batches: 2092
+   Input Rows: 85711
+   Gathered Rows: 70260
+   Kernel Calls: 2092
+   ->  Custom Scan (TessFilter) on public.bench_regexp_scripts (actual rows=85711.00 loops=1)
+         Batch Filter: ((bench_regexp_scripts.s)::text ~ '[абвгдежзийклмнопрстуфхцчшщъыьэюяё]{5}'::text)
+         Rows Removed by Batch Filter: 114289
+         Input Batches: 5575
+         Input Rows: 200000
+         Output Rows: 85711
+         ->  Custom Scan (TessHeapScan) on public.bench_regexp_scripts (actual rows=200000.00 loops=1)
+               Output: s
+               Batch Size: 64
+               Batches: 5575
+               Pages: 2788
+               Deformed Datums: 200000
+               Restarted Datums: 0
+(19 rows)
+
+                                              QUERY PLAN                                               
+-------------------------------------------------------------------------------------------------------
+ Custom Scan (TessAgg) (actual rows=1.00 loops=1)
+   Output: (count(*))
+   Input Batches: 2092
+   Input Rows: 85711
+   Gathered Rows: 70260
+   Kernel Calls: 2092
+   ->  Custom Scan (TessFilter) on public.bench_regexp_scripts (actual rows=85711.00 loops=1)
+         Batch Filter: ((bench_regexp_scripts.s)::text ~* '[а-яё]{5}'::text)
+         Rows Removed by Batch Filter: 114289
+         Input Batches: 5575
+         Input Rows: 200000
+         Output Rows: 85711
+         ->  Custom Scan (TessHeapScan) on public.bench_regexp_scripts (actual rows=200000.00 loops=1)
+               Output: s
+               Batch Size: 64
+               Batches: 5575
+               Pages: 2788
+               Deformed Datums: 200000
+               Restarted Datums: 0
+(19 rows)
+
+                                                QUERY PLAN                                                
+----------------------------------------------------------------------------------------------------------
+ Custom Scan (TessAgg) (actual rows=1.00 loops=1)
+   Output: (count(*))
+   Input Batches: 2092
+   Input Rows: 85711
+   Gathered Rows: 70260
+   Kernel Calls: 2092
+   ->  Custom Scan (TessFilter) on public.bench_regexp_scripts (actual rows=85711.00 loops=1)
+         Batch Filter: ((bench_regexp_scripts.s)::text ~* '[абвгдежзийклмнопрстуфхцчшщъыьэюяё]{5}'::text)
+         Rows Removed by Batch Filter: 114289
+         Input Batches: 5575
+         Input Rows: 200000
+         Output Rows: 85711
+         ->  Custom Scan (TessHeapScan) on public.bench_regexp_scripts (actual rows=200000.00 loops=1)
+               Output: s
+               Batch Size: 64
+               Batches: 5575
+               Pages: 2788
+               Deformed Datums: 200000
+               Restarted Datums: 0
+(19 rows)
+
+SET
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Aggregate (actual rows=1.00 loops=1)
+   Output: max(regexp_replace((s)::text, '[^\x00-\x7F]'::text, ''::text, 'g'::text))
+   ->  Seq Scan on public.bench_regexp_scripts (actual rows=200000.00 loops=1)
+         Output: s
+(4 rows)
+
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Aggregate (actual rows=1.00 loops=1)
+   Output: max(regexp_replace((s)::text, '[^[:ascii:]]'::text, ''::text, 'g'::text))
+   ->  Seq Scan on public.bench_regexp_scripts (actual rows=200000.00 loops=1)
+         Output: s
+(4 rows)
+
+                                  QUERY PLAN                                  
+------------------------------------------------------------------------------
+ Aggregate (actual rows=1.00 loops=1)
+   Output: count(*)
+   ->  Seq Scan on public.bench_regexp_scripts (actual rows=85711.00 loops=1)
+         Output: s
+         Filter: ((bench_regexp_scripts.s)::text ~ '[а-яё]{5}'::text)
+         Rows Removed by Filter: 114289
+(6 rows)
+
+                                            QUERY PLAN                                             
+---------------------------------------------------------------------------------------------------
+ Aggregate (actual rows=1.00 loops=1)
+   Output: count(*)
+   ->  Seq Scan on public.bench_regexp_scripts (actual rows=85711.00 loops=1)
+         Output: s
+         Filter: ((bench_regexp_scripts.s)::text ~ '[абвгдежзийклмнопрстуфхцчшщъыьэюяё]{5}'::text)
+         Rows Removed by Filter: 114289
+(6 rows)
+
+                                  QUERY PLAN                                  
+------------------------------------------------------------------------------
+ Aggregate (actual rows=1.00 loops=1)
+   Output: count(*)
+   ->  Seq Scan on public.bench_regexp_scripts (actual rows=85711.00 loops=1)
+         Output: s
+         Filter: ((bench_regexp_scripts.s)::text ~* '[а-яё]{5}'::text)
+         Rows Removed by Filter: 114289
+(6 rows)
+
+                                             QUERY PLAN                                             
+----------------------------------------------------------------------------------------------------
+ Aggregate (actual rows=1.00 loops=1)
+   Output: count(*)
+   ->  Seq Scan on public.bench_regexp_scripts (actual rows=85711.00 loops=1)
+         Output: s
+         Filter: ((bench_regexp_scripts.s)::text ~* '[абвгдежзийклмнопрстуфхцчшщъыьэюяё]{5}'::text)
+         Rows Removed by Filter: 114289
+(6 rows)
+

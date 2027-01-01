@@ -107,7 +107,8 @@ codes or references back, the collating elements `[.x.]` and `[=x=]`,
 and a code that is not a Unicode scalar value. Without regard to case
 the crate needs the cases of every character of a range, and Tessera
 gives it at most 4 128: those of ASCII, of the pattern's own characters
-and of its ranges, each once. So `[а-яё]` runs in the crate, and a
+and of its ranges, each once, where an `x-y` outside a bracket
+expression counts as a range too. So `[а-яё]` runs in the crate, and a
 pattern with a longer range, as `[一-鿿]`, leaves the rows to the core's
 function. So does a character past ASCII that a pattern names by its
 code alone, by itself or as the end of a range, as `\u00e9` and

@@ -263,7 +263,9 @@ after another from a start counted in characters, as `g` reads them,
 the string with every match replaced, a piece at a time, and the first
 match of each string of a batch from a start. Only compiling takes
 memory: the automata within 4 MiB and their building within some 21
-MiB, through Rust's allocator, in a tenth of a second at most. A call
+MiB, through Rust's allocator, in a tenth of a second at most, but for
+dozens of ranges or characters scattered past U+FFFF and counted or
+complemented, which take up to a third. A call
 over a batch takes a **scratch area** the caller gives, a bit for each
 byte of the longest string, and a slot of some 530 bytes for each
 string's answer, and nothing else. Every call over strings takes a
@@ -545,9 +547,9 @@ first row.
 
 With regard to case, the crate's answers for a pattern that names no
 class of the collation do not depend on the collation, as long as it is
-deterministic: its ranges are of ASCII letters of one case or of
-digits, which a regular expression compares by their codes under every
-collation, and the four fixed classes are the same under all. Without
+deterministic: a range holds the characters whose codes lie between its
+ends under every collation, and the four fixed classes are the same
+under all. Without
 regard to case they depend on it through the cases the step gives the
 crate (see "The cases of a collation"), and with a class of the
 collation through the characters of the class (see "The classes of a
@@ -880,7 +882,8 @@ So:
 - A compiling is paid only by a pattern that has already cost the core
   about as much: the rule of renting before buying, since what a
   compiling costs is known only after it. Compiling may take up to a
-  tenth of a second, some 400 million cycles, at the crate's limits. The
+  tenth of a second, some 400 million cycles, at the crate's limits, and
+  up to a third for dozens of ranges scattered past U+FFFF. The
   core's own compiling builds no whole automaton, since its engine
   builds states as it walks, and costs less.
 - A pattern used on few rows, a step whose pattern changes from one call
@@ -970,18 +973,49 @@ on PostgreSQL 18 under ICU (see "PostgreSQL 18" below).
 the string's, and only by the lower and the upper case of one
 character. So the crate needs, for each character it folds, its two
 cases: the characters of the pattern, and the characters of each range
-it takes. The crate's ranges are of ASCII letters of one case or of
-digits, so the cases of every character of the pattern and of all of
-ASCII cover every character the crate folds.
+it takes, as PostgreSQL folds a range character by character.
 
 **The table.** When an entry without regard to case is compiled, once,
-the step builds a **table of cases**: the pattern's code points, read
-from its UTF-8, and the 128 ASCII characters, sorted, with no repeat,
-each with its lower and its upper case by the collation's mapping. A
-pattern of at most 4 000 bytes, the longest the cache keeps, gives at
-most 4 128 rows of 12 bytes, some 50 KB, and under 2 KB for most
-patterns, the 128 ASCII rows among them; a row costs two calls of the
-mapping. The builder checks each case it gets: one that is not a
+the step builds a **table of cases**: the 128 ASCII characters, the
+pattern's own, read from its UTF-8, and those of its ranges beyond
+ASCII, sorted, with no repeat, each with its lower and its upper case by
+the collation's mapping. The table holds at most 4 128 rows of 12 bytes,
+`TESS_REGEX_CASES_MAX`, some 50 KB, and under 2 KB for most patterns; a
+row costs two calls of the mapping. A pattern of at most 4 000 bytes, the
+longest the cache keeps, never passes that bound by its own characters.
+
+**The ranges.** The step finds them by a scan of the pattern, not by a
+parse. It reads the pattern as a list of characters with the `\` that
+begins each escape left out, so that of `\\` one stays, and where it
+meets `x-y`, with `y` after `x` and beyond ASCII, it notes the range. It
+sorts and joins the ranges with ASCII and the pattern's own characters,
+so that each character counts once, and counts them before it takes the
+table's memory. If they fit the bound, each gets a row. If they do not,
+the ranges are left out, and the crate refuses the pattern where it
+lacks a row. Surrogates are no characters: they get no row and do not
+count.
+
+| Range | Characters | Without regard to case |
+| --- | --- | --- |
+| `[а-яё]` | 33 | the crate |
+| `[À-ÿ]` | 64 | the crate |
+| `[Ѐ-ӿ]` | 256 | the crate, also written many times |
+| `[^\x00-\x7F]` | 128 | the crate, as ASCII has its rows |
+| `[一-鿿]` | 20 992 | the core |
+| `[\u0430-\u044F]` | 32 | the core, as its ends are codes |
+
+The scan may note a range no bracket holds, as `а-я` outside brackets.
+That costs rows, and may send a pattern to the core that would have
+fitted. It never misses a range whose end is written as itself: a start
+written by its code reads as a character of ASCII, whose rows are always
+there, and the range noted holds the true one. It reads no codes, so a
+character beyond ASCII written by its code alone has no row, unless a
+range noted holds it, and the crate refuses the pattern. No miss gives a
+wrong answer, as the crate looks up every character it folds. The 4 128
+rows make some 8 300 calls of the mapping a compiling, where the probe
+of one class makes 1.1 million calls of a test.
+
+The builder checks each case it gets: one that is not a
 character of Unicode, a surrogate or a value past U+10FFFF, which a
 library of the system could give though none known does, marks the entry
 left to the core's function, which answers by its own sets, as for a
@@ -1024,11 +1058,21 @@ release; the C API's description of a collation's facts,
 `TessRegexCollation`, a struct with its size first, whose later fields
 hold the classes, with no new parameter; and the crate's `Options`,
 which carries `Classes` beside `Cases`, both borrowed while compiling.
-A range beyond ASCII would widen the table of cases to each character
-of the range, which `range` folds one by one.
 
 Refused:
 
+- **A larger bound of rows**, or **the whole mapping of a collation**,
+  some 2 900 characters with a promise that every other has no other
+  case. The first changes a constant of the C API, the second adds a bit
+  to it and a probe of 1.1 million characters a compiling or a cache of
+  it, and only long ranges under the flag `i` gain, as the Chinese ones,
+  for which the flag means nothing.
+- **Every range beyond ASCII with `i` left to the core.** It saves some
+  30 lines of C and loses `~* '[а-яё]+'`.
+- **Codes read by the scan too**, for `~* '[\u0430-\u044F]+'`. It needs
+  a second reader of `\x`, `\u` and `\U` in C, with their digits and
+  their overflow to get right, for a rare way to write a pattern. With
+  regard to case the crate takes it.
 - **A callback across the C boundary**, the crate calling Tessera's C,
   which calls `pg_towlower`, while it compiles. The entry points
   promise not to call PostgreSQL, an error raised there would jump
@@ -1503,8 +1547,8 @@ replacement.
 Both take a word of flags. Its first bit, `TESS_REGEX_CASE_INSENSITIVE`,
 compiles the pattern without regard to case by the table of cases of a
 `TessRegexCollation`: its size first, then a pointer to the rows and
-their count, at most `TESS_REGEX_CASES_MAX`, 4 128, the most a pattern
-the cache keeps can need. The spec draws the description and the
+their count, at most `TESS_REGEX_CASES_MAX`, 4 128, past which the step
+leaves a pattern's ranges out. The spec draws the description and the
 table, with the rules of the pointer, the count and the size. With the
 bit, the description is required and its table read only while
 compiling. A bit not defined, a description missing, not aligned or
@@ -2238,7 +2282,9 @@ of it as the margin for the target. Compiling takes up to a tenth of a
 second, some 400 million cycles, past the 40 million that the rules
 call long; it happens at most once a pattern and a use each time it
 enters the cache, and a backend that cannot be stopped while a pattern
-compiles is accepted for that tenth of a second. The table of cases of
+compiles is accepted for that tenth of a second, and for the third of
+one that a counted set of dozens of ranges past U+FFFF takes. The table
+of cases of
 a pattern without regard to case is built once a compiling, at most
 4 128 rows of two calls of the mapping, a part of compiling.
 
@@ -2634,38 +2680,38 @@ unpacking of a compressed value and the loop of a value's words;
 both use are shared through `kernels/internal.h`. The entry points live
 in `crates/tessera-capi/src/c/regex.rs`.
 
-The crate's own forecast named this use: entry points of Tessera's C
-API over its calls. The crate gained six things for it, each one a
-caller of the crate other than Tessera would need too: the memory a
-compiled pattern and a replacement hold, which a cache bounded by
-memory needs and only the crate can tell; the second way to compile,
-which PostgreSQL itself uses for every call that asks for no piece of
-the match; the matches of a string one after another from a start,
-with the replacement of every match and the first match of a batch
-from a start, by PostgreSQL's rules of a start, of the next search and
-of `N`; the budgets of a call and of a string, the crate's own bound of
-work, which any engine inside a database needs to stay cancellable, as
-PostgreSQL's own engine checks for interrupts inside a search; the
-reading without regard to case by the cases its caller gives, which
-any caller that wants PostgreSQL's answers for `~*` needs, as the
-crate links no library of collations; and the classes of a collation
-by the characters its caller gives, `Class`, `Classes` and
-`Options::classes`, which any caller that wants PostgreSQL's answers
-for `\w` under a collation needs, for the same reason. For the
-constraints it changed one item and gained one: the first match's
-answer may be given up, which `Captures::matched` gives as
-`CallError::GaveUp`, as any caller of a bound under a collation whose
-words go past ASCII meets; and `Classes::with_ascii`, a class given
-over ASCII alone, for a caller that knows `alnum` only there. Beside
-them the crate shrinks some backward automata and measures a pattern
-that names a class, within its own bounds, and documents the stack its
-calls take, with no item of its API. None names a word of 64 rows, a
-mask, a setting or a table of the C API: the setting and its
+The crate's own forecast named this use: entry points of Tessera's C API
+over its calls. The crate gained six things for it, each one a caller of
+the crate other than Tessera would need too: the memory a compiled
+pattern and a replacement hold, which a cache bounded by memory needs
+and only the crate can tell; the second way to compile, which PostgreSQL
+itself uses for every call that asks for no piece of the match; the
+matches of a string one after another from a start, with the replacement
+of every match and the first match of a batch from a start, by
+PostgreSQL's rules of a start, of the next search and of `N`; the
+budgets of a call and of a string, the crate's own bound of work, which
+any engine inside a database needs to stay cancellable, as PostgreSQL's
+own engine checks for interrupts inside a search; the reading without
+regard to case by the cases its caller gives, which any caller that
+wants PostgreSQL's answers for `~*` needs, as the crate links no library
+of collations; and the classes of a collation by the characters its
+caller gives, `Class`, `Classes` and `Options::classes`, which any
+caller that wants PostgreSQL's answers for `\w` under a collation needs,
+for the same reason. For the constraints it changed one item and gained
+one: the first match's answer may be given up, which `Captures::matched`
+gives as `CallError::GaveUp`, as any caller of a bound under a collation
+whose words go past ASCII meets; and `Classes::with_ascii`, a class
+given over ASCII alone, for a caller that knows `alnum` only there.
+Beside them the crate shrinks some backward automata and measures a
+pattern that names a class, within its own bounds, and documents the
+stack its calls take, with no item of its API. None names a word of 64
+rows, a mask, a setting or a table of the C API: the setting and its
 thousands, the masks of the rows not finished and given up, the answers
 kept packed, the turns of the step's loops, the pairs of a find and its
 write, the description of a collation and the choice of the rows, the
-pattern's characters and ASCII, the most ranges of a class and the scan
-of a pattern's classes, stay in `tessera-capi` and the kernels.
+characters of the pattern, of its ranges and of ASCII, the most ranges
+of a class and the scan of a pattern's classes, stay in `tessera-capi`
+and the kernels.
 
 The functions reach three parts outside this one. The subscript reaches
 the C API of batch functions, `tessera/function.h`, by a flag, whose
@@ -2850,6 +2896,17 @@ cycles deciding, instructions beside them; the runs are kept under
   shares, the masks and the answers packed among them, took 0.990 to
   1.009 of the instructions of the cases the crate computed before, the
   cycles within their spread and the control's move.
+- Ranges and codes over the strings of many scripts of the same family,
+  against the core's function a row at a time, at the default budget of
+  a call, the medians of two rounds: every `[^\x00-\x7F]` removed under
+  `"C"` 0.413 of the cycles, some 8 518 a row for the whole case against
+  20 647; the filter by `[а-яё]{5}` 0.360 under `"C"`, 464 against
+  1 289, and by `~*` under `pg_c_utf8` 0.358. Against their twins at the
+  end: 0.996 of the cycles of `[^[:ascii:]]`, and 1.012 and 1.007 of the
+  33 letters written out. The cases the crate computed before took the
+  same instructions, and 0.994 to 1.009 of the cycles by the median, but
+  for the letters written out by `~*`, 0.966, and 1.001 by the least
+  counts.
 - The crate alone, at the default, over the family's strings: no
   string given up, and one call a word of 64 strings, with regard to
   case and without it, and with classes; with constraints, no string
@@ -2872,8 +2929,11 @@ cycles deciding, instructions beside them; the runs are kept under
 - **The classes kept for the collation in the cache**, as "The classes
   of a collation" says.
 - **Collating elements and equivalence classes**, `[[.a.]]` and
-  `[[=a=]]`, and a `[` as a plain member of a bracket expression: the
-  crate refuses them, and the core's function computes their rows.
+  `[[=a=]]`, and the escapes `\cX` and `\1` to `\9`: the crate refuses
+  them, and the core's function computes their rows.
+- **A range of more characters than the table of cases holds, and a
+  character beyond ASCII by its code, without regard to case**, as "The
+  cases of a collation" says.
 - **A bound read exactly beside a character past ASCII** under a
   collation whose words go past ASCII: the crate gives such strings up,
   and the core's function computes them, as "The strings given up past
@@ -2902,8 +2962,9 @@ cycles deciding, instructions beside them; the runs are kept under
 ## Files
 
 - `kernels/regexp.c`: the batch functions, their cache and its key's
-  case, the reading of the flags, the table of cases and its builder by
-  release, the scan of a pattern's classes and their builder by
+  case, the reading of the flags, the scan of a pattern's ranges, the
+  table of cases and its builder by release, the scan of a pattern's
+  classes and their builder by
   release, the two tries of an entry with classes, the scan of a bound
   and its class over ASCII alone, the check of the stack before
   compiling, the steps of a filter, a match, a piece and a replacement,
@@ -3096,6 +3157,14 @@ cycles deciding, instructions beside them; the runs are kept under
   and `\y\d+` under `pg_c_utf8`, the turns of the probe of `digit` and
   one more, each taken, with the rows the crate computed apart from
   those given up.
+  `tessera_test_kernels_module_regexp_ranges()`: each step with ranges
+  beyond ASCII and characters by their codes under `"C"` and
+  `pg_c_utf8`, with regard to case and, but for `substring`, without it,
+  each row against the core's function and the rows the crate computed:
+  among the patterns
+  the range that fills the table of cases, computed by the crate, and
+  the one a character longer, the core's; and each table of cases, whose
+  characters must be those the scan promises and whose cases the core's.
 - `test/sql/types.sql`, over a table's `Datum` values, and
   `test/sql/source_scan.sql`, over the test source's bytes form: the
   spec's scenarios, Tessera on against off; many patterns in turns in a
@@ -3116,7 +3185,10 @@ cycles deciding, instructions beside them; the runs are kept under
   do not depend on which was made, and the counts of the crate's rows
   are read under `"C"` and `pg_c_utf8` alone, the same on every machine.
   The classes under the same collations and `pg_unicode_fast`, the
-  counts of the crate's rows read under `"C"` and `pg_c_utf8` alone. A
+  counts of the crate's rows read under `"C"` and `pg_c_utf8` alone.
+  Ranges beyond ASCII and characters by their codes, with regard to case
+  and without it, and the core's errors of them, as `[z-a]` and `\x`,
+  which a table with no row does not raise. A
   filter left to the core over compressed strings of more than 1 MiB,
   which resets the scratch context of a predicate at the row. The suites
   set the setting of the rows before compiling to 1 and compute each
@@ -3167,7 +3239,17 @@ cycles deciding, instructions beside them; the runs are kept under
   `constraint_patterns_are_drawn`: seven patterns of constraints,
   `^ +| +$`, `(^|p)p`, `e(,|$)`, `^a|e$`, `\yapp`, `\m[a-z]+\M` and
   `(?:^a)*p`, drawn in `regexp_replace`, the matches and the filters,
-  each under each collation of the regular expressions.
+  each under each collation of the regular expressions. The list of
+  patterns it draws from holds five of ranges and codes too,
+  `[^\x00-\x7F]`, `[а-яё]+`, `[À-ÿ]+`, `[\[\]%]` and `\u00e9`, whose
+  drawing no test asserts.
+- `test/greengage/sql/regexp.sql`: ranges, escapes in brackets, `\x41b`
+  and `~* '[а-я]+'` against PostgreSQL 12, Tessera on and off.
+  PostgreSQL 12 reads a class in brackets otherwise: `[\w-z]` is the
+  class and the range `_` to `z` there, and `[\D]` an error. Neither
+  gives another answer with Tessera: the crate refuses the first, and
+  the core, which computes the first rows of every pattern, raises the
+  error of the second. No test shows these two.
 - `tools/pg-regex-check`: its own tests of the count over the strings
   of a file, of the count split by the match, of the counts of every
   match and of the first match from a start within a budget, of a

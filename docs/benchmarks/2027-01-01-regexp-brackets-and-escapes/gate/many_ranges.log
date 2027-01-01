@@ -1,0 +1,28 @@
+
+running 1 test
+test tests::many_ranges ... every character ×330 | filter false | T | 0.10 ms
+every character ×330 | filter true | T | 0.10 ms
+4 000 characters ×330 with i | filter false | T | 1.88 ms
+4 000 characters ×330 with i | filter true | T | 1.54 ms
+330 ranges | filter false | T | 11.71 ms
+330 ranges | filter true | T | 11.31 ms
+330 ranges, ^ | filter false | T | 82.22 ms
+330 ranges, ^ | filter true | T | 83.14 ms
+330 ranges {1,2} | filter false | T | 22.55 ms
+330 ranges {1,2} | filter true | T | 22.67 ms
+330 ranges {1,9} | filter false | R | 10.81 ms
+330 ranges {1,9} | filter true | R | 10.79 ms
+35 wide ranges {1,4} | filter false | T | 88.72 ms
+35 wide ranges {1,4} | filter true | T | 88.52 ms
+35 wide ranges {1,12} | filter false | R | 286.43 ms
+35 wide ranges {1,12} | filter true | R | 286.40 ms
+35 wide ranges, ^ {1,12} | filter false | T | 222.68 ms
+35 wide ranges, ^ {1,12} | filter true | T | 222.84 ms
+70 characters, ^ {1,6} | filter false | T | 252.43 ms
+70 characters, ^ {1,6} | filter true | T | 253.97 ms
+[а-яё]{1,255} | filter false | T | 4.10 ms
+[а-яё]{1,255} | filter true | T | 4.09 ms
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 148 filtered out; finished in 17.78s
+

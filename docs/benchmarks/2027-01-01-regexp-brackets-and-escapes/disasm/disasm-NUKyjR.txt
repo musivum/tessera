@@ -1,0 +1,22 @@
+MACHINE CODE; baseline=27e7e153b4149ce6682b0feadd23bede17a40206, candidate=e06c8f9bee98d209f9cc17cdfd67b50ebc0ebeac, target=this machine
+kernels: 4546 same, 5 changed (0 in immediates only, 0 in registers only), 1 only before, 4 only after
+  changed: <pg_regex::parse::Parser>::alternation
+  changed: <pg_regex::parse::Parser>::kept
+  changed: _match_array_size.cold.N
+  changed: _regex_cases
+  changed: _regex_step_start.cold.N
+  only before: _regex_case_cmp
+  only after: <pg_regex::parse::Parser>::element
+  only after: <pg_regex::parse::Parser>::escape
+  only after: _case_range_cmp
+  only after: pg_regex::parse::join
+  place in a 64-byte line: the entry's offset, then each loop as the head's offset:instructions, innermost first
+  <pg_regex::parse::Parser>::alternation
+    before entry 4; loops 24:5 16:5 28:5 40:6 20:6 24:7 40:7 28:9
+    after  entry 40; loops 24:5 40:5 24:6 8:6 48:7 32:7 40:7 12:9
+  <pg_regex::parse::Parser>::kept
+    before entry 32; loops 36:9 8:11 44:13 16:49 28:76 28:105
+    after  entry 24; loops 
+  _regex_cases
+    before entry 60; loops 44:8 24:11 4:11 48:19 56:25 28:31 4:34 56:35
+    after  entry 60; loops 16:6 16:8 4:10 32:10 20:10 48:11 48:12 12:12

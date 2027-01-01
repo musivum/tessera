@@ -340,10 +340,16 @@ is left out too:
   classifying characters, which the crate cannot know (see "A class of
   the collation: the caller's classes"). The four classes fixed
   whatever the collation are taken by every reading.
-- **Collating elements, equivalence classes and the other escapes
-  inside a bracket expression**, such as `[[.a.]]`, `[[=a=]]` and
-  `[\n]`, and a `[` as a plain member of one: syntax the parser leaves
-  out.
+- **Collating elements and equivalence classes**, such as `[[.a.]]`
+  and `[[=a=]]`. PostgreSQL knows some 90 names of characters and no
+  real equivalence, so they would need a copy of its table for a syntax
+  that hardly any query uses.
+- **The escapes `\cX` and `\1` to `\9`.** `\cX`, a control character,
+  takes any next character, also a `\`. So each caller that scans a
+  pattern, for the classes it names or for its ranges, would have to
+  know this escape, or take the `\` for the start of another. Nobody
+  writes it in a query. PostgreSQL reads `\1` to `\9` as a back
+  reference or as an octal code by the count of the groups before it.
 - **Flags other than `i`, embedded options and directors.** Flags are
   the letters of `regexp_replace`'s fourth argument that change how a
   pattern is compiled, such as `n` or `x`. Options and directors, such
@@ -357,6 +363,45 @@ is left out too:
 - **The constraints that look ahead and behind**, as `(?=...)` and
   `(?<!...)`, each of which holds a pattern of its own: `regex-syntax`
   does not parse them, and `regex-automata` has no such assertion.
+
+**The characters by an escape.** An **escape** is a `\` and what follows
+it. `Regex::new` lists the escapes of one character: `\n` and its kin,
+the characters by their codes, `\x`, `\u`, `\U` and `\0`, and a `\`
+before any character that is not an ASCII letter or digit, which is that
+character. They read the same inside a bracket expression and outside
+one, and one function of the parser reads both (`escape`), as
+PostgreSQL's `lexescape` does. Its reading has three traps:
+
+- `\x` is **greedy**. It reads all the hexadecimal digits that follow,
+  within the most `Regex::new` states, so `\x41b` is the one character
+  U+041B, and not `A` and `b`.
+- PostgreSQL keeps a code in 32 bits and lets it overflow, so
+  `\x100000041` is `A` there. The crate refuses a code past U+10FFFF and
+  a **surrogate**, U+D800 to U+DFFF, a code Unicode gives to no
+  character: no string of valid UTF-8 holds one, and no user means one.
+- `\b` is a backspace and `\B` a backslash, though other engines read
+  them as bounds of a word. So `\bword\b` is taken and matches as in
+  PostgreSQL: almost never.
+
+**The members of a bracket expression.** The parser reads them one by
+one, as PostgreSQL's lexer does (`element`); `Regex::new` lists them. By
+their places `]`, `-`, `[` and `\` mean different things, which is where
+a parser errs. A `]` closes the expression but where it is first, and an
+escaped character is never special, so `[\]]` holds `]`, and `[a\-z]`
+holds `a`, `-` and `z`. A `-` right after the `-` of a range is its end:
+`[+--]` is `+` to `-`. A `[` is a plain member, but before `:`, `.` or
+`=` it opens a name: a class PostgreSQL knows is taken, and everything
+else there is refused. A class at either end of a range, as `[\w-z]` and
+`[a-\d]`, and a range with its ends out of order are refused, as
+PostgreSQL 18 and later raise an error for them.
+
+A range holds every character whose code lies between its ends. No
+collation changes that (`range` in `regc_locale.c`), so every reading
+takes ranges. PostgreSQL reads a code as a number, so a range across the
+surrogates, as `[\x00-\U0010FFFF]`, holds there codes that no string
+has; the crate leaves them out, with the same answers. The automata need
+nothing new for a range: they take any set of characters, as they take
+`[^[:ascii:]]` and the classes of Unicode.
 
 **The constraints taken.** PostgreSQL makes a constraint into arcs of
 its automaton and no node of its tree (`parseqatom` in `regcomp.c`), so
@@ -401,8 +446,7 @@ It refuses, so that the caller leaves the pattern to PostgreSQL:
   bracket expression, as `[\A]` or `[\y]`, which PostgreSQL rejects
   too, as a bracket expression takes the escapes of a character and of
   a class alone;
-- `\b`, a backspace to PostgreSQL, and `\B`, a backslash, as escapes
-  the forms leave out; and `\z`, an error to PostgreSQL;
+- `\z`, an error to PostgreSQL;
 - a bound of a word compiled with no `alnum` given, as by `Regex::new`
   and `Regex::new_without_groups`, or with an `alnum` whose characters
   of ASCII are not the letters and digits.
@@ -470,7 +514,8 @@ The limits keep compiling small, fast and shallow:
   the automata equally. It gives less to an automaton with many classes
   of bytes, as its building walks every state's set once a class.
   Measured in a build that optimizes, the costliest patterns tried
-  compile or are refused in about a tenth of a second. The price: a
+  compile or are refused in about a tenth of a second, but for the sets
+  of "The time of large sets past U+FFFF" below. The price: a
   pattern of many groups whose parts are costly to build, as 22 groups
   of `(.+.)` joined by `/`, is refused, and PostgreSQL runs it.
 - **Depth.** The parser recurses once a level of parentheses. The tree
@@ -492,6 +537,33 @@ The limits keep compiling small, fast and shallow:
   called through Tessera's entry points in a release build, took some
   1.5 MiB, past the daylight a database keeps below its own check of
   the stack.
+
+**The time of large sets past U+FFFF.** A bracket expression of dozens
+of ranges, or of single characters, scattered past U+FFFF and then
+counted or complemented, takes up to about a third of a second
+to compile or to refuse. No limit catches it: the measure is asked of a
+pattern that names a class alone, and it does not tell these patterns
+from fast ones.
+
+| Pattern | Time | Measure |
+| --- | --- | --- |
+| 330 ranges of four-byte characters | 12 ms | |
+| the same, complemented | 83 ms | |
+| the 33 Cyrillic letters, `{1,255}` | 4 ms | 765 |
+| 35 wide ranges past U+FFFF, `{1,12}`, refused | 286 ms | 2 100 |
+| 70 characters past U+FFFF, `[^...]{1,6}` | 254 ms | 2 124 |
+
+The cost is of the scattered sequences of four bytes, not of the count
+of the characters: 70 emoji of one block in the last pattern take 6 ms.
+The memory of the automata and of their building ends every pattern
+tried within about a third of a second, and a caller pays it once for
+each compiled pattern it keeps. So the time is accepted, and the test
+`many_ranges` pins which of these patterns are taken, beside the
+**gate**, the test that times compilings (see "Tests against
+PostgreSQL"). Refused: to weigh sequences of four bytes more in the
+measure and to ask it of every pattern with such a set. It would close
+the gap, need a new calibration of the gate, and refuse patterns the
+crate takes.
 
 PostgreSQL bounds a pattern otherwise. It refuses one whose automaton
 needs more room than `REG_MAX_COMPILE_SPACE` in `regguts.h` allows:
@@ -1036,22 +1108,35 @@ of them, and its calls over strings are those of any pattern. The
 documentation of `Regex::with_options` and of `Cases` holds the rules of
 the reading, its forms and limits, the refusal of a character whose
 cases the rows lack, and the collation under which its answers are
-PostgreSQL's; this section gives the idea. The rows of the pattern's
-characters and of the 128 ASCII characters hold every character the
-forms fold, as the ranges they take are of ASCII.
+PostgreSQL's; this section gives the idea. The rows of the 128 ASCII
+characters and of those written in the pattern hold every character the
+forms fold, but for two kinds that a caller adds where it wants them:
+the characters between the ends of a range beyond ASCII, and a character
+beyond ASCII written by its code.
 
 **The folding.** The parser folds as `allcases` and `range` fold. A
 plain character and a single member of a bracket expression become the
 class of its lower and upper case, which may leave the character itself
 out, as `ǅ` does. A written range keeps itself and gains the cases of
-each of its characters. A bracket expression with `^` is complemented
-after. A character whose cases are itself alone, as a digit or a sign,
-stays a plain character, so the runs of literals keep it. A character
-the rows lack refuses the pattern as a form, at its place, at the `\`
-of its escape, or where a range that holds it begins, so that the
-caller leaves the pattern to PostgreSQL. A bracket expression keeps its
-members sorted, those that overlap or touch joined: a folded `[a-z]`
-holds two ranges for the pattern's life in place of 53. That holds with
+its characters that lie outside it. The parser finds the first row of
+the range once (`Cases::range`): as the rows ascend, all the range's
+rows are there where the first is of its start and the one as many rows
+on as it has characters is of its end. Then it walks them. So 330 times
+a range of 4 000 characters, by a table of 4 128 rows, compiles in some
+2 ms, where a search of each character took some 75; with
+regard to case the parser walks nothing. A caller that gives a larger
+table lets a pattern walk up to some 330 times that table, as the
+documentation of `Options::case_insensitive` says. A bracket expression
+with `^` is complemented after. A character whose cases are itself
+alone, as a digit or a sign, stays a plain character, so the runs of
+literals keep it. A character the rows lack refuses the pattern as a
+form, at its place, at the `\` of its escape, or where a range that
+holds it begins, so that the caller leaves the pattern to PostgreSQL. A
+bracket expression keeps its members sorted, those that overlap or touch
+joined: a folded `[a-z]` holds two ranges for the pattern's life in
+place of 53. U+D7FF and U+E000 touch, as only surrogates lie between
+them: were they kept apart, the complement `regex-syntax` makes would
+hold both, and `[^\uD7FF\uE000]` would match either. That holds with
 regard to case too, where it changes only the parsed pattern and its
 memory, as the automata read a class sorted and joined either way. No
 code of the caller runs while the crate compiles.
@@ -1065,8 +1150,15 @@ regard to case. Only the memory of the automata may differ, as the
 folded pattern has other states: `aA` reads as `[aA][aA]`, whose walks
 from overlapping starts go on where those of `aA` stop, and a pattern
 of `σ` and `ς` may pass the bound of memory only without regard to
-case. So may the limit of ranges of a pattern with a class, as a
-folded member beside the class adds the cases of its characters.
+case. So may the limit of ranges, as a folded member adds the cases of
+its characters.
+
+**A range and a class part ways.** With regard to case `[^\x00-\x7F]`
+and `[^[:ascii:]]` make the same parsed pattern. Without it a range gains
+the cases of its characters and a class does not. Under a Turkish
+collation the upper case of `i` is `İ`, so `[^\x00-\x7F]` does not match
+`İ` and `[^[:ascii:]]` does, in PostgreSQL as in the crate.
+
 What the folding changes downstream, with no code of its own:
 
 - **The literals a match begins with.** `regex-syntax` reads them from
@@ -1256,9 +1348,14 @@ times, as `(?:\w|\w|...)` in 1 000 characters, whose automaton
 past the few hundred kilobytes a parsed pattern takes of the memory
 `Regex::memory_usage` documents. So the bracket expressions and classes
 of a pattern hold a bounded number of ranges in all, as the parser keeps
-them, which `Regex::new` lists with its other limits. A pattern without
-a class comes nowhere near it: one of 1 000 characters holds some 2 000
-ranges at most, folded.
+them, which `Regex::new` lists with its other limits. With regard to case
+a pattern without a class comes nowhere near it, as one of 1 000
+characters holds no more members. Without it a range adds up to two cases
+for each row its caller gave, so the members are joined and counted after
+a range that takes them past the limit too. That refuses a pattern whose
+later class would have joined them again, as `[!][\da-a\D]` with a digit
+of 16 383 ranges, which the count at a class alone would take. No
+collation known here has a class that large.
 
 **The rule "PostgreSQL's answer or a refusal".** It was: the crate
 refused every class, so the collation changed no answer of a pattern
@@ -2029,6 +2126,18 @@ right by definition.
      `\y` too, and each pattern of both worlds is compiled twice, with
      no class given and with the classes of `C`, the recognizer told
      which reading it judges;
+   - the **world of brackets**: `[`, one to four of the thirteen tokens
+     `a`, `z`, `-`, `]`, `[`, `^`, `\]`, `\-`, `\\`, `\x5D`, `é`,
+     `\u044F` and `\d`, and `]`, every sequence of them, 30 940
+     patterns. What `-`, `]`, `[` and `\` mean hangs on their place, and
+     that shows on short patterns. For each the file holds the verdict
+     and, where PostgreSQL compiles it, which of 32 strings it matches:
+     23 single characters, and the pairs of `a`, `z` and `-`, for
+     patterns of two brackets, as `[a][z]`. Among the characters are
+     U+05DA, U+5DAA and U+5DAAA, which `\x5D` before one, two or three
+     `a` means. The crate must refuse each one rejected, take each one
+     the recognizer calls a form and no other, and match the same
+     strings;
    - the world of answers. A generator of the tool makes it, written
      beside the recognizer and apart from the crate's parser. Its base
      is every pattern of one to three parts with every shape of up to
@@ -2097,9 +2206,16 @@ right by definition.
      and `[^a]` against both cases, `k` and the Kelvin sign, `s` and
      `ſ`, `i`, `I`, `ı` and `İ`, `é` and `É`, `ǅ` and `[ǅ]` against
      `ǅ`, `σ`, `ς` and `Σ`, and `wikipedia`, whose literals of every
-     case pass the crate's 64; and `[ǅ-ǅ]`, a written range beyond the
-     crate's ranges, which it refuses, with PostgreSQL's answer kept for
-     the day such ranges are taken. Under each collation of the worlds
+     case pass the crate's 64; and the range `[ǅ-ǅ]` against `ǅ`, which
+     matches under all three, where `[ǅ]` does under `C` alone. Of
+     brackets and escapes it holds each escape of one character against
+     its own character, the greedy `\x41b` against U+041B, a `\x` of 255
+     digits, `[^\x00-\x7F]` with every match replaced by nothing,
+     `[а-яё]+`, `[À-ÿ]`, `[A-z]`, `[^ -~]`, the edges `[+--]`, `[--/]`,
+     `[]-a]` and `[[(]`, `\bword\b` between backspaces and between
+     spaces, U+D7FF and U+E000 in an expression with `^`, and the codes
+     and members it refuses, as `\ud800`, `\x110000`, `\cA`, `[z-a]` and
+     `[[.a.]]`. Under each collation of the worlds
      of classes it holds lines with classes, as `\s+` replaced at every
      match, `\d+` over digits of several scripts, `[\w.-]+@[\w.-]+`,
      `[[:upper:]]` and `[[:lower:]]` without regard to case, and the
@@ -2124,23 +2240,26 @@ right by definition.
    - three **worlds of case**, under three collations whose cases do
      not depend on the machine: `C`, `pg_c_utf8` and ICU's `und-x-icu`,
      a file each. Each world's patterns are of the atoms `a`, `A`, `é`,
-     `ſ`, the Kelvin sign, `ǅ`, `σ`, `ς`, `.`, `[a-c]`, `[ǅ]` and
-     `[^A]`: every atom alone, with `?`, `*` or none, inside a group
-     that captures or not, with both anchors and without, 144 patterns;
+     `ſ`, the Kelvin sign, `ǅ`, `σ`, `ς`, `.`, `[a-c]`, `[ǅ]`,
+     `[^A]`, `[ǅ-ǅ]`, `[à-þ]` and `[Ā-ſ]`, which holds `ı`, `İ` and `ſ`
+     and so matches `I`, `i` and `S` under Unicode's mappings: every atom
+     alone, with `?`, `*` or none, inside a group that captures or not,
+     with both anchors and without, 180 patterns;
      and two atoms of `a`, `ſ` and `ǅ`, each with `*` or none, a group
      that captures around one or none, with both anchors and without,
      216 patterns; each compiled without regard to case, with its
      groups and without them. The strings are the empty one, each of
-     the fifteen characters `a`, `A`, `é`, `É`, `s`, `S`, `ſ`, `k`, the
-     Kelvin sign, `ǅ`, `ǆ`, `Ǆ`, `σ`, `ς` and `Σ`, and every pair of
-     `a`, `A`, `ſ`, `S`, `ǅ` and `ǆ`: 52. For each pattern and string
+     the twenty-three characters `a`, `A`, `é`, `É`, `s`, `S`, `ſ`, `k`,
+     the Kelvin sign, `ǅ`, `ǆ`, `Ǆ`, `σ`, `ς`, `Σ`, `i`, `I`, `ı`, `İ`,
+     `à`, `À`, `ÿ` and `Ÿ`, and every pair of `a`, `A`, `ſ`, `S`, `ǅ`
+     and `ǆ`: 60. For each pattern and string
      the file holds the bounds of the match and of its groups, asked of
      `regexp_instr(s COLLATE x, p, 1, 1, end, 'i', group)`, the match
      alone with the group 0, which the core compiles without its
      groups, and the string `regexp_replace` returns with `gi` and
      `[\&]`. It begins with the rows of the cases the crate's tests
-     give the crate, derived from the core (see below): 861 lines and
-     about 170 KB a file;
+     give the crate, derived from the core (see below), those of the
+     characters of each range among them: about 215 KB a file;
    - four **worlds of classes**, under four collations whose classes do
      not depend on the machine: `C`, `pg_c_utf8`, `pg_unicode_fast` and
      ICU's `und-x-icu`, a file each. The atoms are `\d`, `\D`, `\s`,
@@ -2175,7 +2294,9 @@ right by definition.
    `q` reads the pattern as a quoted literal, so that a sign of ASCII,
    as `.`, is the character itself. `d` is one character, so a match is
    `d` in the core's `allcases(c)`. It asks among the characters it
-   compares and those of ASCII but U+0000, which no `text` holds. Two
+   compares, those between the ends of the patterns' ranges, the lower
+   case, the upper case and the initial capital of each, and ASCII but
+   U+0000, which no `text` holds and which gets a row of itself. Two
    found are the lower and the upper case; one, that one twice; none,
    as for `ǅ` when neither `ǆ` nor `Ǆ` is among them, a character of
    the Private Use Area that no string holds, twice, so that its class
@@ -2194,9 +2315,10 @@ right by definition.
 
    The bounds come from `regexp_instr`, converted from characters to
    bytes. The answers are written into files of the crate's tests,
-   some eleven megabytes, the world of every match one and a half of
-   them, the worlds of case half a megabyte and the worlds of classes
-   one and a half, which Rust tests read with no server. So they
+   some fourteen megabytes, the world of every match one and a half of
+   them, the world of brackets and the worlds of case two thirds of one
+   each, and the worlds of classes one and a half, which Rust tests read
+   with no server. So they
    also judge the crate's **mutants**, copies of the code with one
    change each, which the tests must catch. A job of CI makes the files
    again on PostgreSQL 18, 19 and master and fails when they differ
@@ -2208,7 +2330,10 @@ right by definition.
    of the size and of the building, and the patterns of the list written
    by hand that must be taken. It searches each drawn string, and the
    list's strings, for every match from a drawn start, and replaces
-   every match from it. Where the crate gives a string up, the matches
+   every match from it. Among its atoms are ranges beyond ASCII, whose
+   ends are written as themselves, by escapes and by codes, and
+   characters by their codes. Where the crate gives a string up, the
+   matches
    it gave before are compared with PostgreSQL's first ones, and the
    string is counted. It compiles half its drawn patterns without
    regard to case, both ways, its strings with capitals and the letters
@@ -2264,11 +2389,16 @@ right by definition.
    from the engine" asks, and is itself checked against the corpus.
    Property tests compare the crate with it on patterns and strings
    drawn past the small worlds, long strings over few letters among
-   them, where the divisions run past their budget; and the reading
+   them, where the divisions run past their budget, and ranges beyond
+   ASCII and characters by their codes among the atoms; and the reading
    without regard to case, both ways, for the first match and every
    match, by tables drawn from those of `C`, of Unicode's simple
    mappings over the letters of the worlds of case and of a Turkish
-   `i`, over strings with capitals; and patterns with classes, both
+   `i`, over strings with capitals. The rows of such a table are of the
+   characters a caller gathers with no parse of the pattern, as
+   Tessera's step does (`folded` in the model). No atom drawn so writes a
+   character beyond ASCII by its code, so no row is lacking, and a
+   refusal of a form fails the test. And patterns with classes, both
    ways, with regard to case and without it, by the classes of `C` and
    by classes drawn as ranges over the characters of the drawn strings.
    The model reads a constraint as the empty piece at each boundary of
@@ -2303,9 +2433,10 @@ right by definition.
    ASCII, a string given up is no fault where it holds a byte past
    ASCII, and a fault otherwise, and an answered string with such a
    byte must have no match. A pattern read by drawn classes is taken
-   and refused as by the classes of `C`, but for the bounds of memory
-   and for a bound refused by a drawn `alnum` whose characters of ASCII
-   are not the letters and digits.
+   and refused as by the classes of `C`, but for the bounds of memory,
+   for a character whose cases the rows lack, and for a bound refused by
+   a drawn `alnum` whose characters of ASCII are not the letters and
+   digits.
 5. **The gate.** A test of the crate, `the_classes_of_unicode` of
    `crates/pg-regex/src/tests.rs`, compiles in a build that optimizes,
    with their groups and as filters, the patterns of "The automata of a
@@ -2327,22 +2458,29 @@ right by definition.
    anchor, `(?:^|x)\w{1,4}`, took 82.5 to 82.9 ms, and the slowest
    bound, `\y\w{1,4}`, 79.3 ms, both under `pg_c_utf8`. A bound alone
    reads the bytes of a word of ASCII, so its automata are the same
-   under every collation.
+   under every collation. A second test, `many_ranges`, pins the patterns
+   of many ranges, which name no class: the range of every character
+   written 330 times, a range of 4 000 characters written 330 times by a
+   table of 4 128 rows, 330 ranges of characters of four bytes, alone,
+   with `^` and counted, 35 wide ranges of them counted, 70 characters
+   scattered past U+FFFF, and `[а-яё]{1,255}`, each taken or refused as
+   its pin says (see "Limits" for their times).
 
 ## The tool
 
 `tools/pg-regex-check`, not published, has five commands. `corpus`
 writes the files of answers. `compare` compares the crate with a running
 server. `cases` writes to a file the cases of the characters of given
-patterns and of ASCII under a named collation, by the probe of the
-corpus against a running server, for a count over strings no server
-sees. `count` counts the cycles and instructions a byte of a batch
-call, over the strings of a column of a Parquet file or of a file of
-lines. It reads the processor's counters with the crate `pmu`. With
-`--filter` it compiles the patterns without their groups and counts the
-match alone. With `--cases` and such a file it compiles them without
-regard to case by `Regex::with_options`, in each of its modes, and with
-`--classes` and a file of `classes` by the classes it holds.
+patterns and of ASCII, those of their ranges among them as Tessera's
+step gathers them, under a named collation, by the probe of the corpus
+against a running server, for a count over strings no server sees.
+`count` counts the cycles and instructions a byte of a batch call, over
+the strings of a column of a Parquet file or of a file of lines. It
+reads the processor's counters with the crate `pmu`. With `--filter` it
+compiles the patterns without their groups and counts the match alone.
+With `--cases` and such a file it compiles them without regard to case
+by `Regex::with_options`, in each of its modes, and with `--classes` and
+a file of `classes` by the classes it holds.
 
 `classes` writes to a file the nine classes of a named collation, for
 a count no server sees. A class must be complete, not complete among
@@ -2484,14 +2622,18 @@ first byte past ASCII, charged some 1.5 steps. Compiling took at most
 ## What we decided not to do
 
 - **Flags other than `i`, quantifiers that prefer the shortest, back
-  references, ranges beyond ASCII.** Left to PostgreSQL; each later
-  form comes with its corpus of answers. A range beyond ASCII without
-  regard to case needs the cases of each of its characters, given as
-  the cases of the pattern's characters are.
+  references.** Left to PostgreSQL; each later form comes with its
+  corpus of answers.
 - **Collating elements and equivalence classes**, `[[.a.]]` and
-  `[[=a=]]`, a `[` as a plain member of a bracket expression, and the
-  escapes inside one other than the class escapes. Left to PostgreSQL:
-  rare in queries, and each a rule of its own.
+  `[[=a=]]`, and the escapes `\cX` and `\1` to `\9`, as "The forms
+  taken, the rest refused" says.
+- **A plain `]` or `}` outside brackets**, as in `"a"}`. PostgreSQL takes
+  them, and no query asked for them yet.
+- **The whole mapping of a collation in place of rows**, some 2 900
+  characters that have another case, with a promise that every other
+  character has none. It would take a range of any length without regard
+  to case, for a new item of the API and a probe of every character of
+  Unicode by the caller.
 - **The flags `n`, `p` and `w`.** Under `n` and `p`, `.` and a bracket
   expression with `^` no longer match a newline, and under `n` and `w`
   `^` and `$` match beside one, which `regex-automata`'s line anchors
@@ -2539,7 +2681,8 @@ first byte past ASCII, charged some 1.5 steps. Compiling took at most
 - **`crates/pg-regex/src/lib.rs`**: the public API, Regex, Matches,
   Cases, Class, Classes with its class over ASCII alone, and Options,
   and the crate's documentation.
-- **`crates/pg-regex/src/parse.rs`**: the parser of the forms, its
+- **`crates/pg-regex/src/parse.rs`**: the parser of the forms, the
+  escapes of one character and the members of a bracket expression, its
   reading without groups, its folding by the caller's cases, its
   classes by the caller's ranges, the constraints, the flags start
   and end taken from the parsed pattern and the bounds' test of
@@ -2565,7 +2708,8 @@ first byte past ASCII, charged some 1.5 steps. Compiling took at most
   every match and its budget.
 - **`crates/pg-regex/src/error.rs`**: Refusal.
 - **`crates/pg-regex/src/model.rs`**: the model, of a match, of a
-  test and of every match.
+  test and of every match, and the characters whose cases a caller
+  gathers for a pattern.
 - **`crates/pg-regex/src/count.rs`**: the count of a call's work, its
   bound, the bound of every match and the budgets.
 - **`crates/pg-regex/src/properties.rs`**: the property tests.
@@ -2577,7 +2721,8 @@ first byte past ASCII, charged some 1.5 steps. Compiling took at most
   live comparison reads too.
 - **`crates/pg-regex/tests/corpus.rs`** and
   **`crates/pg-regex/tests/corpus/`**: PostgreSQL's answers, the worlds
-  of case and of classes among them, and the tests that read them.
+  of brackets, of case and of classes among them, and the tests that
+  read them.
 - **`crates/pg-regex/tests/support/corpus.rs`**: the reader of the files
   of answers, shared by the model's tests and the tests of the corpus.
 - **`crates/pg-regex/tests/alloc.rs`**: the test of allocations.
@@ -2603,27 +2748,28 @@ first byte past ASCII, charged some 1.5 steps. Compiling took at most
 ## Tests
 
 - **`crates/pg-regex/tests/corpus.rs`**: the refusals and the answers
-  against the files of PostgreSQL's answers: the two worlds of
-  refusals, the worlds of answers, of tests, of replacements and of
-  every match, and the list written by hand, each pattern compiled both
-  ways where taken, and the patterns refused by one way alone for a
-  limit bounded. The world of every match compares the matches, the
+  against the files of PostgreSQL's answers: the two worlds of refusals,
+  the worlds of answers, of tests, of replacements and of every match,
+  and the list written by hand, each pattern compiled both ways where
+  taken, and the patterns refused by one way alone for a limit bounded.
+  `the_world_of_brackets` compiles each bracket expression with no class
+  given and with the classes of `C`, both ways, and matches it against
+  the file's strings. The world of every match compares the matches, the
   first match of a batch from each start and the strings of
   `replace_every`. `the_worlds_of_case` reads the three files of case,
   compiling each pattern both ways by the file's cases, for the match
   and the groups, the match alone and the strings replaced; the list
-  written by hand reads its lines without regard to case the same way,
-  and the refusal of `[ǅ-ǅ]`. `the_worlds_of_classes` reads the four
-  files of classes, compiling each pattern both ways, with regard to
-  case and without it, by the file's classes; the list written by hand
-  reads its lines with classes under the same collations, and its
-  patterns of classes refused; and the worlds of refusals compile each
-  pattern with no class given and with the classes of `C`.
-  `the_world_of_constraints` reads the file of constraints, the match,
-  the groups, every match from two starts and the replacements; the
-  list written by hand reads its lines of constraints, an answer given
-  up taken where its string holds a byte past ASCII and its
-  collation's `alnum` goes past ASCII.
+  written by hand reads its lines without regard to case the same way.
+  `the_worlds_of_classes` reads the four files of classes, compiling
+  each pattern both ways, with regard to case and without it, by the
+  file's classes; the list written by hand reads its lines with classes
+  under the same collations, and its patterns of classes refused; and
+  the worlds of refusals compile each pattern with no class given and
+  with the classes of `C`. `the_world_of_constraints` reads the file of
+  constraints, the match, the groups, every match from two starts and
+  the replacements; the list written by hand reads its lines of
+  constraints, an answer given up taken where its string holds a byte
+  past ASCII and its collation's `alnum` goes past ASCII.
 - **`crates/pg-regex/src/model.rs`**: the model against the files of
   answers, of replacements and of the list written by hand, of a match
   and of a test.
@@ -2660,7 +2806,13 @@ first byte past ASCII, charged some 1.5 steps. Compiling took at most
 - **`crates/pg-regex/src/tests.rs`**: the forms taken, the forms
   refused and their places, both ways, the limits and where the two
   ways part, the time of compiling the
-  largest set of literals, and PostgreSQL's tree. Without regard to
+  largest set of literals, and PostgreSQL's tree. Of brackets and
+  codes: `escapes_of_one_character`; `one_set_one_parsed_pattern`, two
+  ways to write a set making one parsed pattern, and the range and the
+  class that part without regard to case;
+  `a_complement_over_the_surrogates`; `folded_ranges_beyond_ascii`; the
+  limit of ranges folded, `the_limit_of_ranges_folded` and
+  `ranges_that_a_later_class_joins`; and `many_ranges`. Without regard to
   case: `Cases::new` over rows out of order, `cases_ascending`; the
   folding by the rules of `C`, by Unicode's simple mappings and by a
   Turkish `i`; `ǅ`, `[ǅ]` and `[ǅ-ǅ]`, the Kelvin sign and `ſ`; a
