@@ -242,7 +242,13 @@ core. The runs with Tessera off set only `tessera.enable`.
   relaxed query: no LIMIT, no DISTINCT, every aggregate filtered (the core
   plans min and max of a constant as a subquery with LIMIT 1), joins
   hashed so that they read every row, and with Tessera on the core's join
-  over Tessera's scans. Then it runs a probe of each table: every row that
+  over Tessera's scans. Then it runs the relaxed query again with
+  `join_collapse_limit` at 1. The planner then joins the tables in the
+  order written and makes the semi or anti join of an EXISTS last. This
+  finds a condition that one plan tests before the EXISTS drops its rows
+  and the other after. It is a plan of the relaxed query, so its error is
+  the data's, whatever joins the query has. Another order of the joins it
+  does not try. Then it runs a probe of each table: every row that
   passes the table's own WHERE conditions and the constant ones, through
   each largest part of the query's expressions that reads that table
   alone. A part of the condition inside EXISTS that reads one of the
