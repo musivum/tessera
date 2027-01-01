@@ -35,6 +35,7 @@
 
 #include "tessera/runtime.h"
 
+#include "../parquet/tessera_parquet.h"
 #include "injection_library.h"
 
 PG_MODULE_MAGIC;
@@ -79,6 +80,7 @@ PG_FUNCTION_INFO_V1(tessera_parquet_test_copy_write);
 PG_FUNCTION_INFO_V1(tessera_parquet_test_point);
 PG_FUNCTION_INFO_V1(tessera_parquet_test_every_row);
 PG_FUNCTION_INFO_V1(tessera_parquet_test_replace_in_worker);
+PG_FUNCTION_INFO_V1(tessera_parquet_test_limits);
 PG_FUNCTION_INFO_V1(tessera_parquet_test_fresh_dir);
 PG_FUNCTION_INFO_V1(tessera_parquet_test_raw_text);
 PG_FUNCTION_INFO_V1(tessera_parquet_test_mode);
@@ -103,6 +105,8 @@ extern PGDLLEXPORT void tessera_parquet_test_cancel_leader(const char *name,
 														   void *arg);
 extern PGDLLEXPORT void tessera_parquet_test_link_open(const char *name,
 													   const void *private_data, void *arg);
+extern PGDLLEXPORT void tessera_parquet_test_lower_limits(const char *name,
+														  const void *private_data, void *arg);
 
 /* A cancel sent once to a backend: by the process that makes the token. */
 typedef struct CancelOnce
@@ -1236,5 +1240,53 @@ tessera_parquet_test_replace_in_worker(PG_FUNCTION_ARGS)
 	if (PG_GETARG_BOOL(1))
 		InjectionPointAttach("tessera-parquet-open", library, "tessera_parquet_test_replace_open",
 							 NULL, 0);
+	PG_RETURN_VOID();
+}
+
+/*
+ * The callback of the injection point "tessera-parquet-limits": the limits
+ * of the point's data that are not 0 in place of the scan's, with a notice
+ * in a worker of a parallel plan.
+ */
+void
+tessera_parquet_test_lower_limits(const char *name, const void *private_data, void *arg)
+{
+	const ParquetLimits *to = private_data;
+	ParquetLimits *limits = arg;
+
+	if (to->arena != 0)
+		limits->arena = to->arena;
+	if (to->tuple != 0)
+		limits->tuple = to->tuple;
+	if (to->sample != 0)
+		limits->sample = to->sample;
+	if (IsParallelWorker())
+		ereport(NOTICE, (errmsg("limits lowered in a worker")));
+}
+
+/*
+ * parquet_test_limits(module text, arena bigint, tuple bigint, sample
+ * bigint): the bytes each Parquet scan and ANALYZE that begins from now on
+ * takes for one allocation of strings, for one of a sampled tuple and for
+ * a sample, NULL for the scan's own; all NULL, no longer. The callback is
+ * loaded from `module`, this module's file without its suffix.
+ */
+Datum
+tessera_parquet_test_limits(PG_FUNCTION_ARGS)
+{
+	char	   *library = module_from_pkglib(text_to_cstring(PG_GETARG_TEXT_PP(0)));
+	ParquetLimits to = {0};
+
+	InjectionPointDetach("tessera-parquet-limits");
+	if (PG_ARGISNULL(1) && PG_ARGISNULL(2) && PG_ARGISNULL(3))
+		PG_RETURN_VOID();
+	if (!PG_ARGISNULL(1))
+		to.arena = (Size) PG_GETARG_INT64(1);
+	if (!PG_ARGISNULL(2))
+		to.tuple = (Size) PG_GETARG_INT64(2);
+	if (!PG_ARGISNULL(3))
+		to.sample = (uint64) PG_GETARG_INT64(3);
+	InjectionPointAttach("tessera-parquet-limits", library, "tessera_parquet_test_lower_limits",
+						 &to, sizeof(to));
 	PG_RETURN_VOID();
 }
