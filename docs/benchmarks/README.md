@@ -16,6 +16,14 @@ with the plans of the cases the README cites, newest first:
   of 1 to 17 MiB and over the sparse queries; the same cycles, and no
   failure where the base failed 23 statements of 50; Apple M5 Pro,
   PostgreSQL 19.0.
+- [2027-01-01, ranges and codes in batches,
+  `regexp-brackets-and-escapes`](2027-01-01-regexp-brackets-and-escapes/README.md):
+  the family `regexp`'s `[^\x00-\x7F]` and `[а-яё]{5}`, with regard to
+  case and without it, beside their twins by a named class and by the
+  letters written out, and four controls, against their base, cycles
+  and instructions; the machine code of the kernels; and the compile
+  times of the crate's gate at both sides; 0.358 to 0.413 of the base's
+  cycles, 0.996 to 1.012 of a twin's; Apple M5 Pro, PostgreSQL 19.0.
 - [2026-12-10, constraints in batches,
   `regexp-constraints`](2026-12-10-regexp-constraints/README.md): the
   family `regexp`'s thirteen cases of anchors anywhere, `\A` and `\Z`

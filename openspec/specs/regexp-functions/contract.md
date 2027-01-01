@@ -59,6 +59,7 @@ The kinds the step leaves to the core's function:
   `test/sql/kernels_module.sql::tessera_test_kernels_module_regexp_case()`;
   `test/sql/kernels_module.sql::tessera_test_kernels_module_regexp_classes(:'kernels_module')`;
   `test/sql/kernels_module.sql::tessera_test_kernels_module_regexp_constraints()`;
+  `test/sql/kernels_module.sql::tessera_test_kernels_module_regexp_ranges()`;
   agent review — read every condition of `kernels/regexp.c` that sends
   a whole word of a taken pattern, its rows from a call on, or rows of
   it one at a time, to the core's function, also for a value unpacked
@@ -104,15 +105,19 @@ crates share do not take the crate's automata and their dependencies.
   computes; not the setting of a call's budget, its reading or the
   turns of the step's loops, which every new call shares, nor the bound
   of the cache's memory.
-- **More facts of a collation**, as the cases of the characters of a
-  range beyond ASCII: the builders of a collation's facts in the step,
-  of its cases and of its classes, with their split between PostgreSQL
-  18 and later releases; `TessRegexCollation`, which gains fields after
-  its size, and a bit of the word of flags that says it holds them, a
-  change of the C API; the crate's `Options`; the marks of an entry
-  whose facts Tessera does not give, and the rows of the core they
-  send, where the crate cannot refuse such a pattern itself; not the
-  cache's bound, the calls over a word or the compiler.
+- **The cases of more characters**, as those of a range longer than the
+  table of cases holds, or of a character beyond ASCII written by its
+  code: the scan of a pattern in the step, and the table's bound, a
+  constant of the C API; not the fields of `TessRegexCollation`, as a row
+  a character serves any of them.
+- **More facts of a collation** than its cases and its classes: the
+  builders of a collation's facts in the step, with their split between
+  PostgreSQL 18 and later releases; `TessRegexCollation`, which gains
+  fields after its size, and a bit of the word of flags that says it
+  holds them, a change of the C API; the crate's `Options`; the marks of
+  an entry whose facts Tessera does not give, and the rows of the core
+  they send, where the crate cannot refuse such a pattern itself; not
+  the cache's bound, the calls over a word or the compiler.
 - **A supported release of PostgreSQL dropped**, as 18: the copies of
   its strategies of case and of class in the builders, the mark of ICU
   on it, and the part of a kind of the rule "The crate computes a taken

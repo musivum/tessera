@@ -1,0 +1,19 @@
+--- _match_array_size.cold.N, base
++++ _match_array_size.cold.N, end
+@@ -18,3 +18,3 @@
+ add	x2, x2, LO12
+-mov	w1, #0x853              ; =2131
++mov	w1, #0x891              ; =2193
+ bl	<_writev+OFF>
+@@ -36,3 +36,3 @@
+ add	x2, x2, LO12
+-mov	w1, #0x85b              ; =2139
++mov	w1, #0x899              ; =2201
+ bl	<_writev+OFF>
+--- _regex_step_start.cold.N, base
++++ _regex_step_start.cold.N, end
+@@ -15,3 +15,3 @@
+ add	x2, x2, LO12
+-mov	w1, #0x46d              ; =1133
++mov	w1, #0x4ab              ; =1195
+ bl	<_writev+OFF>

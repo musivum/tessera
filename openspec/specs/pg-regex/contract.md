@@ -43,6 +43,7 @@ collation's facts gives PostgreSQL's answers everywhere.
   `crates/pg-regex/tests/corpus.rs::the_worlds_of_case`;
   `crates/pg-regex/tests/corpus.rs::the_worlds_of_classes`;
   `crates/pg-regex/tests/corpus.rs::the_world_of_constraints`;
+  `crates/pg-regex/tests/corpus.rs::the_world_of_brackets`;
   `.github/workflows/ci.yml::diff -ru crates/pg-regex/tests/corpus`;
   `.github/workflows/ci.yml::-p pg-regex-check -- compare`
 
@@ -75,23 +76,30 @@ so that a fault of the tree or the division cannot hide in both.
 ## Forecast
 
 - **Flags such as `n` or `x`, and more facts of a collation a caller
-  gives, as the cases of the characters of a range beyond ASCII.** The
-  parser, which reads the pattern by the flag, folds it for `i` by the
-  cases its caller gives, so that a range beyond ASCII asks the cases
-  of each of its characters, and reads its classes by the characters
-  its caller gives; the automata it builds where a flag changes what a
-  form matches, as `n` changes `.`, `[^...]`, `^` and `$`, not where
-  the parser folds the pattern into forms they take; the building of
-  the automata read backward and the measure of a pattern, where the
-  facts a caller gives make its bracket expressions large, as the
-  classes of Unicode make them; and the public API, whose `Options`
-  carries the flag and, beside `Cases` and `Classes`, the facts of the
-  call's collation, borrowed while compiling. A compiled value keeps
-  nothing of them as facts of a collation: it keeps, in its parsed
-  pattern and its automata, the ranges of the classes the pattern
-  names, as the meaning of the pattern, as it keeps `[aA]` for a folded
-  `a`. Not the tree, the division, or the search from a place and the
-  replacement of every match, which `g` reads.
+  gives.** The parser, which reads the pattern by the flag, folds it for
+  `i` by the cases its caller gives, those of each character of a range
+  among them, and reads its classes by the characters its caller gives;
+  the automata it builds where a flag changes what a form matches, as
+  `n` changes `.`, `[^...]`, `^` and `$`, not where the parser folds the
+  pattern into forms they take; the building of the automata read
+  backward and the measure of a pattern, where the facts a caller gives
+  make its bracket expressions large, as the classes of Unicode make
+  them; and the public API, whose `Options` carries the flag and, beside
+  `Cases` and `Classes`, the facts of the call's collation, borrowed
+  while compiling. A compiled value keeps nothing of them as facts of a
+  collation: it keeps, in its parsed pattern and its automata, the
+  ranges of the classes the pattern names, as the meaning of the
+  pattern, as it keeps `[aA]` for a folded `a`. Not the tree, the
+  division, or the search from a place and the replacement of every
+  match, which `g` reads.
+- **More characters by an escape, or members of a bracket expression**,
+  as collating elements or `\cX`. The parser and its reader of escapes
+  and members, the recognizer of the forms, written apart from it, the
+  world of brackets of the corpus and the list written by hand; for
+  `\cX`, which takes a `\` after it, also the scans of a pattern that
+  regexp-functions makes for its classes and its ranges; not the
+  automata, the tree, the division or the public API, as a member is
+  only characters.
 - **Constraints that look beside a place**, as the constraints that
   look ahead and behind, or a bound of a word read exactly beside a
   character past ASCII. The parser, which reads them as nodes; the

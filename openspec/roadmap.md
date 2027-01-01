@@ -94,8 +94,8 @@ capability regexp-functions. On 2026-12-02 he placed
 order. On 2026-12-03 he asked for eight entries of regular expressions
 of everyday queries, under "Not ordered" below; the first,
 `regexp-class-escapes` (done), was taken after
-`regexp-case-insensitive`, and the second, `regexp-constraints`
-(done), after it.
+`regexp-case-insensitive`, and then `regexp-constraints` (done) and
+`regexp-brackets-and-escapes` (done).
 On 2026-12-05 he took `sanitizer-reach` out of turn, first, after ASan
 came to see palloc's chunks; it was done in CI's and the nightly runs of
 the sanitizers and of the random queries. On 2026-12-06 he took
@@ -112,8 +112,8 @@ what Greengage's plans leave to the core, he took three entries out of
 turn and first, in this order: `greengage-not-in`,
 `greengage-two-stage-aggregates` and `greengage-setop-columns` (done,
 by the change greengage-core-shapes). On 2026-12-29 the maintainer
-placed `pg-regex-repository` right after `regexp-brackets-and-escapes`,
-before the other entries of regular expressions. The queue:
+placed `pg-regex-repository` right after `regexp-brackets-and-escapes`
+(done), before the other entries of regular expressions. The queue:
 
 1. `whole-word-decisions`: When and where a driver takes a word whole,
    on both machines
@@ -305,10 +305,8 @@ is wanted; several wait for a measured case.
 - `regexp-back-references`: Back references inside a pattern, as
   `(.)\1`
 - `regexp-lookaround`: The constraints that look ahead and behind
-- `regexp-brackets-and-escapes`: Ranges beyond ASCII letters and
-  digits, `\` inside brackets, and characters by their codes
-- `pg-regex-repository`: `pg-regex` in a repository of its own, right
-  after `regexp-brackets-and-escapes`
+- `pg-regex-repository`: `pg-regex` in a repository of its own, the
+  first of the entries of regular expressions
 - `regexp-more-functions`: `regexp_count`, `regexp_instr`,
   `regexp_substr`, the splits and `regexp_matches`
 
@@ -727,47 +725,6 @@ The constraints that look ahead and behind: `(?=...)`, `(?!...)`,
 - **Capabilities:** pg-regex, regexp-functions
 - **Size:** an OpenSpec change.
 
-### regexp-brackets-and-escapes
-
-Ranges beyond ASCII letters and digits, `\` inside a bracket
-expression, and characters written by their codes; it is the change
-`regexp-brackets-and-escapes`.
-
-- **What:** The crate takes a range of any two characters, as
-  `[а-яё]`, `[À-ÿ]`, `[A-z]` and `[^ -~]`; a `\` inside a bracket
-  expression, as `[\[\]]`, `[a\-z]` and `[^\x00-\x7F]`; and the
-  escapes of a character by its code, as `\x41` and `\u00e9`.
-- **Why:** Asked by the maintainer on 2026-12-03 with
-  `regexp-class-escapes`: the characters beyond ASCII removed by
-  `regexp_replace(s, '[^\x00-\x7F]', '', 'g')`, whose flag `g`
-  Tessera computes in batches since `regexp-replace-forms`, and a word
-  of Cyrillic letters found by `[а-яё]+`.
-- **Known:** Without the flag `i`, a range holds every character whose
-  code lies between its ends, under any collation (`range` in
-  `regc_locale.c`), so ranges need no test of the collation. With `i`,
-  `range` adds the lower and upper case of each character of a range,
-  so a range beyond ASCII needs the cases of each of its characters:
-  the table of cases that `regexp-case-insensitive` builds holds the
-  pattern's characters and ASCII alone, at most 4 128 rows
-  (`TESS_REGEX_CASES_MAX`), and the crate refuses a pattern with a
-  character the rows lack. This change widens the table to the
-  characters of its ranges, within a bound of rows, or leaves a range
-  too long to fold to the core. The list written by hand keeps
-  PostgreSQL's answer for `[ǅ-ǅ]`, which the crate refuses today. These
-  forms change the parser, its recognizer and the corpus, whose
-  alphabet then needs characters beyond ASCII; not the tree or the
-  automata. The contract's forecast of pg-regex names a range beyond
-  ASCII that asks the cases of each of its characters, not the forms.
-  Since `regexp-class-escapes` a `\` inside a bracket expression is
-  taken for the class escapes alone, as `[\w.-]` and `[^\s]`, lexed as
-  the escape outside one; the other escapes inside one, as `[\]]`,
-  `[\n]` and `[\x41]`, and the ranges beyond ASCII are left to this
-  change, as are collating elements and equivalence classes if it
-  takes them.
-- **Depends on:** nothing.
-- **Capabilities:** pg-regex, regexp-functions
-- **Size:** an OpenSpec change.
-
 ### pg-regex-repository
 
 `pg-regex` in a repository of its own, as the crates of `relblocks`, and
@@ -781,10 +738,10 @@ published on crates.io.
   cache of patterns, the tables of cases and classes it reads from a
   collation, and the entry points of `tessera-capi`.
 - **Why:** Asked by the maintainer on 2026-12-29, for users outside
-  Tessera. After `regexp-brackets-and-escapes`, whose plan is one pull
-  request over the crate and the step and changes no public item, and
-  whose forms a first release should have: a caller with no PostgreSQL
-  beside it has nowhere to send a refused pattern. Before the other
+  Tessera. The ranges and the escapes of a bracket expression, which the
+  crate now takes, are forms a first release should have: a caller with
+  no PostgreSQL beside it has nowhere to send a refused pattern. Before
+  the other
   entries of regular expressions, so that the crate does not wait for
   all of them.
 - **Known:** The crate depends on `regex-automata` and `regex-syntax`
@@ -798,7 +755,7 @@ published on crates.io.
   `musivum/pg-regex` proposed; its license, PostgreSQL's here and
   BSD-2-Clause in `relblocks`; and where the tool's part of
   `tessera-pgtool` goes.
-- **Depends on:** `regexp-brackets-and-escapes`.
+- **Depends on:** nothing.
 - **Capabilities:** pg-regex, regexp-functions, tools
 - **Size:** an OpenSpec change.
 
@@ -5054,23 +5011,6 @@ becomes an entry, joins one, or is dropped.
   and Polars 2.2.0 refuse the file. No writer in use is known to write
   such pages. Suggested: refuse them as not supported, or turn the bits
   of each byte around before the crate reads them.
-- **The gate's refusals by the measure pass 90 ms**
-  (`regexp-constraints`). A timed run of the gate
-  `the_classes_of_unicode` on 2026-12-09 found 38, 37 and 36 cases past
-  90 ms under `pg_c_utf8`, `pg_unicode_fast` and `und-x-icu`, none with
-  a constraint; under `pg_c_utf8` the code before the change's anchors
-  had the same 38, the branch taking 0.975 to 0.991 of their times; a
-  later run, with the bounds, found 37, 39 and 38
-  (`docs/benchmarks/2026-12-10-regexp-constraints/gate/`). They are
-  the refusals by the measure of `\w{1,10}$` to
-  `\w{1,12}$` and their kin, up to 162 ms, and the refusals of
-  `[^[:alpha:]]{1,4}` and `[^[:alnum:]]{1,4}` once shrunk, 90 to 97 ms.
-  The calibration of `regexp-class-escapes` left no case past 90 ms on
-  a quiet machine; this run's load was about 5, and it may have run on
-  the slower cores. A refusal by the measure comes before any
-  automaton, so 150 ms for one is a question of its own. Suggested:
-  time the gate again on a quiet machine on the fastest cores, and if
-  the cases stay past 90 ms, find where such a refusal spends its time.
 - **The lowered limit of one allocation tested by one function**
   (`regexp-constraints`). The review of regexp-functions' rule "The
   crate computes a taken pattern" found every condition that sends a
@@ -5121,13 +5061,24 @@ becomes an entry, joins one, or is dropped.
   second, up to 165 ms. Suggested: count how often queries meet them
   before a way is sought, such as automata built in parts or a larger
   bound of building for a pattern of one class.
-- **Collating elements, equivalence classes and a `[` as a plain
-  member of a bracket expression** (`regexp-class-escapes`). `[[.a.]]`,
-  `[[=a=]]` and a `[` that opens nothing inside a bracket expression,
-  as `[a[b]`, are refused by the crate, so the core's function computes
-  their rows, and no entry takes them; `regexp-brackets-and-escapes`
-  takes the other escapes inside a bracket expression. Suggested: join
-  them to that entry if a query meets them, or drop them.
+- **Large sets past U+FFFF compile for up to a third of a second**
+  (`regexp-brackets-and-escapes`). A bracket expression of dozens of
+  ranges or characters scattered past U+FFFF, complemented or counted,
+  passes the crate's tenth of a second: 35 wide ranges with `{1,12}`
+  took 286 ms, and 70 characters with `[^...]{1,6}`, which the crate
+  took before the change too, 254 ms. The memory of the automata ends
+  every pattern tried within about a third of a second, once for each
+  entry of a backend's cache, which no cancel stops. The maintainer took
+  no new limit with the change's plan, on 2026-12-29. Suggested: weigh
+  sequences of four bytes more in the measure and ask it of every
+  pattern with such a set, which needs the gate calibrated again and
+  refuses some patterns taken today.
+- **Two suites differ on a PostgreSQL 19 without assertions**
+  (`regexp-brackets-and-escapes`). `batch_errors` fails there, as its
+  second expected file, `test/expected/batch_errors_1.out`, was not made
+  again with the first, and `join` prints `Chunks: 125` for 124. CI runs
+  the suites on builds with assertions alone, so neither shows there.
+  Suggested: make the second file again, and hide the count of chunks.
 - **A pattern of Unicode's classes compiles for some ten times the
   core's rows it waits for** (`regexp-class-escapes`). The crate
   compiles a pattern after the core's function has computed 1 024 of
