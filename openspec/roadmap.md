@@ -189,6 +189,8 @@ is wanted; several wait for a measured case.
   numbers, 2 per cent of Q8's instructions not explained
 - `parquet-wrapper-rows`: the wrapper's rows, which set every
   attribute of a row before its columns
+- `parquet-strings-boundary`: the making of a window's strings, which
+  the node, the wrapper's rows and `ANALYZE` share
 - `parquet-wide-values`: a column of wide strings or `bytea` read
   without an error past 1 GB a copy, in memory bounded by bytes rather
   than by a window's rows
@@ -1635,6 +1637,34 @@ not read the table. From the count of stage 1 of
 - **Depends on:** none.
 - **Capabilities:** parquet-fdw
 - **Size:** a few lines, and a count.
+
+### parquet-strings-boundary
+
+The making of a window's strings, which the node's batches, the
+wrapper's rows and `ANALYZE` share. Opened by the change
+`parquet-wide-values`, whose first pull request crossed it beside the
+forecast of the contract of parquet-fdw.
+
+- **What:** Find whether the boundary between the node's batches and the
+  module's other two consumers of a window has worn, the wrapper's rows
+  and `ANALYZE`, and simplify it if so, before the next change of how
+  values are made adds to it.
+- **Why:** The rules of contracts: a change that touches a part its
+  forecast did not name opens an entry for simplifying that part,
+  naming the boundary it crossed.
+- **Known:** The forecast of another way to keep a batch's values named
+  the wrapper as not touched, and did not name `ANALYZE`. Each of the
+  three sized a column's strings and allocated their arena by lines of
+  its own; they now call one function of `parquet/scan.c`, which cuts
+  the strings into several arenas, and the forecast names all three. The
+  same pull request gave a column's information and the files' check the
+  bytes of its values, which no forecast named; an item of its own does
+  now. The second pull request of the change makes the rows by bytes in
+  the same three places, a second deviation over this boundary, which
+  asks for the diagnosis.
+- **Depends on:** nothing.
+- **Capabilities:** parquet-fdw
+- **Size:** small.
 
 ### parquet-wide-values
 
@@ -4953,6 +4983,16 @@ Remarks of finished plan items that the plan neither closes nor
 schedules, and findings of closed changes without a decision. Each
 becomes an entry, joins one, or is dropped.
 
+- **A segment of wide rows counts for less in `ANALYZE`** (the sample by
+  bytes of `parquet-wide-values`). On Greengage each segment samples the
+  files of its own of a table read on every segment, and the core puts
+  the samples together without weights. A segment whose rows are wide
+  now gives fewer rows: of two segments of 900 rows, one of values of a
+  megabyte and one of 100 bytes, the first gives 255 rows and the second
+  900, so what the first alone holds looks half as frequent as it is. The
+  core has the same bias where segments hold unlike counts of rows, and
+  says so in its code. Suggested: leave it, or agree on one count of rows
+  by a round over the segments first, at the cost of that round.
 - **DuckDB's 32-bit integers of a wide range are not read** (the pages
   of integers laid out for the skips of the `parquet` crate). DuckDB
   2.0.1, told to write `PARQUET_VERSION V2`, keeps the deltas of a

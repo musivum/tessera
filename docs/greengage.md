@@ -288,7 +288,11 @@ every segment, as the quick start does.
   segments read one path of it. A file missing on a segment fails the
   query there, `58P01`. Run `ANALYZE` after the files change: the
   coordinator sees no file, and plans by the rows `ANALYZE` counts on
-  the segments.
+  the segments. Each segment samples its own rows, fewer where they are
+  wide ([parquet.md](parquet.md#estimates-and-analyze)), and the core
+  puts the samples together without weights: where one segment's rows
+  are much wider than another's, its rows count for less in the
+  statistics.
 
   ```sql
   CREATE FOREIGN TABLE events (id bigint, at timestamptz)
