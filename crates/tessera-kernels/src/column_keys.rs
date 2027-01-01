@@ -14,7 +14,7 @@ use crate::table::KeySource;
 /// that a PostgreSQL Datum word encodes.
 pub trait KeyValue: Copy {
     /// The value a Datum word holds, as its column's representation reads
-    /// it ([`tessera_core::WordBlock::Datum`]).
+    /// it ([`tessera_core::WordBlock::Slots`]).
     fn from_datum(word: u64) -> Self;
 
     /// The value in a key slot.
@@ -81,13 +81,13 @@ where
             }
             Some(non_nulls & selected)
         }
-        Some(WordBlock::Datum { values, isnull }) => {
+        Some(WordBlock::Slots { values, nulls }) => {
             let mut non_nulls = 0;
             let mut bits = selected;
             while bits != 0 {
                 let bit = bits.trailing_zeros() as usize;
                 bits &= bits - 1;
-                let null = isnull[bit];
+                let null = nulls[bit];
                 out[bit] = if null {
                     0
                 } else {

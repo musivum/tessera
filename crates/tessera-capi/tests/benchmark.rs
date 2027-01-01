@@ -483,7 +483,7 @@ fn assert_filter_model<C: ColumnReader<Value = i32>>(
     reference: impl Fn(&filtering::Input<'_, C>, &mut [u64]) -> Result<()>,
 ) {
     use tessera_core::RowMask;
-    use tessera_kernels::int32::CompareOp;
+    use tessera_kernels::ops::CompareOp;
     for op in [
         CompareOp::Eq,
         CompareOp::Ne,
@@ -553,7 +553,7 @@ fn assert_filter64_model<C: ColumnReader<Value = i64>>(
     reference: impl Fn(&filtering64::Input<'_, C>, &mut [u64]) -> Result<()>,
 ) {
     use tessera_core::RowMask;
-    use tessera_kernels::int64::CompareOp;
+    use tessera_kernels::ops::CompareOp;
     for op in [
         CompareOp::Eq,
         CompareOp::Ne,
@@ -603,7 +603,7 @@ fn assert_filter_readiness_error<C: ColumnReader<Value = i32>>(
     reference: impl Fn(&filtering::Input<'_, C>, &mut [u64]) -> Result<()>,
 ) {
     use tessera_core::RowMask;
-    use tessera_kernels::int32::CompareOp;
+    use tessera_kernels::ops::CompareOp;
     // Row 65 is unprepared. The first word may change, but the second must not.
     // Eq(0) removes the selected ready row 0, whose value is 42.
     let input = filtering::Input::new(column, case, CompareOp::Eq, 0);
@@ -633,7 +633,7 @@ fn filter_references_match_word_local_readiness_errors() {
 #[test]
 fn mask_blocks_restore_every_invocation_and_handle_empty_rows() {
     use tessera_core::RowMask;
-    use tessera_kernels::int32::CompareOp;
+    use tessera_kernels::ops::CompareOp;
     for nrows in [0, 1, 63, 64, 65, 1024] {
         let case = fixture::Fixture::from_values(vec![42; nrows], "all", "none", false);
         let column = tessera_core::ColumnView::try_new(&case.values, None).unwrap();
@@ -658,7 +658,7 @@ fn mask_blocks_restore_every_invocation_and_handle_empty_rows() {
 fn mask_blocks_take_the_inputs_of_a_ring_in_turn() {
     use pmu::Reading;
     use std::cell::Cell;
-    use tessera_kernels::int32::CompareOp;
+    use tessera_kernels::ops::CompareOp;
     let ring = fixture::Fixture::from_values(vec![42; 1024], "random", "none", false).ring(3);
     let columns: Vec<_> = ring
         .iter()
@@ -697,7 +697,7 @@ fn mask_blocks_take_the_inputs_of_a_ring_in_turn() {
 fn counted_blocks_count_calls_and_restore_inputs_across_block_boundaries() {
     use pmu::Reading;
     use std::cell::Cell;
-    use tessera_kernels::int32::CompareOp;
+    use tessera_kernels::ops::CompareOp;
     for nrows in [0, 65] {
         let case = fixture::Fixture::from_values(vec![42; nrows], "all", "none", false);
         let column = case.dense_column().unwrap();
@@ -775,9 +775,9 @@ fn column_comparisons_match_the_model_on_every_case() -> Result<()> {
     for pair in comparing::cases() {
         let [left, right] = &pair;
         for op in [
-            tessera_kernels::int32::CompareOp::Lt,
-            tessera_kernels::int32::CompareOp::Eq,
-            tessera_kernels::int32::CompareOp::Ge,
+            tessera_kernels::ops::CompareOp::Lt,
+            tessera_kernels::ops::CompareOp::Eq,
+            tessera_kernels::ops::CompareOp::Ge,
         ] {
             let (l, r) = (left.dense_column()?, right.dense_column()?);
             comparing::check(

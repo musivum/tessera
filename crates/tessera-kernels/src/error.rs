@@ -39,14 +39,14 @@ pub trait SqlError: std::error::Error + Send + Sync + 'static {
 impl SqlError for ArithmeticError {
     fn sqlstate(&self) -> &'static str {
         match self {
-            Self::IntegerOutOfRange | Self::BigintOutOfRange | Self::SmallintOutOfRange => "22003",
+            Self::I32OutOfRange | Self::I64OutOfRange | Self::I16OutOfRange => "22003",
             Self::DivisionByZero => "22012",
         }
     }
 
     fn kind(&self) -> ErrorKind {
         match self {
-            Self::IntegerOutOfRange | Self::BigintOutOfRange | Self::SmallintOutOfRange => {
+            Self::I32OutOfRange | Self::I64OutOfRange | Self::I16OutOfRange => {
                 ErrorKind::IntegerOutOfRange
             }
             Self::DivisionByZero => ErrorKind::DivisionByZero,
@@ -55,9 +55,9 @@ impl SqlError for ArithmeticError {
 
     fn message(&self) -> String {
         match self {
-            Self::IntegerOutOfRange => "integer out of range",
-            Self::BigintOutOfRange => "bigint out of range",
-            Self::SmallintOutOfRange => "smallint out of range",
+            Self::I32OutOfRange => "integer out of range",
+            Self::I64OutOfRange => "bigint out of range",
+            Self::I16OutOfRange => "smallint out of range",
             Self::DivisionByZero => "division by zero",
         }
         .to_owned()
@@ -147,7 +147,7 @@ mod tests {
         let expected = |sqlstate, kind, text: &str| Some((sqlstate, kind, text.to_owned()));
         for (error, (sqlstate, kind, text)) in [
             (
-                ArithmeticError::IntegerOutOfRange,
+                ArithmeticError::I32OutOfRange,
                 (
                     "22003",
                     ErrorKind::IntegerOutOfRange,
@@ -155,11 +155,11 @@ mod tests {
                 ),
             ),
             (
-                ArithmeticError::BigintOutOfRange,
+                ArithmeticError::I64OutOfRange,
                 ("22003", ErrorKind::IntegerOutOfRange, "bigint out of range"),
             ),
             (
-                ArithmeticError::SmallintOutOfRange,
+                ArithmeticError::I16OutOfRange,
                 (
                     "22003",
                     ErrorKind::IntegerOutOfRange,

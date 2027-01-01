@@ -19,7 +19,7 @@ use tessera_capi::c::{
     tess_int8_max, tess_int8_min, tess_int8_to_int4, tess_kernels_abi_version, tess_kernels_probe,
     tess_kernels_test_panic,
 };
-use tessera_kernels::int32::{hash_combine, murmurhash32};
+use tessera_kernels::hash::{fmix32, hash_combine};
 
 mod support;
 use support::{unset, unset2};
@@ -947,7 +947,7 @@ fn narrowing_writes_int4_values_and_fails_past_the_range() {
 
 #[test]
 fn hashes_follow_pg_batch_and_the_null_policy() {
-    // Keys 1, NULL, 42 selected; murmurhash32(1) is 0x514e28b7.
+    // Keys 1, NULL, 42 selected; fmix32(1) is 0x514e28b7.
     let (datums, isnull, selected) = small(&[1, 7, 42], &[false, true, false]);
     let column = DatumColumn {
         struct_size: size_of::<DatumColumn>(),
@@ -984,7 +984,7 @@ fn hashes_follow_pg_batch_and_the_null_policy() {
         assert_eq!(code, Code::Ok, "policy {policy}");
         assert_eq!(valid_words, [expected_valid]);
         assert_eq!(hashes[0], 0x514e_28b7);
-        assert_eq!(hashes[2], murmurhash32(42));
+        assert_eq!(hashes[2], fmix32(42));
         if let Some(null_hash) = null_hash {
             assert_eq!(hashes[1], null_hash);
         }
@@ -1002,7 +1002,7 @@ fn hashes_follow_pg_batch_and_the_null_policy() {
         };
         assert_eq!(code, Code::Ok, "policy {policy}");
         assert_eq!(valid_words, [expected_valid]);
-        assert_eq!(hashes[0], hash_combine(murmurhash32(1), murmurhash32(1)));
+        assert_eq!(hashes[0], hash_combine(fmix32(1), fmix32(1)));
         if let Some(null_hash) = null_hash {
             assert_eq!(hashes[1], hash_combine(null_hash, null_hash));
         }
@@ -1037,7 +1037,7 @@ fn hashes_follow_pg_batch_and_the_null_policy() {
 
 #[test]
 fn int8_hashes_fold_as_hashint8_and_chain_with_int4() {
-    // murmurhash32 of the folds: 1, 2^40 -> 256, -5000000000 -> 0xd5fa0e01.
+    // fmix32 of the folds: 1, 2^40 -> 256, -5000000000 -> 0xd5fa0e01.
     let values = [1_i64, 1 << 40, -5_000_000_000];
     let datums = values.map(|value| value as u64);
     let isnull = [false; 3];
@@ -1114,10 +1114,7 @@ fn int8_hashes_fold_as_hashint8_and_chain_with_int4() {
     assert_eq!((first, next), (Code::Ok, Code::Ok));
     assert_eq!(valid_words, [0b111]);
     for (row, key) in [1_u32, 7, 42].into_iter().enumerate() {
-        assert_eq!(
-            hashes[row],
-            hash_combine(murmurhash32(key), murmurhash32(key))
-        );
+        assert_eq!(hashes[row], hash_combine(fmix32(key), fmix32(key)));
     }
 }
 

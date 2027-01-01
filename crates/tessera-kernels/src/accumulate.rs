@@ -21,7 +21,7 @@ use crate::table::{HELD, MergeStop, TableMut};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Fold {
     /// The sum, as an `i64`; an overflow fails with
-    /// [`ArithmeticError::BigintOutOfRange`], as PostgreSQL's transition.
+    /// [`ArithmeticError::I64OutOfRange`], as PostgreSQL's transition.
     Sum,
     /// The least value.
     Min,
@@ -98,7 +98,7 @@ fn count_rows_inner(
             let payload = payloads.payload(offsets[row])?;
             let count = (read_word(payload, at) as i64)
                 .checked_add(1)
-                .ok_or(ArithmeticError::BigintOutOfRange)?;
+                .ok_or(ArithmeticError::I64OutOfRange)?;
             write_word(payload, at, count as u64);
         }
     }
@@ -133,7 +133,7 @@ pub fn count_values<C: ColumnReader + ?Sized>(
             let payload = payloads.payload(offsets[row])?;
             let count = (read_word(payload, at) as i64)
                 .checked_add(1)
-                .ok_or(ArithmeticError::BigintOutOfRange)?;
+                .ok_or(ArithmeticError::I64OutOfRange)?;
             write_word(payload, at, count as u64);
         }
     }
@@ -192,7 +192,7 @@ where
                 match fold {
                     Fold::Sum => state
                         .checked_add(value)
-                        .ok_or(ArithmeticError::BigintOutOfRange)?,
+                        .ok_or(ArithmeticError::I64OutOfRange)?,
                     Fold::Min => state.min(value),
                     Fold::Max => state.max(value),
                 }
@@ -654,12 +654,12 @@ fn combine_inner(
                 let next = match how {
                     Combine::Count => ours
                         .checked_add(theirs)
-                        .ok_or(ArithmeticError::BigintOutOfRange)?,
+                        .ok_or(ArithmeticError::I64OutOfRange)?,
                     _ if theirs_flags & flag == 0 => continue,
                     _ if flags & flag == 0 => theirs,
                     Combine::Sum => ours
                         .checked_add(theirs)
-                        .ok_or(ArithmeticError::BigintOutOfRange)?,
+                        .ok_or(ArithmeticError::I64OutOfRange)?,
                     Combine::Min => ours.min(theirs),
                     Combine::Max => ours.max(theirs),
                 };
@@ -681,12 +681,12 @@ mod tests {
 
     use super::*;
     use crate::column_keys::KeyColumns;
-    use crate::int32::murmurhash32;
+    use crate::hash::fmix32;
     use crate::table::{Batch, CHUNK_HEADER, OwnedTable, TableConfig};
 
     /// Keys and their hashes as a batch's key column.
     fn key_batch(keys: &[i32]) -> (Vec<u32>, Vec<u64>) {
-        let hashes = keys.iter().map(|&key| murmurhash32(key as u32)).collect();
+        let hashes = keys.iter().map(|&key| fmix32(key as u32)).collect();
         let mut words = vec![0; keys.len().div_ceil(64)];
         for row in 0..keys.len() {
             words[row / 64] |= 1 << (row % 64);
@@ -977,7 +977,7 @@ mod tests {
         let error = merge(&mut into, &[7], |_| [0, 1, 0, 0, 0], &COMBINES).unwrap_err();
         assert_eq!(
             error.downcast_ref::<ArithmeticError>(),
-            Some(&ArithmeticError::BigintOutOfRange)
+            Some(&ArithmeticError::I64OutOfRange)
         );
         let (mut table, _) = grouped(&[7], 5, |_| [0; 5], 64);
         let chunk = table.chunks() - 1;

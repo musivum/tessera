@@ -46,7 +46,7 @@ pub use relhash as table;
 pub use relspill::{phases, shared_spill, spill_columns};
 pub mod varlena;
 
-pub use relkernels::{cast, count, int32, int64, ops, set, smallint, source, text};
+pub use relkernels::{cast, count, hash, int16, int32, int64, ops, set, source, text};
 
 /// Decimals: the arithmetic of [`relkernels::decimal`], and the states of
 /// it that a record of a grouping keeps.

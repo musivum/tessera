@@ -9,7 +9,8 @@ use std::mem::MaybeUninit;
 
 use anyhow::{Result, ensure};
 use tessera_core::{ColumnReader, RowMask};
-use tessera_kernels::int64::{CompareOp, filter};
+use tessera_kernels::int64::filter;
+use tessera_kernels::ops::CompareOp;
 
 use crate::support::{
     fixture::{self, Fixture, as_uninit},

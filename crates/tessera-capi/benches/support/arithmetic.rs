@@ -9,8 +9,9 @@ use std::mem::MaybeUninit;
 
 use anyhow::{Result, ensure};
 use tessera_core::{ColumnReader, RowMask};
-use tessera_kernels::int32::{self, ArithOp, ArithmeticError};
-use tessera_kernels::smallint;
+use tessera_kernels::int16;
+use tessera_kernels::int32;
+use tessera_kernels::ops::{ArithOp, ArithmeticError};
 
 use crate::reading::{self, Input};
 use crate::support::{
@@ -140,7 +141,7 @@ pub fn add_scalar_smallint<C: ColumnReader<Value = i32>>(
     out: &mut Output,
 ) -> Result<()> {
     let (values, mut mask) = out.parts()?;
-    smallint::arith_scalar(
+    int16::arith_scalar(
         ArithOp::Add,
         input.column,
         SCALAR,
@@ -156,7 +157,7 @@ pub fn mul_scalar_smallint<C: ColumnReader<Value = i32>>(
     out: &mut Output,
 ) -> Result<()> {
     let (values, mut mask) = out.parts()?;
-    smallint::arith_scalar(
+    int16::arith_scalar(
         ArithOp::Mul,
         input.column,
         SCALAR,
@@ -172,7 +173,7 @@ pub fn div_scalar_smallint<C: ColumnReader<Value = i32>>(
     out: &mut Output,
 ) -> Result<()> {
     let (values, mut mask) = out.parts()?;
-    smallint::arith_scalar(
+    int16::arith_scalar(
         ArithOp::Div,
         input.column,
         SCALAR,
@@ -188,7 +189,7 @@ pub fn add_column_smallint<C: ColumnReader<Value = i32>>(
     out: &mut Output,
 ) -> Result<()> {
     let (values, mut mask) = out.parts()?;
-    smallint::arith_columns(
+    int16::arith_columns(
         ArithOp::Add,
         input.column,
         input.column,
@@ -225,7 +226,7 @@ pub fn dense_reference<C>(input: &Input<'_, C>, out: &mut Output) -> Result<()> 
                 if non_nulls & (1 << bit) != 0 {
                     let value = input.values[row]
                         .checked_add(SCALAR)
-                        .ok_or(ArithmeticError::IntegerOutOfRange)?;
+                        .ok_or(ArithmeticError::I32OutOfRange)?;
                     out.values[row].write(value);
                     present |= 1 << bit;
                 }
@@ -255,7 +256,7 @@ pub fn datum_reference<C>(input: &Input<'_, C>, out: &mut Output) -> Result<()> 
                 if !input.nulls[row] {
                     let value = (input.datums[row] as i32)
                         .checked_add(SCALAR)
-                        .ok_or(ArithmeticError::IntegerOutOfRange)?;
+                        .ok_or(ArithmeticError::I32OutOfRange)?;
                     out.values[row].write(value);
                     present |= 1 << bit;
                 }

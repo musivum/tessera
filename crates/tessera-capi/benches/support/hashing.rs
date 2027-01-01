@@ -8,7 +8,8 @@
 
 use anyhow::{Result, ensure};
 use tessera_core::{ColumnReader, RowMask};
-use tessera_kernels::int32::{self, NullKeys};
+use tessera_kernels::hash::NullKeys;
+use tessera_kernels::int32;
 
 use crate::reading::{self, Input};
 use crate::support::{

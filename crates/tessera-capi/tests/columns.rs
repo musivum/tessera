@@ -42,9 +42,9 @@ fn word_blocks_need_a_full_prepared_word_and_agree_with_get() {
             panic!("dense word {index} has a block");
         };
         assert_eq!(non_nulls, non_null_words[index]);
-        let Some(WordBlock::Datum {
+        let Some(WordBlock::Slots {
             values: datums,
-            isnull: flags,
+            nulls: flags,
         }) = datum.word_block(index)
         else {
             panic!("datum word {index} has a block");
@@ -84,7 +84,7 @@ fn word_blocks_need_a_full_prepared_word_and_agree_with_get() {
             ..
         })
     ));
-    assert!(matches!(datum.word_block(0), Some(WordBlock::Datum { .. })));
+    assert!(matches!(datum.word_block(0), Some(WordBlock::Slots { .. })));
     assert!(dense.word_block(1).is_none());
 }
 

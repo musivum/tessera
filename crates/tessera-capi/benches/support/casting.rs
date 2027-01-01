@@ -5,7 +5,7 @@ use std::mem::MaybeUninit;
 
 use anyhow::{Result, ensure};
 use tessera_core::{ColumnReader, RowMask};
-use tessera_kernels::cast::int4_to_int8;
+use tessera_kernels::cast::i32_to_i64;
 
 use crate::reading::{self, Input};
 use crate::support::{
@@ -42,7 +42,7 @@ impl Output {
 pub fn widen<C: ColumnReader<Value = i32>>(input: &Input<'_, C>, out: &mut Output) -> Result<()> {
     let mask = RowMask::try_new(out.values.len(), &mut out.words)?;
     let mut mask = mask;
-    int4_to_int8(input.column, &input.rows, &mut out.values, &mut mask)
+    i32_to_i64(input.column, &input.rows, &mut out.values, &mut mask)
 }
 
 /// Every selected non-NULL value widened, straight from the dense fixture

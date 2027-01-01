@@ -23,7 +23,9 @@ use std::marker::PhantomData;
 use std::slice;
 
 use anyhow::{Context, Result, bail, ensure};
-use tessera_kernels::text::{self, Bounds, Chars, Length, Like, Piece, Strings, Text};
+use tessera_kernels::text::{
+    self, Bounds, Chars, Length, Like, Piece, Strings, Text, TrailingSpaces,
+};
 
 use super::column::{BytesColumn, DatumColumn};
 use super::mask::Mask;
@@ -302,8 +304,13 @@ pub unsafe extern "C" fn tess_text_compare(
             let nrows = rows.as_view().nrows();
             let (left, right) = (input(left, nrows)?, input(right, nrows)?);
             let mut rest = output(rest)?;
+            let spaces = if bpchar {
+                TrailingSpaces::Ignore
+            } else {
+                TrailingSpaces::Compare
+            };
             with_sources!(left, right, with_column!, |left, right| text::compare(
-                equal, bpchar, left, right, &mut rows, &mut rest
+                equal, spaces, left, right, &mut rows, &mut rest
             ))
         })
     }
@@ -407,7 +414,7 @@ pub unsafe extern "C" fn tess_text_lengths(
         guard(status, || {
             let length = match length {
                 0 => Length::Chars,
-                1 => Length::BpcharChars,
+                1 => Length::TrimmedChars,
                 2 => Length::Octets,
                 _ => bail!("an unknown string length {length}"),
             };
@@ -465,9 +472,9 @@ pub unsafe extern "C" fn tess_text_pieces(
                 },
                 1 => Piece::Left(first),
                 2 => Piece::Right(first),
-                3 => Piece::Rtrim,
-                4 => Piece::Ltrim,
-                5 => Piece::Btrim,
+                3 => Piece::TrimEnd,
+                4 => Piece::TrimStart,
+                5 => Piece::TrimBoth,
                 _ => bail!("an unknown string piece {piece}"),
             };
             let chars = chars_of(chars)?;

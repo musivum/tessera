@@ -193,7 +193,7 @@ inside a kernel.
 - `tess_int2_arith_scalar`, `tess_int2_arith_scalar_left` and
   `tess_int2_arith_columns`, with the arguments of the int4 ones: the
   smallint arithmetic, over int4 lanes that hold smallints, into a dense
-  int4 result within the smallint range (`relkernels::smallint`). A
+  int4 result within the smallint range (`relkernels::int16`). A
   result past it reports `22003` "smallint out of range"; each row's
   operation and its check are one step, and the vector code of a whole
   word flags a lane past the range as it flags an overflow, so the call
@@ -351,7 +351,7 @@ on `i128::MIN`. A sum counts its rows within an int64's most
 the way in, a term or a sum that would count past it goes to the rest,
 and the aggregate node adds its own counts by one function that fails
 with 22003 "bigint out of range". Proofs by Kani, with the crate in its
-[decimal/proofs.rs](https://github.com/musivum/relblocks/blob/relkernels-v0.1.0/crates/relkernels/src/decimal/proofs.rs)
+[decimal/proofs.rs](https://github.com/musivum/relblocks/blob/relkernels-v0.2.0/crates/relkernels/src/decimal/proofs.rs)
 and here in `crates/tessera-kernels/src/decimal_state/proofs.rs`, show
 the arithmetic of the integer terms for every state the entry points let
 in; property tests compare both loops with a model that adds row by row,

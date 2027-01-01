@@ -25,7 +25,7 @@
 use anyhow::{Result, ensure};
 use tessera_core::{ColumnView, RowMask, RowMaskView};
 use tessera_kernels::column_keys::KeyColumns;
-use tessera_kernels::int32::murmurhash32;
+use tessera_kernels::hash::fmix32;
 use tessera_kernels::table::{Batch, MAX_CHUNK_LEN, Matches, OwnedTable, TableConfig, bloom};
 
 use crate::support::runner::Runner;
@@ -89,7 +89,7 @@ impl Keys {
         let mut present = Vec::with_capacity(RECORDS);
         let mut candidate = 0_i32;
         while present.len() < RECORDS {
-            let slot = &mut used[bucket(murmurhash32(candidate as u32))];
+            let slot = &mut used[bucket(fmix32(candidate as u32))];
             if !*slot {
                 *slot = true;
                 present.push(candidate);
@@ -99,7 +99,7 @@ impl Keys {
         let mut absent = Vec::with_capacity(DRAWN);
         let mut occupied = Vec::with_capacity(DRAWN);
         while absent.len() < DRAWN || occupied.len() < DRAWN {
-            let into = if used[bucket(murmurhash32(candidate as u32))] {
+            let into = if used[bucket(fmix32(candidate as u32))] {
                 &mut occupied
             } else {
                 &mut absent
@@ -137,7 +137,7 @@ fn place(filter: &[u64], keys: &[i32]) -> Result<Vec<i32>> {
     let mut passed = Vec::new();
     let mut rejected = Vec::new();
     for keys in keys.chunks(BATCH) {
-        let hashes: Vec<u32> = keys.iter().map(|&k| murmurhash32(k as u32)).collect();
+        let hashes: Vec<u32> = keys.iter().map(|&k| fmix32(k as u32)).collect();
         let mut rows = [u64::MAX; BATCH / 64];
         bloom::probe(filter, &hashes, &mut RowMask::try_new(BATCH, &mut rows)?)?;
         for (row, &key) in keys.iter().enumerate() {
@@ -192,7 +192,7 @@ impl Reference {
             records: Vec::with_capacity(keys.len()),
         };
         for &key in keys {
-            let hash = murmurhash32(key as u32);
+            let hash = fmix32(key as u32);
             let bucket = (hash >> reference.shift) as usize;
             reference.records.push(Entry {
                 hash,
@@ -245,7 +245,7 @@ impl Setup {
     pub fn new() -> Result<Self> {
         let mut keys = Keys::new();
         let hashes =
-            |keys: &[i32]| -> Vec<u32> { keys.iter().map(|&k| murmurhash32(k as u32)).collect() };
+            |keys: &[i32]| -> Vec<u32> { keys.iter().map(|&k| fmix32(k as u32)).collect() };
         let present_hashes = hashes(&keys.present);
         let inserted_hashes = hashes(&keys.inserted);
         let mut table = OwnedTable::new(&CONFIG, RECORDS as u64, MAX_CHUNK_LEN)?;

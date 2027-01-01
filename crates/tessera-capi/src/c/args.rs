@@ -8,7 +8,8 @@ use std::slice;
 
 use anyhow::{Context, Result, bail, ensure};
 use tessera_core::{RowMask, RowMaskView};
-use tessera_kernels::int32::{ArithOp, CompareOp, NullKeys};
+use tessera_kernels::hash::NullKeys;
+use tessera_kernels::ops::{ArithOp, CompareOp};
 
 use super::column::DatumColumn;
 use super::mask::Mask;

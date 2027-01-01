@@ -455,7 +455,7 @@ work before it:
   `crates/tessera-parquet/src/bytes/tests.rs` and the proofs beside
   them: the reader's bytes, their lifetime and their check.
 - `crates/tessera-capi/tests/text.rs` and the crate's
-  [proofs](https://github.com/musivum/relblocks/blob/relkernels-v0.1.0/crates/relkernels/src/text/proofs.rs):
+  [proofs](https://github.com/musivum/relblocks/blob/relkernels-v0.2.0/crates/relkernels/src/text/proofs.rs):
   the string kernels over both forms, and the sort word against the
   comparison of bytes.
 - `tools/tessera-crosscheck`: random queries over the Parquet twin of
