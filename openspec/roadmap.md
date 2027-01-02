@@ -113,30 +113,37 @@ turn and first, in this order: `greengage-not-in`,
 `greengage-two-stage-aggregates` and `greengage-setop-columns` (done,
 by the change greengage-core-shapes). On 2026-12-29 the maintainer
 placed `pg-regex-repository` right after `regexp-brackets-and-escapes`
-(done), before the other entries of regular expressions. The queue:
+(done), before the other entries of regular expressions. On 2027-01-02,
+after a reading of `pg_parallel_bulkload`, a parallel loader with an
+external sort of its own, the maintainer took three findings on sorting
+out of turn. The first is an entry of `relblocks`,
+`relspill-sort-partial-pass`, taken after the release of `relspill`
+0.2.0; then comes `sort-float-keys`; `sort-runs-in-order` waits for a
+measurement. The queue:
 
-1. `whole-word-decisions`: When and where a driver takes a word whole,
+1. `sort-float-keys`: Sort keys of `float4` and `float8` as words
+2. `whole-word-decisions`: When and where a driver takes a word whole,
    on both machines
-2. `relhash-prefetch-by-size`: The prefetch hint of `relhash` by the
+3. `relhash-prefetch-by-size`: The prefetch hint of `relhash` by the
    size of the table
-3. `explain-rows-per-loop`: The rows a node removed, per loop as the
+4. `explain-rows-per-loop`: The rows a node removed, per loop as the
    core shows them
-4. `join-pruning-cost`: The cost of a pruning join over the partitions
+5. `join-pruning-cost`: The cost of a pruning join over the partitions
    left
-5. `bench-in-four-cells`: `tessera-bench` in the four cells of the
+6. `bench-in-four-cells`: `tessera-bench` in the four cells of the
    counters
-6. `linux-x86-support`: Linux on x86-64 checked as the target platform
-7. `oltp-guard-bench`: OLTP guard family of benchmarks
-8. `runs-left-from-section-9`: Runs left to the maintainer from
+7. `linux-x86-support`: Linux on x86-64 checked as the target platform
+8. `oltp-guard-bench`: OLTP guard family of benchmarks
+9. `runs-left-from-section-9`: Runs left to the maintainer from
    section 9
-9. `tpch-short-set`: TPC-H step 7: the short query set for A/B
-10. `tpch-parallel-and-jit`: TPC-H step 8: parallel series and the
+10. `tpch-short-set`: TPC-H step 7: the short query set for A/B
+11. `tpch-parallel-and-jit`: TPC-H step 8: parallel series and the
     `jit = on` control run
-11. `tpch-indexed-schema`: TPC-H step 9: schema with indexes on foreign
+12. `tpch-indexed-schema`: TPC-H step 9: schema with indexes on foreign
     keys and dates
-12. `tpch-sf10`: TPC-H step 10: SF10
-13. `backward-scan-mark-restore`: Backward scan and mark/restore
-14. `pg-duckdb-comparison`: Comparison with pg_duckdb
+13. `tpch-sf10`: TPC-H step 10: SF10
+14. `backward-scan-mark-restore`: Backward scan and mark/restore
+15. `pg-duckdb-comparison`: Comparison with pg_duckdb
 
 ## By measurement
 
@@ -144,6 +151,11 @@ Taken when a measurement of the TPC-H runs shows the loss (plan lines
 2810–2814):
 
 - `spill-sum-states`: Spill of sum states instead of rows
+
+Taken when a count over sorted input shows the gain:
+
+- `sort-runs-in-order`: Runs of a sort that follow one another, read as
+  one
 
 ## Later
 
@@ -390,6 +402,68 @@ bytes, comes after the decision, and `parquet-declared-sizes` after it.
   as a crate of its own
 
 ## Entries
+
+### sort-float-keys
+
+Sort keys of `float4` and `float8` as words. From a reading of
+`pg_parallel_bulkload` on 2027-01-02, which orders such keys by their
+bits.
+
+- **What:** Give `TessSort`, its top-N, its merge of runs and
+  `TessGatherMerge` a word of a float key that orders as the operator
+  family `float_ops` does: every NaN one value above infinity, -0 equal
+  to 0, and a negative number's bits below the sign flipped, which makes
+  the word a signed integer in the order. The row keeps its own value
+  for the output. The word is exact, so no comparison of this key
+  follows it, and the kernels order the keys after it too, up to the
+  first of another type.
+- **Why:** A float key has no abbreviated key, so the node orders by the
+  type's comparison: a million rows take 89.1 ms against the core's
+  90.7. Two million rows by one or two integer keys, with a `work_mem`
+  of 4 MB, take 0.35 to 0.40 of the core's time. Under a limit, with the
+  float key first, the planner leaves the sort to the core (float8,
+  `LIMIT 10`: 10.5 ms against the node's 16.5), which
+  `docs/limitations.md` names.
+- **Known:** `table-key-types` needs the same one form of -0 and NaN for
+  a hash, so the function that gives it is written once; the two stay
+  apart, since that entry changes the format of the hash table. The
+  order is checked against the type's own comparison over every class of
+  value: NaN of several bits, both infinities, both zeros, subnormals,
+  ascending and descending, NULLs first and last. Keys of `numeric` and
+  `uuid` in full were weighed and left out: `numeric` sorts in 0.42 of
+  the core's time by its abbreviated key, and the first 8 bytes of a
+  random `uuid` tell nearly every two apart.
+- **Depends on:** nothing; it comes after `relspill-sort-partial-pass`
+  of `relblocks` by the maintainer's order.
+- **Capabilities:** sort, parallel-gather
+- **Size:** medium, with a measurement plan.
+
+### sort-runs-in-order
+
+Runs of a sort that follow one another, read as one: the host's half of
+the entry `relspill-sort-runs-in-order` of `relblocks`.
+
+- **What:** After it sorts a run, `TessSort` compares its first row with
+  the last of the run before it, by the words of the keys and then, for
+  a key of another type, by its comparison, and tells the machine of the
+  runs whether the new one follows. `EXPLAIN (ANALYZE, VERBOSE)` shows
+  how many runs were joined.
+- **Why:** A table filled by time and ordered by that time past
+  `work_mem` is merged today as random rows are, though its runs lie in
+  order. A participant of a parallel scan mostly reads its blocks in
+  order too; a scan that starts in the middle of the table, as the core
+  lets scans of one large table share their reading, breaks the order
+  once.
+- **Known:** Not measured. A run's rows leave memory once it is written,
+  so the node keeps a copy of the last row's keys, the values by
+  reference among them. First a count over sorted, nearly sorted and
+  random input at a `work_mem` the rows pass; random input must not pay
+  more than that copy and the one comparison a run. The family `sort` of
+  `bench/pg` sorts in memory alone, so this entry and
+  `relspill-sort-partial-pass` need cases past it.
+- **Depends on:** the crate's half, which breaks the API of `relspill`.
+- **Capabilities:** sort, spill-format
+- **Size:** medium.
 
 ### regexp-class-sets-cache
 
@@ -895,6 +969,27 @@ the backend alone.
   stay in one process: some two times at most on integers. The forecast
   of `parquet-copy`'s contract names the parts it would touch. No case
   asks for it yet.
+- **Another way:** The workers sort too, as `pg_parallel_bulkload`
+  builds an index (read on 2027-01-02). A sample of the keys gives the
+  bounds of ranges of about equal bytes; each worker sorts its rows and
+  cuts its runs at the bounds; then the workers take the ranges one by
+  one, merge each and write its groups. The sort is then no longer in
+  one process, and no row goes through a queue. What it costs:
+  - every worker's rows go to runs that all can read, a sort that fits
+    in memory today too, and no range merges before all have written;
+  - a range takes runs of every worker, so it may need a pass of its
+    own;
+  - the rows of one key all fall into one range, so a frequent key makes
+    the shares uneven;
+  - the footer lists the groups in the order of their places in the
+    file, which workers that write at once do not keep. So the groups
+    are placed in the order of the ranges, or that promise of
+    `parquet-copy` changes and the footer lists them by their range and
+    their number in it.
+
+  A plain `SELECT` gains little from this way, since every row still
+  goes through the leader. To be weighed against the first way when the
+  entry is taken.
 - **Depends on:** nothing.
 - **Capabilities:** parquet-copy
 - **Size:** an OpenSpec change, with a measurement plan.
