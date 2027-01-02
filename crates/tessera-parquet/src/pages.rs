@@ -72,6 +72,12 @@ pub(crate) fn batches(
     selection: Option<RowSelection>,
     batch: usize,
 ) -> Result<ParquetRecordBatchReader> {
+    if group >= view.metadata().num_row_groups() || batch == 0 {
+        // The crate would panic for the one and give no row for the other.
+        return Err(ParquetError::General(format!(
+            "no group {group} of rows to read by batches of {batch}"
+        )));
+    }
     let skips = selection
         .as_ref()
         .is_some_and(|selection| selection.iter().any(|run| run.skip));

@@ -930,3 +930,16 @@ fn the_crate_s_reader_reads_the_same_over_these_pages() {
         }
     }
 }
+
+#[test]
+fn batches_of_no_rows_or_of_no_group_are_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = &files(dir.path())[0];
+    let file = ParquetFile::open(path).unwrap();
+    let view = ArrowReaderMetadata::load(&File::open(path).unwrap(), Default::default()).unwrap();
+    let groups = view.metadata().num_row_groups();
+    let read = |group, batch| file.batches(&view, group, &ProjectionMask::all(), None, batch);
+    assert!(read(groups - 1, 256).is_ok());
+    assert!(read(groups, 256).is_err());
+    assert!(read(groups - 1, 0).is_err());
+}

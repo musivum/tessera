@@ -157,12 +157,9 @@ impl ParquetFile {
     ///
     /// # Errors
     ///
-    /// The crate's, for a chunk or a dictionary page it cannot read. A page
-    /// after them fails the batch that needs it.
-    ///
-    /// # Panics
-    ///
-    /// For a group past the metadata's.
+    /// The crate's, for a chunk or a dictionary page it cannot read, and for
+    /// a group past the metadata's or batches of no rows. A page after them
+    /// fails the batch that needs it.
     pub fn batches(
         &self,
         view: &ArrowReaderMetadata,
