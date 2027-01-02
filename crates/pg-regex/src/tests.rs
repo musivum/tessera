@@ -9,6 +9,7 @@ use regex_syntax::hir::{ClassUnicode, ClassUnicodeRange};
 use regex_syntax::utf8::Utf8Sequences;
 
 use crate::automata::{MEMORY, NOTES, Way, hir, nfa, shrunk};
+use crate::corpus_reader::corpus;
 use crate::parse::{
     Constraint, MAX_CHARS, MAX_MEASURE, MAX_RANGES, MAX_SIZE, Node, PAST_MEASURE, Parsed, parse,
     parse_unmeasured, parse_with,
@@ -2424,6 +2425,71 @@ fn the_fixed_classes() {
                 "{pattern:?}"
             );
         }
+    }
+}
+
+/// The cases and the classes of `C` ready made are PostgreSQL's: those
+/// the corpus keeps for each character of its worlds under `C`, and over
+/// every character those of ASCII, by which every other is its own case
+/// and in no class. A range gives the rows within it: of ASCII, across
+/// its end, past it, and over every character.
+#[test]
+fn the_facts_of_c() {
+    let (cases, classes) = (Cases::c(), Classes::c());
+    let hex = |field: &str| {
+        let code = u32::from_str_radix(field, 16).expect("a code in hex");
+        char::from_u32(code).expect("a character")
+    };
+    let mut kept = 0;
+    for name in ["case-c.txt", "classes-c.txt"] {
+        let lines = corpus(name);
+        assert_eq!(lines[0], "collation\tC", "{name}");
+        let mut named = BTreeMap::<&str, Vec<(char, char)>>::new();
+        for line in &lines {
+            match line.split('\t').collect::<Vec<_>>()[..] {
+                ["cases", c, lower, upper] => {
+                    assert_eq!(cases.of(hex(c)), Some((hex(lower), hex(upper))), "{line}");
+                    kept += 1;
+                }
+                ["class", class, first, last] => {
+                    named
+                        .entry(class)
+                        .or_default()
+                        .push((hex(first), hex(last)));
+                }
+                _ => {}
+            }
+        }
+        for (class, ranges) in named {
+            let of_the_name = c_classes()
+                .into_iter()
+                .find(|(each, _)| format!("{each:?}").to_ascii_lowercase() == class);
+            assert_eq!(of_the_name.expect("one of the nine").1, ranges, "{class}");
+            kept += 1;
+        }
+    }
+    assert!(kept > 400, "{kept}");
+    for c in '\0'..=char::MAX {
+        assert_eq!(cases.of(c), Some(ascii(c)), "{c:?}");
+    }
+    for (class, ranges) in c_classes() {
+        assert_eq!(classes.of(class), Some(&ranges[..]), "{class:?}");
+        assert!(!classes.over_ascii(class), "{class:?}");
+    }
+    for (lo, hi) in [
+        ('c', 'f'),
+        ('Z', 'é'),
+        ('z', '\u{80}'),
+        ('\u{7f}', '\u{80}'),
+        ('\u{80}', 'é'),
+        ('а', 'я'),
+        ('\0', char::MAX),
+    ] {
+        let within: Vec<_> = (lo..=hi)
+            .filter(char::is_ascii)
+            .map(|c| (c, ascii(c).0, ascii(c).1))
+            .collect();
+        assert_eq!(cases.range(lo, hi), Some(&within[..]), "{lo:?}-{hi:?}");
     }
 }
 

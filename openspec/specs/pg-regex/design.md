@@ -1111,7 +1111,11 @@ answers are PostgreSQL's; this section gives the idea. The rows of the
 128 ASCII characters and of those written in the pattern hold every
 character the forms fold, but for two kinds that a caller adds where it
 wants them: the characters between the ends of a range beyond ASCII, and
-a character beyond ASCII written by its code.
+a character beyond ASCII written by its code. The collation `C` is the
+one whose whole mapping the crate holds, as it is PostgreSQL's fixed
+table of ASCII: `Cases::c` gives its 128 rows, with a mark that each
+character without a row is its own case, so that no pattern lacks one. A
+range then folds by the rows that lie in it, and past ASCII by none.
 
 **The folding.** The parser folds as `allcases` and `range` fold. A
 plain character and a single member of a bracket expression become the
@@ -1302,14 +1306,15 @@ and builds the four fixed classes and `word` itself.
 **`Class`, `Classes` and `Options`.** `Class` names the nine classes.
 `Classes` is a view of the caller's ranges of each class given, checked
 ascending and apart when they are added, so that a class given empty and
-a class not given read apart; it owns no memory. `Options::classes`
-gives them beside `Cases`. `Regex::new` gives no class: it takes the
-four fixed classes, which hold the same characters under every
-collation, and refuses `\d` and `[[:alpha:]]`. The documentation of
-`Regex::with_options`, of `Class` and of `Classes` holds the rules of
-the reading, its forms and limits, the refusal of a class not given, and
-the collation under which its answers are PostgreSQL's; this section
-gives the idea.
+a class not given read apart; it owns no memory. `Classes::c` gives all
+nine as the collation `C` has them, whose tests too are that table of
+PostgreSQL's. `Options::classes` gives them beside `Cases`. `Regex::new`
+gives no class: it takes the four fixed classes, which hold the same
+characters under every collation, and refuses `\d` and `[[:alpha:]]`.
+The documentation of `Regex::with_options`, of `Class` and of `Classes`
+holds the rules of the reading, its forms and limits, the refusal of a
+class not given, and the collation under which its answers are
+PostgreSQL's; this section gives the idea.
 
 **The reading.** The parser reads a class into the ranges it holds, a
 bracket expression of the ranges of its members. `\d`, `\s` and `\w`
@@ -2423,23 +2428,23 @@ right by definition.
    by default and outside the public API, which the fuzz target turns
    on. The mutants leave it out, as an oracle is not the code under
    test.
-4. **Fuzzing.** A fuzz target compiles any text as a pattern, with
-   its groups and without them, each of four readings: with no class
-   given and with regard to case, by the classes of `C`, by them and the
-   table of `C` without regard to case, and by classes and a table
-   drawn; it builds `Cases` and `Classes` of drawn rows and ranges,
-   which it refuses out of order, and walks the patterns taken over any
-   bytes, so that nothing may panic. It searches every
-   match from a drawn start and replaces every match in the two calls a
-   caller makes, checks the first match from the start against the
-   first of every match, and compares them with the model over short
+4. **Fuzzing.** A fuzz target compiles any text as a pattern, with its
+   groups and without them, each of five readings: with no class given
+   and with regard to case, by the classes of `C`, by them and the table
+   of `C` without regard to case, by classes and a table drawn, and by
+   the facts of `C` the crate gives; it builds `Cases` and `Classes` of
+   drawn rows and ranges, which it refuses out of order, and walks the
+   patterns taken over any bytes, so that nothing may panic. It searches
+   every match from a drawn start and replaces every match in the two
+   calls a caller makes, checks the first match from the start against
+   the first of every match, and compares them with the model over short
    strings of valid UTF-8. Where drawn classes hold characters past
    ASCII, a string given up is no fault where it holds a byte past
-   ASCII, and a fault otherwise, and an answered string with such a
-   byte must have no match. A pattern read by drawn classes is taken
-   and refused as by the classes of `C`, but for the bounds of memory,
-   for a character whose cases the rows lack, and for a bound refused by
-   a drawn `alnum` whose characters of ASCII are not the letters and
+   ASCII, and a fault otherwise, and an answered string with such a byte
+   must have no match. A pattern read by drawn classes is taken and
+   refused as by the classes of `C`, but for the bounds of memory, for a
+   character whose cases the rows lack, and for a bound refused by a
+   drawn `alnum` whose characters of ASCII are not the letters and
    digits.
 5. **The gate.** A test of the crate, `the_classes_of_unicode` of
    `crates/pg-regex/src/tests.rs`, compiles in a build that optimizes,
@@ -2632,8 +2637,8 @@ first byte past ASCII, charged some 1.5 steps. Compiling took at most
   taken, the rest refused" says.
 - **A plain `]` or `}` outside brackets**, as in `"a"}`. PostgreSQL takes
   them, and no query asked for them yet.
-- **The whole mapping of a collation in place of rows**, some 2 900
-  characters that have another case, with a promise that every other
+- **The whole mapping of a collation but `C` in place of rows**, some 2
+  900 characters that have another case, with a promise that every other
   character has none. It would take a range of any length without regard
   to case, for a new item of the API and a probe of every character of
   Unicode by the caller.
@@ -2870,7 +2875,7 @@ first byte past ASCII, charged some 1.5 steps. Compiling took at most
   of the stack in a build that optimizes, and on a larger one where
   `cfg(debug_assertions)` is on, which checks no bound.
 - **`crates/pg-regex/fuzz/`**: any text and any bytes, every match from
-  any start, the four readings and drawn rows of cases and ranges of
+  any start, the five readings and drawn rows of cases and ranges of
   classes, in the fuzz workflow.
 - **`tools/pg-regex-check/`**: the tool's own tests, which
   `make rust-check` runs, with its feature `steps` too. One of them

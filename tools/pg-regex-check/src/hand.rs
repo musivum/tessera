@@ -367,7 +367,7 @@ const LETTERS: &[&str] = &[
 /// addresses of both cases, `google` over words of mixed case, ranges and
 /// a bracket expression with `^` against both cases, ranges beyond ASCII,
 /// one whose cases lie in ASCII and one that holds ASCII left out among
-/// them, single letters and the range of `ǅ` alone against [`LETTERS`],
+/// them, ranges across the end of ASCII, single letters and the range of `ǅ` alone against [`LETTERS`],
 /// and a word whose literals of every case pass the crate's 64.
 pub fn case_insensitive() -> Vec<(&'static str, Vec<String>)> {
     let mut list = vec![
@@ -407,6 +407,14 @@ pub fn case_insensitive() -> Vec<(&'static str, Vec<String>)> {
             strings(&["слово", "СЛОВО", "Ёж", "word", "ѐ", "Ѐ"]),
         ),
         ("[À-ÿ]+", strings(&["éÉ", "ÿ", "Ÿ", "ß", "ẞ", "×", "e"])),
+        (
+            "[z-\u{80}]",
+            strings(&["z", "Z", "{", "\u{7f}", "\u{80}", "\u{81}", "y", "Y"]),
+        ),
+        (
+            "[Z-é]",
+            strings(&["Z", "Y", "A", "a", "z", "_", "é", "É", "ê", "@"]),
+        ),
     ];
     for letter in [
         "k",

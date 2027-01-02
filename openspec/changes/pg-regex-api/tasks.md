@@ -46,7 +46,7 @@ writes the test of a scenario marked `pending` names it there.
       takes the place of `with_ascii`; the model and the tests parse by
       options. In `tessera-capi`, `regex.rs` and `tests/text.rs`. Check:
       the crate's checks; `cargo test --locked -p tessera-capi`
-- [ ] 2.3 `Cases::c` and `Classes::c`. The tables against those the
+- [x] 2.3 `Cases::c` and `Classes::c`. The tables against those the
       corpus keeps; under `C` the comparison tool and the corpus's list
       written by hand compile by them; the list gains ranges across the
       end of ASCII, and the corpus is made again into a folder apart,

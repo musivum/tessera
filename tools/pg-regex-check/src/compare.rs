@@ -63,7 +63,7 @@ use std::path::Path;
 
 use anyhow::{Result, bail};
 use pg_regex::{
-    CallError, Captures, Cases, Class, Options, Refusal, RefusalKind, Regex, Replacement,
+    CallError, Captures, Cases, Class, Classes, Options, Refusal, RefusalKind, Regex, Replacement,
 };
 use postgres::Client;
 use tessera_pgtool::run::splitmix;
@@ -1080,6 +1080,13 @@ pub fn run(client: &mut Client, bounds: &Bounds, collation: &str, label: &str) -
     let derived = classes::derived(client, collation, &characters)?;
     let given = classes::given(&derived)?;
     let words = Words::of(&derived);
+    // Under `C` by the crate's own facts, which lack no character.
+    let of_c = label == "C";
+    let (table, given) = if of_c {
+        (Cases::c(), Classes::c())
+    } else {
+        (table, given)
+    };
 
     let mut report = Report::default();
     let mut taken = Vec::new();
@@ -1134,6 +1141,7 @@ pub fn run(client: &mut Client, bounds: &Bounds, collation: &str, label: &str) -
             ),
             Err(refusal)
                 if *insensitive
+                    && !of_c
                     && longer_code(pattern)
                     && refusal.kind() == RefusalKind::MissingCases =>
             {

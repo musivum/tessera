@@ -30,9 +30,13 @@ pub const fn pg_regex::Captures::matched(&self) -> core::result::Result<bool, pg
 impl core::default::Default for pg_regex::Captures
 pub fn pg_regex::Captures::default() -> pg_regex::Captures
 pub struct pg_regex::Cases<'a>
+impl pg_regex::Cases<'static>
+pub const fn pg_regex::Cases<'static>::c() -> pg_regex::Cases<'static>
 impl<'a> pg_regex::Cases<'a>
 pub fn pg_regex::Cases<'a>::new(rows: &'a [(char, char, char)]) -> core::option::Option<pg_regex::Cases<'a>>
 pub struct pg_regex::Classes<'a>
+impl pg_regex::Classes<'static>
+pub const fn pg_regex::Classes<'static>::c() -> pg_regex::Classes<'static>
 impl<'a> pg_regex::Classes<'a>
 pub const fn pg_regex::Classes<'a>::new() -> pg_regex::Classes<'a>
 pub fn pg_regex::Classes<'a>::with(self, class: pg_regex::Class, ranges: &'a [(char, char)]) -> core::option::Option<pg_regex::Classes<'a>>

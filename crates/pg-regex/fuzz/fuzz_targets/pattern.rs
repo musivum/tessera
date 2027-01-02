@@ -1,49 +1,50 @@
 //! Any text as a pattern and a replacement, and any bytes as a batch of
 //! strings, the pattern compiled with its groups, and without them for a
-//! test of a match, each of four readings: with no class given and with
+//! test of a match, each of five readings: with no class given and with
 //! regard to case; by the classes of `C`; by them and the rows of `C`
-//! without regard to case; and by classes and rows drawn from the
+//! without regard to case; by classes and rows drawn from the
 //! replacement's characters, the rows for the pattern's characters and
-//! ASCII. Rows drawn from the replacement's characters, three a row, make
-//! `Cases` only where they ascend; ranges drawn from them, two a range,
-//! the ranges of each class in turn, make `Classes` only where they
-//! ascend apart, and the classes read are those ranges sorted and joined.
-//! The crate must not panic; a refusal's place lies within the pattern; a
-//! pattern taken with its groups is taken without them unless it passes a
-//! limit, and one refused without them for its form is refused with them;
-//! a pattern taken with no class is taken alike by classes, and one
-//! refused by classes for its form is refused with none; read without
-//! regard to case or by other classes, a pattern is taken and refused as
-//! by the classes of `C` with regard to case but for the bounds of memory
-//! of its automata and of its ranges, and, by other classes, for a bound
-//! of a word, refused where their `alnum` among the characters of ASCII
-//! is not the letters and digits; a string given up, by drawn classes
-//! whose `alnum` holds characters past ASCII, holds a byte past ASCII, and
-//! one with such a byte answered by them has no match, where the model's
-//! words of ASCII are not PostgreSQL's; the sizing and the write of an
-//! answer given up fail, and those of the answers kept, packed, hold what
-//! follows; each answer of a batch is the
-//! string's alone, its bounds within the string, between characters over
-//! UTF-8, and each group's within its match; the work of a call stays
-//! within the bound the crate promises; the replaced strings fill the
-//! length given first, keeping the text around each match, and over valid
-//! UTF-8 they are the model's replacement of the answers; each call is
-//! charged the work it did, and the write the steps of its sizing; over
-//! short strings of valid UTF-8 the answers are the model's; and every
-//! match of each string, from a start in characters drawn from the
-//! replacement's bytes, two a string, over every character, the end and
-//! two past it, lies within the string after the one before it, within
-//! the bound of every match, and over short strings of valid UTF-8 is the
-//! model's, or the first ones of a string given up; from 0, the first is
-//! the batch's answer, and from the start, the answer of the string's
-//! batch from it, within the bound of a batch and a step a byte. Every
-//! match is replaced too, in the two calls a caller makes, one that
+//! ASCII; and by the classes and the cases of `C` ready made, which lack
+//! no character and read a pattern as the rows do. Rows drawn from the
+//! replacement's characters, three a row, make `Cases` only where they
+//! ascend; ranges drawn from them, two a range, the ranges of each class
+//! in turn, make `Classes` only where they ascend apart, and the classes
+//! read are those ranges sorted and joined. The crate must not panic; a
+//! refusal's place lies within the pattern; a pattern taken with its
+//! groups is taken without them unless it passes a limit, and one refused
+//! without them for its form is refused with them; a pattern taken with no
+//! class is taken alike by classes, and one refused by classes for its
+//! form is refused with none; read without regard to case or by other
+//! classes, a pattern is taken and refused as by the classes of `C` with
+//! regard to case but for the bounds of memory of its automata and of its
+//! ranges, and, by other classes, for a bound of a word, refused where
+//! their `alnum` among the characters of ASCII is not the letters and
+//! digits; a string given up, by drawn classes whose `alnum` holds
+//! characters past ASCII, holds a byte past ASCII, and one with such a
+//! byte answered by them has no match, where the model's words of ASCII
+//! are not PostgreSQL's; the sizing and the write of an answer given up
+//! fail, and those of the answers kept, packed, hold what follows; each
+//! answer of a batch is the string's alone, its bounds within the string,
+//! between characters over UTF-8, and each group's within its match; the
+//! work of a call stays within the bound the crate promises; the replaced
+//! strings fill the length given first, keeping the text around each
+//! match, and over valid UTF-8 they are the model's replacement of the
+//! answers; each call is charged the work it did, and the write the steps
+//! of its sizing; over short strings of valid UTF-8 the answers are the
+//! model's; and every match of each string, from a start in characters
+//! drawn from the replacement's bytes, two a string, over every character,
+//! the end and two past it, lies within the string after the one before
+//! it, within the bound of every match, and over short strings of valid
+//! UTF-8 is the model's, or the first ones of a string given up; from 0,
+//! the first is the batch's answer, and from the start, the answer of the
+//! string's batch from it, within the bound of a batch and a step a byte.
+//! Every match is replaced too, in the two calls a caller makes, one that
 //! counts the bytes and one that copies them within the steps the first
 //! took: both give the same pieces and the same error, their work is the
-//! search's and the replacement's, the string given up only past a
-//! budget or past ASCII; and the string is the one rebuilt from the
-//! matches found, each replaced as the batch's write replaces it, and over
-//! short strings of valid UTF-8 the model's.
+//! search's and the replacement's, the string given up only past a budget
+//! or past ASCII; and the string is the one rebuilt from the matches
+//! found, each replaced as the batch's write replaces it, and over short
+//! strings of valid UTF-8 the model's.
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
@@ -114,33 +115,6 @@ const NINE: [Class; 9] = [
     Class::Space,
     Class::Upper,
 ];
-
-/// The ranges of the characters of ASCII but U+0000 that `test` accepts.
-fn ascii_ranges(test: impl Fn(char) -> bool) -> Vec<(char, char)> {
-    let mut ranges: Vec<(char, char)> = Vec::new();
-    for c in ('\u{1}'..='\u{7f}').filter(|&c| test(c)) {
-        match ranges.last_mut() {
-            Some(last) if u32::from(last.1) + 1 == u32::from(c) => last.1 = c,
-            _ => ranges.push((c, c)),
-        }
-    }
-    ranges
-}
-
-/// The nine classes of `C`, by PostgreSQL's table of ASCII.
-fn c_classes() -> [Vec<(char, char)>; 9] {
-    [
-        ascii_ranges(|c| c.is_ascii_alphanumeric()),
-        ascii_ranges(|c| c.is_ascii_alphabetic()),
-        ascii_ranges(|c| c.is_ascii_digit()),
-        ascii_ranges(|c| c.is_ascii_graphic()),
-        ascii_ranges(|c| c.is_ascii_lowercase()),
-        ascii_ranges(|c| c.is_ascii_graphic() || c == ' '),
-        ascii_ranges(|c| c.is_ascii_punctuation()),
-        ascii_ranges(|c| matches!(c, '\t'..='\r' | ' ')),
-        ascii_ranges(|c| c.is_ascii_uppercase()),
-    ]
-}
 
 /// The classes of `ranges`, each given.
 fn given(ranges: &[Vec<(char, char)>; 9]) -> Classes<'_> {
@@ -258,8 +232,7 @@ fuzz_target!(|data: &[u8]| {
             overlap
         });
     }
-    let c = c_classes();
-    let of_c = Options::new().classes(given(&c));
+    let of_c = Options::new().classes(Classes::c());
     let readings = [
         Options::new(),
         of_c,
@@ -267,6 +240,7 @@ fuzz_target!(|data: &[u8]| {
         Options::new()
             .classes(given(&joined))
             .case_insensitive(Cases::new(&other).expect("rows ascending")),
+        of_c.case_insensitive(Cases::c()),
     ];
     let compiled = readings.map(|options| {
         (
@@ -274,7 +248,19 @@ fuzz_target!(|data: &[u8]| {
             Regex::with_options(&pattern, options.without_groups(true)),
         )
     });
-    let [(plain, plain_tested), (by_c, by_c_tested), ..] = &compiled;
+    let [
+        (plain, plain_tested),
+        (by_c, by_c_tested),
+        (by_rows, _),
+        _,
+        (ready, _),
+    ] = &compiled;
+    // The cases of `C` ready made lack no character, and read a pattern as
+    // the rows do that lack none of it.
+    assert!(!cases_lacked(ready), "{pattern:?}");
+    if !cases_lacked(by_rows) {
+        assert_eq!(by_rows.as_ref().err(), ready.as_ref().err(), "{pattern:?}");
+    }
     for (none, given) in [(plain, by_c), (plain_tested, by_c_tested)] {
         // A pattern taken with no class reads none, and is taken and read
         // alike by classes.

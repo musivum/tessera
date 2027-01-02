@@ -4,6 +4,7 @@
 use proptest::prelude::*;
 
 use crate::model::{Model, folded};
+use crate::parse::parse_with;
 use crate::{CallError, Captures, Cases, Class, Classes, Options, RefusalKind, Regex};
 
 /// The atoms of the patterns drawn: characters of one to four bytes,
@@ -1191,6 +1192,16 @@ proptest! {
         let cases = Cases::new(&rows).expect("rows ascending");
         let options = Options::new().without_groups(true).case_insensitive(cases);
         options_as_the_model(&pattern, options, &texts, &replacement, &cuts)?;
+    }
+
+    /// A pattern is read by the cases of `C` ready made as by rows of them
+    /// for each character it folds.
+    #[test]
+    fn the_cases_of_c_as_rows(pattern in pattern(CASE_ATOMS)) {
+        let rows = rows(&pattern, ascii);
+        let by_rows = Options::new().case_insensitive(Cases::new(&rows).expect("rows ascending"));
+        let ready = Options::new().case_insensitive(Cases::c());
+        prop_assert_eq!(parse_with(&pattern, ready), parse_with(&pattern, by_rows));
     }
 }
 
