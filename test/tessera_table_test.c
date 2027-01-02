@@ -320,71 +320,31 @@ record_matches(const Table *table, const Batch *batch, int row, uint32 offset)
 }
 
 /*
- * A participant alone at its barrier, which elects it at every phase, and
- * whose build takes two chunks and appends three records and whose links
- * find two duplicates: the actions it steps through.
+ * The counters of a build by one participant, which takes two chunks and
+ * appends three records and whose links find two duplicates.
  */
 static bool
 build_alone(void)
 {
-	static const uint32 expected[] = {
-		TESS_BUILD_ATTACH, TESS_BUILD_DO_BUILD,
-		TESS_BUILD_ARRIVE_AND_WAIT, TESS_BUILD_DO_FLUSH,
-		TESS_BUILD_ARRIVE_AND_WAIT, TESS_BUILD_DO_SIZE,
-		TESS_BUILD_ARRIVE_AND_WAIT, TESS_BUILD_DO_LINK,
-		TESS_BUILD_ARRIVE_AND_WAIT, TESS_BUILD_DO_OUTER,
-		TESS_BUILD_ARRIVE_AND_WAIT, TESS_BUILD_DO_PROBE,
-		TESS_BUILD_ARRIVE_AND_DETACH, TESS_BUILD_DO_FREE
-	};
-	TessBuildParticipant participant = {0};
 	TessStatus	status = TESS_STRUCT_INITIALIZER(TessStatus);
 	uint64		counters[TESS_BUILD_COUNTER_WORDS];
+	uint64		first;
+	uint64		second;
 	uint64		records;
 	uint64		nulls;
 	uint64		chunks;
 	uint64		duplicates;
-	uint32		phase = TESS_BUILD_BUILD;
-	uint32		reply = 0;
-	int			step;
 
 	StaticAssertStmt(sizeof(TessBuildParticipant) == 12,
 					 "a participant is three words of four bytes");
-	if (tess_build_counters_init(counters, &status) != TESS_OK)
-		return false;
-	for (step = 0; step < lengthof(expected); step++)
-	{
-		uint32		action;
-
-		if (tess_build_step(&participant, counters, reply, &action,
-							&status) != TESS_OK || action != expected[step])
-			return false;
-		reply = 0;
-		if (action == TESS_BUILD_ATTACH)
-			reply = phase;
-		else if (action == TESS_BUILD_ARRIVE_AND_WAIT)
-		{
-			phase++;
-			reply = 1;
-		}
-		else if (action == TESS_BUILD_DO_BUILD)
-		{
-			uint64		first;
-			uint64		second;
-
-			if (tess_build_take_chunk(counters, &first, &status) != TESS_OK ||
-				tess_build_take_chunk(counters, &second, &status) != TESS_OK ||
-				first != 0 || second != 1 ||
-				tess_build_report(counters, 3, 0x5, &status) != TESS_OK)
-				return false;
-		}
-		else if (action == TESS_BUILD_DO_LINK &&
-				 tess_build_add_duplicates(counters, 2, &status) != TESS_OK)
-			return false;
-		else if (action == TESS_BUILD_ARRIVE_AND_DETACH)
-			reply = 1;
-	}
-	return tess_build_totals(counters, &records, &nulls, &chunks, &duplicates,
-							 &status) == TESS_OK &&
+	return tess_build_counters_init(counters, &status) == TESS_OK &&
+		tess_build_take_chunk(counters, &first, &status) == TESS_OK &&
+		tess_build_take_chunk(counters, &second, &status) == TESS_OK &&
+		first == 0 && second == 1 &&
+		tess_build_report(counters, 3, 0x5, &status) == TESS_OK &&
+		tess_build_add_duplicates(counters, 2, &status) == TESS_OK &&
+		tess_build_totals(counters, &records, &nulls, &chunks, &duplicates,
+						  &status) == TESS_OK &&
 		records == 3 && nulls == 0x5 && chunks == 2 && duplicates == 2;
 }
 
@@ -1290,10 +1250,10 @@ tessera_test_table_combine(PG_FUNCTION_ARGS)
 }
 
 /*
- * The shared state of a spilling shared table, by one participant: the
- * first split holds, the largest partition goes to disk, files and a
- * partition taken once; a round alone steps through its phases; a shared
- * filter filled atomically lets its rows through.
+ * The shared state of a table that may spill, by one participant: bytes
+ * past the budget, and no partition to ask for while the table is whole; a
+ * round alone steps through its phases; a shared filter filled atomically
+ * lets its rows through.
  */
 Datum
 tessera_test_table_shared_spill(PG_FUNCTION_ARGS)
@@ -1315,15 +1275,11 @@ tessera_test_table_shared_spill(PG_FUNCTION_ARGS)
 	Size		nwords;
 	Size		filter_words;
 	uint32		partitions;
-	int32		evicted;
 	bool		over;
 	bool		on_disk;
 	bool		alone;
-	uint32		file;
 	uint32		phase = TESS_ROUND_ELECT;
 	uint32		reply = 0;
-	uint64		records;
-	TessSpillWeights weights = {.start = 1.0, .target = 1.0, .per_check = 1};
 
 	if (tess_table_spill_words(16, &nwords, &status) != TESS_OK)
 		PG_RETURN_BOOL(false);
@@ -1331,30 +1287,9 @@ tessera_test_table_shared_spill(PG_FUNCTION_ARGS)
 	if (tess_table_spill_init(words, nwords, true, 100, &status) != TESS_OK ||
 		tess_table_spill_add_bytes(words, nwords, true, 120, -1, &over, &status) != TESS_OK ||
 		!over ||
-		tess_table_spill_split(words, nwords, true, 4, &partitions, &status) != TESS_OK ||
-		partitions != 4 ||
-		tess_table_spill_split(words, nwords, true, 8, &partitions, &status) != TESS_OK ||
-		partitions != 4 ||
-		tess_table_spill_add_bytes(words, nwords, true, 30, 2, &over, &status) != TESS_OK ||
-		tess_table_spill_evict(words, nwords, true, &weights, 0, 0, NULL, 0, 0, 0, &evicted,
-							   &status) != TESS_OK ||
-		evicted != 2 ||
-		tess_table_spill_evict(words, nwords, true, &weights, 0, 0, NULL, 0, 0, 1, &evicted,
-							   &status) != TESS_OK ||
-		evicted != -1 ||
-		tess_table_spill_flags(words, nwords, 2, &on_disk, &alone, &status) != TESS_OK ||
-		!on_disk || alone ||
-		tess_table_spill_records(words, nwords, 2, 5, &records, &status) != TESS_OK ||
-		records != 5 ||
-		tess_table_spill_take_file(words, nwords, 2, false, &file, &status) != TESS_OK ||
-		file != 0 ||
-		tess_table_spill_take_file(words, nwords, 2, false, &file, &status) != TESS_OK ||
-		file != 1 ||
-		tess_table_spill_take_alone(words, nwords, 2, &alone, &status) != TESS_OK ||
-		!alone ||
-		tess_table_spill_take_alone(words, nwords, 2, &alone, &status) != TESS_OK ||
-		alone ||
-		tess_table_spill_flags(words, nwords, 9, &on_disk, &alone, &status) !=
+		tess_table_spill_partitions(words, nwords, &partitions, &status) != TESS_OK ||
+		partitions != 0 ||
+		tess_table_spill_flags(words, nwords, 0, &on_disk, &alone, &status) !=
 		TESS_ERROR_INVALID_ARGUMENT)
 		PG_RETURN_BOOL(false);
 	for (int step = 0; step < lengthof(round); step++)

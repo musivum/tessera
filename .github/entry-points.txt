@@ -19,7 +19,6 @@ tess_bloom_shared_words                  constant
 tess_build_add_duplicates                accepted  A13
 tess_build_counters_init                 constant
 tess_build_report                        accepted  A13
-tess_build_step                          constant
 tess_build_stop                          constant
 tess_build_stopped                       constant
 tess_build_take_chunk                    accepted  A13
@@ -228,16 +227,11 @@ tess_table_regrow                        pieces    A1 A3 A6
 tess_table_scan                          capacity  A6 A8
 tess_table_size                          constant
 tess_table_spill_add_bytes               accepted  A13
-tess_table_spill_evict                   accepted  A10
 tess_table_spill_evictions               constant
 tess_table_spill_flags                   constant
 tess_table_spill_init                    accepted  A10
 tess_table_spill_partitions              constant
 tess_table_spill_records                 accepted  A13
-tess_table_spill_split                   constant
-tess_table_spill_splits                  constant
-tess_table_spill_start                   constant
-tess_table_spill_take_alone              constant
 tess_table_spill_take_file               constant
 tess_table_spill_words                   constant
 tess_table_split                         capacity  A6 A10

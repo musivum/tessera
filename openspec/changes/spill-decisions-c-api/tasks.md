@@ -28,7 +28,7 @@ The checks a task names:
 - [x] 2.2 The two rules told in `tessera/spill.h`, to which the three
       structs of parameters refer, and a text of its own for
       `tess_round_step`. Check: "Suites"
-- [ ] 2.3 The six calls and `TessSpillWeights` leave the headers, the
+- [x] 2.3 The six calls and `TessSpillWeights` leave the headers, the
       list of operations, the layout checks, the Rust side and the tests
       that are theirs alone. The version of the table of operations
       stays 0. The lists of entry points and of the sanitizers' sites

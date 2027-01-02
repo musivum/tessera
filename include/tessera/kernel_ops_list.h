@@ -49,7 +49,6 @@
 	X(build_take_chunk) \
 	X(build_add_duplicates) \
 	X(build_totals) \
-	X(build_step) \
 	X(table_fingerprint) \
 	X(spill_header_write) \
 	X(spill_header_read) \
@@ -59,15 +58,11 @@
 	X(table_combine) \
 	X(table_spill_words) \
 	X(table_spill_init) \
-	X(table_spill_split) \
 	X(table_spill_partitions) \
 	X(table_spill_add_bytes) \
-	X(table_spill_evict) \
 	X(table_spill_flags) \
 	X(table_spill_records) \
-	X(table_spill_start) \
 	X(table_spill_take_file) \
-	X(table_spill_take_alone) \
 	X(round_step) \
 	X(bloom_add_atomic) \
 	X(table_spill_evictions) \
@@ -107,7 +102,6 @@
 	X(table_mark) \
 	X(table_next_unmarked) \
 	X(spill_columns_append) \
-	X(table_spill_splits) \
 	X(build_stop) \
 	X(build_stopped) \
 	X(table_chunk_used) \

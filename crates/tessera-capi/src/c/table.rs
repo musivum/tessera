@@ -33,7 +33,7 @@ use super::decimal::{PartialColumn, SumColumn, SumInput};
 use super::layout::{layout_of, value_of};
 use super::mask::Mask;
 use super::pieces::{self, SigAtomic};
-use super::shared_spill::{SpillWeights, check_aligned};
+use super::shared_spill::check_aligned;
 use super::status::{Code, Status, guard};
 use crate::{DatumInt32Column, DatumInt64Column};
 
@@ -305,8 +305,6 @@ pub extern "C" fn tess_table_layout(kind: c_uint) -> usize {
         8 => size_of::<TableRef>(),
         9 => offset_of!(TableRef, nchunks),
         10 => UNIT_BITS as usize,
-        11 => size_of::<SpillWeights>(),
-        12 => offset_of!(SpillWeights, per_check),
         13 => CHUNK_HEADER,
         14 => RECORD_HASH_OFFSET,
         15 => RECORD_NEXT_OFFSET,
@@ -330,7 +328,6 @@ pub extern "C" fn tess_table_layout(kind: c_uint) -> usize {
                 layout_of!(TableRecord: struct_size, hash, null_bits, keys, payload, payload_size),
                 layout_of!(TableSumArg: kind, column, value_at, rest),
                 layout_of!(Participant),
-                layout_of!(SpillWeights: start, target, spilled, reserve, resident, per_check),
             ],
         ),
     }
@@ -2883,38 +2880,9 @@ pub unsafe extern "C" fn tess_build_totals(
     }
 }
 
-/// `tess_build_step`: a participant's next action, after the previous one
-/// is done, given what its barrier operation returned.
-///
-/// # Safety
-///
-/// `participant` must point to a participant this process alone uses,
-/// zeroed before its first step; `counters` as for [`tess_build_report`];
-/// `action` must point to a writable code; `status` as for every entry
-/// point.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tess_build_step(
-    participant: *mut Participant,
-    counters: *mut u64,
-    reply: u32,
-    action: *mut u32,
-    status: *mut Status,
-) -> Code {
-    // SAFETY: the caller's contract.
-    unsafe {
-        guard(status, || {
-            let participant = participant.as_mut().context("a null participant")?;
-            let counters = build_counters(counters)?;
-            let action = output(action, "action")?;
-            action.write(participant.step(&counters, reply)? as u32);
-            Ok(())
-        })
-    }
-}
-
-/// `tess_build_stop`: before a participant of a build or of a round
-/// leaves while it probes, its share of the outer side not done, mark
-/// `stopped`, the word that table's participants share.
+/// `tess_build_stop`: before a participant of a round leaves while it
+/// probes, its share of the outer side not done, mark `stopped`, the word
+/// that table's participants share.
 ///
 /// # Safety
 ///

@@ -1,9 +1,9 @@
 //! The entry points of a table that spills, declared in
-//! `include/tessera/table.h`: the state of its partitions and the rule
-//! that sends them to disk (`tessera_kernels::shared_spill`), a
-//! process's own or the one a shared table's participants decide on, the
-//! steps of a round over a partition, and the filling of a shared Bloom
-//! filter.
+//! `include/tessera/table.h`: the state of its partitions
+//! (`tessera_kernels::shared_spill`), a process's own or the one a shared
+//! table's participants share, which the machines of a spill decide on;
+//! the steps of a round over a partition; and the filling of a shared
+//! Bloom filter.
 
 use std::cell::Cell;
 use std::ffi::c_int;
@@ -12,10 +12,7 @@ use std::sync::atomic::AtomicU64;
 use anyhow::Context;
 use tessera_core::RowMaskView;
 use tessera_kernels::phases::Participant;
-use tessera_kernels::shared_spill::{
-    LocalSpill, Memory, Partition, Records, SharedSpill, SplitWeights, Weights, check_words,
-    splits, words_for,
-};
+use tessera_kernels::shared_spill::{LocalSpill, SharedSpill, check_words, words_for};
 use tessera_kernels::table::bloom;
 
 use super::mask::Mask;
@@ -70,40 +67,6 @@ unsafe fn local<'a>(words: *mut u64, nwords: usize) -> anyhow::Result<LocalSpill
     // alignment of a `u64`.
     let words = unsafe { std::slice::from_raw_parts(words.cast::<Cell<u64>>(), nwords) };
     Ok(LocalSpill::new(words)?)
-}
-
-/// `TessSpillWeights`: the weights of the rule that sends partitions to
-/// disk, as C passes them.
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-pub struct SpillWeights {
-    pub start: f64,
-    pub target: f64,
-    pub spilled: f64,
-    pub reserve: u64,
-    pub resident: f64,
-    pub per_check: u32,
-}
-
-impl SpillWeights {
-    /// The weights, each a share or a weight of 0 or more.
-    fn weights(&self) -> anyhow::Result<Weights> {
-        let shares = [self.start, self.target, self.spilled, self.resident];
-        anyhow::ensure!(
-            shares
-                .iter()
-                .all(|share| share.is_finite() && *share >= 0.0),
-            "spill weights of {shares:?}"
-        );
-        Ok(Weights {
-            start: self.start,
-            target: self.target,
-            spilled: self.spilled,
-            reserve: self.reserve,
-            resident: self.resident,
-            per_check: self.per_check,
-        })
-    }
 }
 
 /// A partition number from C, where -1 stands for none.
@@ -162,35 +125,6 @@ pub unsafe extern "C" fn tess_table_spill_init(
     }
 }
 
-/// `tess_table_spill_split`: split the table unless another participant
-/// did; the partitions in force into `in_force`.
-///
-/// # Safety
-///
-/// As for [`tess_table_spill_init`]; `in_force` must be writable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tess_table_spill_split(
-    words: *mut u64,
-    nwords: usize,
-    shared: bool,
-    partitions: u32,
-    in_force: *mut u32,
-    status: *mut Status,
-) -> Code {
-    // SAFETY: the caller's contract.
-    unsafe {
-        guard(status, || {
-            let in_force = output(in_force, "partition count")?;
-            in_force.write(if shared {
-                spill(words, nwords)?.split(partitions)?
-            } else {
-                local(words, nwords)?.split(partitions)?
-            });
-            Ok(())
-        })
-    }
-}
-
 /// `tess_table_spill_partitions`: the partitions, 0 while whole.
 ///
 /// # Safety
@@ -240,104 +174,6 @@ pub unsafe extern "C" fn tess_table_spill_add_bytes(
             } else {
                 local(words, nwords)?.add_bytes(delta, partition)?
             });
-            Ok(())
-        })
-    }
-}
-
-/// `tess_table_spill_evict`: the next partition to send to disk by the
-/// weights, marked so, into `partition`, or -1: a shared table's against
-/// the bytes its words count and their budget, a process's own against
-/// `memory` bytes it measured and `limit`. The records of each partition
-/// are the `nrecords` at `records`, of the level `total_records`, or the
-/// words' when null; `evicted` counts the partitions the check sent so
-/// far.
-///
-/// # Safety
-///
-/// As for [`tess_table_spill_init`]; `weights` must point to weights,
-/// `records` be null or point to `nrecords` counts, and `partition` be
-/// writable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tess_table_spill_evict(
-    words: *mut u64,
-    nwords: usize,
-    shared: bool,
-    weights: *const SpillWeights,
-    memory: u64,
-    limit: u64,
-    records: *const u64,
-    nrecords: usize,
-    total_records: u64,
-    evicted: u32,
-    partition: *mut i32,
-    status: *mut Status,
-) -> Code {
-    // SAFETY: the caller's contract.
-    unsafe {
-        guard(status, || {
-            let weights = weights.as_ref().context("null spill weights")?.weights()?;
-            let records = (!records.is_null()).then(|| Records {
-                each: core::slice::from_raw_parts(records, nrecords),
-                total: total_records,
-            });
-            let partition = output(partition, "partition")?;
-            let marked = if shared {
-                spill(words, nwords)?.evict(&weights, Memory::Counted, records, evicted)?
-            } else {
-                let memory = Memory::Measured {
-                    bytes: memory,
-                    limit,
-                };
-                local(words, nwords)?.evict(&weights, memory, records, evicted)?
-            };
-            partition.write(marked.map_or(-1, |partition| partition as i32));
-            Ok(())
-        })
-    }
-}
-
-/// `tess_table_spill_splits`: whether a partition read back splits into a
-/// level below, by the weights `room` and `key` (0 for no rule of one key):
-/// its `size` as the node estimates it, against what `limit` leaves
-/// besides `used`; its `rows` of its level's `level_rows`; the hash `bits`
-/// its level's partitions take.
-///
-/// # Safety
-///
-/// `split` must be writable; `status` as for every entry point.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tess_table_spill_splits(
-    room: f64,
-    key: f64,
-    size: u64,
-    used: u64,
-    limit: u64,
-    rows: u64,
-    level_rows: u64,
-    bits: u32,
-    split: *mut bool,
-    status: *mut Status,
-) -> Code {
-    // SAFETY: the caller's contract.
-    unsafe {
-        guard(status, || {
-            anyhow::ensure!(
-                [room, key]
-                    .iter()
-                    .all(|weight| weight.is_finite() && *weight >= 0.0),
-                "split weights of {room} and {key}"
-            );
-            let partition = Partition {
-                size,
-                used,
-                limit,
-                rows,
-                level_rows,
-                bits,
-            };
-            let split = output(split, "flag")?;
-            split.write(splits(&SplitWeights { room, key }, &partition)?);
             Ok(())
         })
     }
@@ -435,30 +271,6 @@ pub unsafe extern "C" fn tess_table_spill_records(
     }
 }
 
-/// `tess_table_spill_start`: the partition a participant starts its
-/// rounds at.
-///
-/// # Safety
-///
-/// As for [`spill`]; `partition` must be writable; `status` as for every
-/// entry point.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tess_table_spill_start(
-    words: *mut u64,
-    nwords: usize,
-    partition: *mut u32,
-    status: *mut Status,
-) -> Code {
-    // SAFETY: the caller's contract.
-    unsafe {
-        guard(status, || {
-            let partition = output(partition, "partition")?;
-            partition.write(spill(words, nwords)?.start());
-            Ok(())
-        })
-    }
-}
-
 /// `tess_table_spill_take_file`: the next file of a partition's inner or
 /// outer rows to read, the partitions' count standing for the resident
 /// ones' outer rows.
@@ -481,31 +293,6 @@ pub unsafe extern "C" fn tess_table_spill_take_file(
         guard(status, || {
             let file = output(file, "file")?;
             file.write(spill(words, nwords)?.take_file(partition, outer)?);
-            Ok(())
-        })
-    }
-}
-
-/// `tess_table_spill_take_alone`: take a partition whole; whether this
-/// participant did into `taken`.
-///
-/// # Safety
-///
-/// As for [`spill`]; `taken` must be writable; `status` as for every
-/// entry point.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tess_table_spill_take_alone(
-    words: *mut u64,
-    nwords: usize,
-    partition: u32,
-    taken: *mut bool,
-    status: *mut Status,
-) -> Code {
-    // SAFETY: the caller's contract.
-    unsafe {
-        guard(status, || {
-            let taken = output(taken, "flag")?;
-            taken.write(spill(words, nwords)?.take_alone(partition)?);
             Ok(())
         })
     }

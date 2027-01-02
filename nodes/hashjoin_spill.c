@@ -647,11 +647,11 @@ side_evict(TessHashJoinState *state, SpillSide *side, int partition)
 }
 
 /*
- * A partition the rule chose (tess_table_spill_evict): one in memory goes
- * to disk; one on disk already, chosen again for the bytes of its tail,
- * writes and frees what this side holds of it. False when that freed
- * nothing, which ends the check: what is left of the partition is
- * another participant's, or no chunk at all.
+ * A partition the machine chose: one in memory goes to disk; one on disk
+ * already, chosen again for the bytes of its tail, writes and frees what
+ * this side holds of it. False when that freed nothing, which ends the
+ * check: what is left of the partition is another participant's, or no
+ * chunk at all.
  */
 bool
 join_side_send(TessHashJoinState *state, SpillSide *side, int partition)
