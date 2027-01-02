@@ -286,18 +286,20 @@ of its rows while their level is written, which go when it is.
 
 ## The weights
 
-Which partition goes to disk, and when, is one rule
-(`tess_table_spill_evict`, `Spill::evict` in `shared_spill.rs`), over
-the words that count each partition's bytes in memory and mark those on
-disk: a process's own words for its own spill, the shared ones for a
-shared table. A check sends partitions while the memory, with a reserve
-for each partition on disk, passes a share of the limit, `start` for
-its first and `target` for each after it: each time the partition with
-the most bytes in memory, those already on disk weighed by `spilled` (0
-leaves them out). Then, with any partition on disk and those in memory
-holding fewer than a share `resident` of the records, the lowest of
-these goes, one a call, so that all of them go in turn. A check sends
-`per_check` partitions at most (0 for any).
+Which partition goes to disk, and when, is one rule, which the machines
+of `tessera/spill.h` apply over the words that count each partition's
+bytes in memory and mark those on disk: a process's own words for its
+own spill, the shared ones for a shared table. A check sends partitions
+while the memory, with a reserve for each partition on disk, passes a
+share of the limit, `start` for its first and `target` for each after
+it: each time the partition with the most bytes in memory, those already
+on disk weighed by `spilled` (0 leaves them out). Then, with any
+partition on disk and those in memory holding fewer than a share
+`resident` of the records, the lowest of these goes, one a step, until
+those left hold none. At the end of a join's inner side the records
+decide: the memory is taken as the reserve alone and the limit as
+2^64 - 1, which only a `start` of 0 or next to it lets it pass. A check
+sends `per_check` partitions at most (0 for any).
 
 The nodes differ by the weights alone, settings of their own whose
 defaults are the rules above:
@@ -325,17 +327,17 @@ frees the groups it holds of it, a join the values and the tail it
 holds. A join that holds nothing of it ends its check there, since what
 is left is another participant's.
 
-A partition read back from disk splits into a level below by one rule
-too (`tess_table_spill_splits`): its size, as the node estimates it,
-passes a share `room` of what `hash_mem` leaves besides the rest of the
-spill, two bits of the hash are left for the level below, and, with a
-share `key`, the partition holds fewer than that share of its level's
-rows (more is one key, which no split parts, and is joined in pieces).
-The level below plans for what the levels above hold leave of
-`hash_mem`, a quarter of it at least, in both nodes.
+A partition read back from disk splits into a level below by one rule of
+the machines too: its size, told in the table below, passes a share
+`room` of what `hash_mem` leaves besides the rest of the spill, two bits
+of the hash are left for the level below, and, with a share `key`, the
+partition holds fewer than that share of its level's rows (more is
+likely one key, which no split parts). The level below plans for what
+the levels above hold leave of `hash_mem`, a quarter of it at least, in
+both nodes.
 
 | weight | grouping | hash join |
 |---|---|---|
-| size | its groups by their estimate, a record and two words of index each, and a chunk | its file |
+| size | its groups by their estimate, a record and two words of index each, and a chunk | its rows and values on disk, unpacked |
 | `room` | `tessera.agg_spill_split_room`, 1 | `tessera.join_spill_split_room`, 2/3 (the rest for the index) |
 | `key` | none | `tessera.join_spill_split_key_share`, 0.9 |

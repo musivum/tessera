@@ -35,7 +35,7 @@ The checks a task names:
       follow, and so does the requirement in the spec of `hash-table`,
       which names tests that go: it takes the text of this change.
       Check: "Rust"; "Suites"; "Entry points"; "Specs"
-- [ ] 2.4 The documents name the machines: the design of `hash-table`,
+- [x] 2.4 The documents name the machines: the design of `hash-table`,
       `docs/spill.md`, `docs/nodes.md`, the bound in
       `bounded-rust-calls`, and the roadmap's finding, which says too
       that no node calls `tess_table_spill_evictions`, and what the
