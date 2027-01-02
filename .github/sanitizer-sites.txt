@@ -5,9 +5,9 @@
 # no longer a site, so that the list only shrinks. The runs are those of
 # CI's job of the sanitizers on x86-64, joined.
 
-# The spill set packs its chunks inside relspill; the runtime only
-# requires these entry points in its table of kernels, and no C calls
-# them.
+# The spill set packs its chunks inside relspill, and no C calls these
+# entry points: the bridge only requires them in the table of kernels, as
+# it does every operation.
 entry:tess_spill_columns_pack the spill set packs inside relspill; no C calls it
 entry:tess_spill_columns_unpack the spill set unpacks inside relspill; no C calls it
 entry:tess_spill_pack the spill set packs inside relspill; no C calls it
@@ -20,10 +20,6 @@ slice:crates/tessera-capi/src/c/spill.rs:tess_spill_pack#1 in tess_spill_pack, w
 slice:crates/tessera-capi/src/c/spill.rs:tess_spill_pack#2 in tess_spill_pack, which no C calls
 slice:crates/tessera-capi/src/c/spill.rs:tess_spill_unpack#1 in tess_spill_unpack, which no C calls
 slice:crates/tessera-capi/src/c/spill.rs:tess_spill_unpack#2 in tess_spill_unpack, which no C calls
-
-# The nodes evict through tess_table_spill_evictions; the test module
-# of tables alone calls tess_table_spill_evict, and with no records.
-slice:crates/tessera-capi/src/c/shared_spill.rs:tess_table_spill_evict#1 the records of tess_table_spill_evict, which only a test calls, without them
 
 # TessDynamicScan is built only on Greengage: CI runs its suites under
 # ASan there, but no run there measures what it reached.

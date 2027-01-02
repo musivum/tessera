@@ -22,7 +22,7 @@ use tessera_capi::c::{
     TableStats, TableSumArg, tess_bloom_add, tess_bloom_add_atomic, tess_bloom_probe,
     tess_bloom_shared_init, tess_bloom_shared_probe, tess_bloom_shared_ready,
     tess_bloom_shared_words, tess_build_add_duplicates, tess_build_counters_init,
-    tess_build_report, tess_build_step, tess_build_stop, tess_build_stopped, tess_build_take_chunk,
+    tess_build_report, tess_build_stop, tess_build_stopped, tess_build_take_chunk,
     tess_build_totals, tess_int4_hash, tess_int8_hash, tess_round_step, tess_sort,
     tess_sort_item_words, tess_sort_items, tess_sort_layout, tess_sort_merge, tess_sort_run_words,
     tess_table_accumulate, tess_table_accumulate_sums, tess_table_append,
@@ -567,8 +567,8 @@ fn the_layout_probes_match_the_types() {
     assert_eq!(tess_table_layout(8), size_of::<TableRef>());
     assert_eq!(tess_table_layout(9), 32);
     assert_eq!(tess_table_layout(10), 17);
-    assert_eq!(tess_table_layout(11), 48);
-    assert_eq!(tess_table_layout(12), 40);
+    // Numbers of nothing, whose value is 0.
+    assert_eq!([11, 12].map(|kind| tess_table_layout(kind)), [0, 0]);
     // A chunk's used mark, and a record's fields, header and key slot.
     let record = [8, 0, 4, 8, 12, 16, 8];
     for (kind, bytes) in (13..).zip(record) {
@@ -582,7 +582,7 @@ fn the_layout_probes_match_the_types() {
     }
     // The phases of a build, its actions and the phases of a round; then
     // each type's size, alignment and fields' offsets.
-    let rest: [&[usize]; 10] = [
+    let rest: [&[usize]; 9] = [
         &[0, 1, 2, 3, 4, 5, 6],
         &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
         &[0, 1, 2, 3, 4],
@@ -592,7 +592,6 @@ fn the_layout_probes_match_the_types() {
         &[40, 8, 0, 8, 12, 16, 24, 32],
         &[32, 8, 0, 8, 16, 24],
         &[12, 4],
-        &[48, 8, 0, 8, 16, 24, 32, 40],
     ];
     let rest = rest.concat().into_iter().chain([0]);
     for (kind, value) in (25_u32..).zip(rest) {
@@ -4670,10 +4669,8 @@ fn the_build_counters_refuse_null_and_misaligned_words() {
     let misaligned = at.cast::<u8>().wrapping_add(4).cast::<u64>();
     let (mut records, mut nulls, mut chunks, mut duplicates) = (7, 7, 7, 7);
     let mut number = 7;
-    let mut action = 7;
-    let mut participant = Participant::new();
-    // SAFETY: local words, results and a participant this test alone
-    // uses; the misaligned pointer is refused before any access.
+    // SAFETY: local words and results; the misaligned pointer is refused
+    // before any access.
     unsafe {
         let code = tess_build_counters_init(at, &raw mut status);
         assert_eq!(code, Code::Ok, "{}", status.message());
@@ -4705,54 +4702,23 @@ fn the_build_counters_refuse_null_and_misaligned_words() {
                     &raw mut duplicates,
                     &raw mut status,
                 ),
-                tess_build_step(
-                    &raw mut participant,
-                    counters,
-                    0,
-                    &raw mut action,
-                    &raw mut status,
-                ),
             ];
-            assert_eq!(codes, [Code::InvalidArgument; 6]);
+            assert_eq!(codes, [Code::InvalidArgument; 5]);
             assert_eq!(status.sqlstate(), "XX000");
         }
         assert_eq!((records, nulls, chunks, duplicates), (0, 0, 0, 0));
-        assert_eq!((number, action), (7, 7), "nothing written");
-        assert_eq!(participant, Participant::new(), "the participant as it was");
+        assert_eq!(number, 7, "nothing written");
     }
     assert_eq!(&words[4..], [u64::MAX], "nothing past the counters");
 }
 
-/// A step refuses what no sound node gives it: an attach that answers a
-/// phase past the last, of a build or of a round, and a participant in a
-/// state no step makes. Each is a misuse of the call, SQLSTATE XX000.
+/// A step of a round refuses what no sound node gives it: an attach that
+/// answers a phase past the last, and a participant in a state no step
+/// makes. Each is a misuse of the call, SQLSTATE XX000.
 #[test]
 fn a_step_refuses_a_phase_or_a_state_it_does_not_know() {
-    let mut counters = [0_u64; 4];
-    // SAFETY: local words, participants this test alone uses, and local
-    // results.
+    // SAFETY: participants this test alone uses, and local results.
     unsafe {
-        let mut status = Status::new();
-        assert_eq!(
-            tess_build_counters_init(counters.as_mut_ptr(), &raw mut status),
-            Code::Ok
-        );
-        let mut build = |participant: &mut Participant, reply: u32| {
-            let (mut action, mut status) = (u32::MAX, Status::new());
-            let code = tess_build_step(
-                participant,
-                counters.as_mut_ptr(),
-                reply,
-                &raw mut action,
-                &raw mut status,
-            );
-            (code, action, status.sqlstate().to_owned())
-        };
-        let mut participant = Participant::new();
-        assert_eq!(build(&mut participant, 0).1, Action::Attach as u32);
-        let (code, _, sqlstate) = build(&mut participant, 7);
-        assert_eq!((code, sqlstate.as_str()), (Code::InvalidArgument, "XX000"));
-
         let round = |participant: *mut Participant, reply: u32| {
             let (mut action, mut status) = (u32::MAX, Status::new());
             let code = tess_round_step(participant, reply, &raw mut action, &raw mut status);

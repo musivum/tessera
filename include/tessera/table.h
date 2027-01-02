@@ -239,8 +239,7 @@ typedef enum TessTableLayoutKind
 	TESS_TABLE_LAYOUT_REF_SIZE = 8,
 	TESS_TABLE_LAYOUT_REF_NCHUNKS_OFFSET = 9,
 	TESS_TABLE_LAYOUT_UNIT_BITS = 10,
-	TESS_TABLE_LAYOUT_SPILL_WEIGHTS_SIZE = 11,
-	TESS_TABLE_LAYOUT_SPILL_WEIGHTS_PER_CHECK_OFFSET = 12,
+	/* 11 and 12 stand for nothing, and their value is 0. */
 	/* A chunk and a record as they lie in memory, not the C structs. */
 	TESS_TABLE_LAYOUT_CHUNK_HEADER = 13,
 	TESS_TABLE_LAYOUT_RECORD_HASH_OFFSET = 14,
@@ -1016,11 +1015,13 @@ extern TessStatusCode tess_bloom_shared_probe(uint64 *words, Size nwords,
 
 /*
  * The phases of a shared build, which a participant steps through without
- * waiting itself: each step returns an action, the node performs it, and
- * a barrier operation's result goes into the next step. The barrier is
- * the core's Barrier; its waits stay in the node, since they may raise an
- * error. The phases, in the barrier's numbering, and the actions follow;
- * see openspec/specs/hash-table/.
+ * waiting itself (tess_shared_build_step): each step returns an action,
+ * the node performs it, and a barrier operation's result goes into the
+ * next step. The barrier is the core's Barrier; its waits stay in the
+ * node, since they may raise an error. The phases follow, in the barrier's
+ * numbering, then the actions, one list for a build and for a round:
+ * tess_round_step returns a round's, and the machine of a build names its
+ * own by TessSharedBuildActionKind. See openspec/specs/hash-table/.
  */
 #define TESS_BUILD_BUILD		0
 #define TESS_BUILD_FLUSH		1
@@ -1128,26 +1129,15 @@ extern TessStatusCode tess_build_totals(uint64 *counters, uint64 *records,
 										TessStatus *status);
 
 /*
- * The participant's next action (a TessBuildAction) after the previous one
- * is done: reply is the phase BarrierAttach returned, or 1 if
- * BarrierArriveAndWait elected the participant or BarrierArriveAndDetach
- * found it the last, else 0. An attach past TESS_BUILD_FREE, or a
- * participant in a state no step makes, is refused.
- */
-extern TessStatusCode tess_build_step(TessBuildParticipant *participant,
-									  uint64 *counters, uint32 reply,
-									  uint32 *action, TessStatus *status);
-
-/*
- * RIGHT and FULL joins: a participant of a build or of a round that leaves
- * while it probes, before its share of the outer side is done, marks
- * stopped, a word of shared memory the table's participants share,
- * cleared before any of them attached; then it leaves as
- * tess_build_step or tess_round_step says. The last participant to leave
- * reads the word with tess_build_stopped, the barrier ordering every
- * mark before its read, and returns no record without a mark if any
- * participant stopped: the pairs of the rows left unprobed were never
- * marked. Out of the probe a participant marks nothing.
+ * RIGHT and FULL joins: a participant of a round that leaves while it
+ * probes, before its share of the outer side is done, marks stopped, a
+ * word of shared memory the table's participants share, cleared before any
+ * of them attached; then it leaves as its next step says. A participant of
+ * a build marks its table's word with tess_shared_build_stop. The last
+ * participant to leave reads the word with tess_build_stopped, the barrier
+ * ordering every mark before its read, and returns no record without a
+ * mark if any participant stopped: the pairs of the rows left unprobed
+ * were never marked. Out of the probe a participant marks nothing.
  */
 extern TessStatusCode tess_build_stop(const TessBuildParticipant *participant,
 									  uint64 *stopped, TessStatus *status);
@@ -1259,40 +1249,17 @@ extern TessStatusCode tess_table_regrow(const TessTableRef *table,
 										bool *done, TessStatus *status);
 
 /*
- * A table that spills (see docs/spill.md): words that hold the bytes each
- * partition keeps in memory and which of them went to disk, and the one
- * rule that sends the next to disk (tess_table_spill_evict), whose
- * weights each node gives. A grouping's and a join's own spill keep the
- * words in their memory (shared false); a shared table's lie in memory
- * every participant maps (shared true), decide for all of them once which
- * partitions the table splits into and which of them go to disk, and hold
- * the counters of the rounds over the partitions afterwards. The first
- * participant whose chunks pass the budget splits the table; while they
- * still take more, the largest partition in memory goes to disk, marked
- * by the one participant whose flag set it. After the build, the rounds
- * take the files of a partition one at a time, and a partition too large
- * for one participant's memory goes whole to one of them.
+ * A table that spills (see docs/spill.md): words that hold the partitions
+ * it split into, the bytes each keeps in memory and which of them went to
+ * disk. The calls here count and read; the machines of tessera/spill.h,
+ * over the same words, alone decide when the table splits, which partition
+ * goes to disk and who takes one whole. A grouping's and a join's own
+ * spill keep the words in their memory (shared false); a shared table's
+ * lie in memory every participant maps (shared true), hold for all of them
+ * what one participant's machine decided, and the counters of the rounds
+ * over the partitions afterwards. After the build, the rounds take the
+ * files of a partition one at a time.
  */
-
-/*
- * The weights of the rule that sends partitions to disk: the memory, with
- * reserve bytes for each partition on disk, past start of the limit sends
- * the first partition of a check and past target each one after it, the
- * one with the most bytes in memory, those on disk weighed by spilled (0
- * leaves them out); then, with any on disk and those in memory holding
- * fewer than resident of the records, the lowest of these, one a call. A
- * check sends at most per_check partitions, 0 for any. A weight below
- * zero or not finite is refused.
- */
-typedef struct TessSpillWeights
-{
-	double		start;
-	double		target;
-	double		spilled;
-	uint64		reserve;
-	double		resident;
-	uint32		per_check;
-} TessSpillWeights;
 
 /*
  * The words of the state for up to capacity partitions, 1 to 65536; a
@@ -1304,14 +1271,6 @@ extern TessStatusCode tess_table_spill_words(int capacity, Size *nwords,
 /* Clear the state for a budget of bytes, before any participant uses it. */
 extern TessStatusCode tess_table_spill_init(uint64 *words, Size nwords, bool shared,
 											uint64 budget, TessStatus *status);
-
-/*
- * Split the table into partitions, a power of two, unless another
- * participant did: *in_force receives the partitions in force.
- */
-extern TessStatusCode tess_table_spill_split(uint64 *words, Size nwords, bool shared,
-											 uint32 partitions, uint32 *in_force,
-											 TessStatus *status);
 
 /* The partitions, 0 while the table is whole. */
 extern TessStatusCode tess_table_spill_partitions(uint64 *words, Size nwords,
@@ -1329,41 +1288,6 @@ extern TessStatusCode tess_table_spill_partitions(uint64 *words, Size nwords,
 extern TessStatusCode tess_table_spill_add_bytes(uint64 *words, Size nwords, bool shared,
 												 int64 delta, int32 partition,
 												 bool *over, TessStatus *status);
-
-/*
- * The next partition to send to disk by the weights, marked so: its
- * number into *partition, or -1 for none, and for one another participant
- * marked since it was chosen. A partition already on disk is returned
- * again when it holds the most by the weights; the caller then writes and
- * frees what it holds of it, or ends the check when it holds nothing. A
- * shared table weighs the bytes its words count against their budget, a
- * process's own spill the memory bytes it measured against limit
- * (UINT64_MAX leaves the rule of the records alone). The records of each
- * partition are the nrecords at records, those of the level total_records
- * (which a level split from a partition knows before its partitions hold
- * them), or the words' when records is NULL; evicted counts the
- * partitions the check sent so far.
- */
-extern TessStatusCode tess_table_spill_evict(uint64 *words, Size nwords, bool shared,
-											 const TessSpillWeights *weights,
-											 uint64 memory, uint64 limit,
-											 const uint64 *records, Size nrecords,
-											 uint64 total_records, uint32 evicted,
-											 int32 *partition, TessStatus *status);
-
-/*
- * Whether a partition read back splits into a level below by the next
- * bits of the hash: its size, as the node estimates it (a grouping's
- * groups with their index, a join's file), passes room of what limit
- * leaves besides used bytes, two bits are left past the bits its level's
- * partitions take, and, with a key share above 0, it holds fewer than
- * that share of its level's rows (more is one key, which no split parts).
- * room and key below zero or not finite, and bits past 32, are refused.
- */
-extern TessStatusCode tess_table_spill_splits(double room, double key, uint64 size,
-											  uint64 used, uint64 limit, uint64 rows,
-											  uint64 level_rows, uint32 bits,
-											  bool *split, TessStatus *status);
 
 /* The partitions sent to disk so far. */
 extern TessStatusCode tess_table_spill_evictions(uint64 *words, Size nwords,
@@ -1386,11 +1310,6 @@ extern TessStatusCode tess_table_spill_records(uint64 *words, Size nwords,
 											   uint64 *records,
 											   TessStatus *status);
 
-/* The partition a participant starts its rounds at, spread over them. */
-extern TessStatusCode tess_table_spill_start(uint64 *words, Size nwords,
-											 uint32 *partition,
-											 TessStatus *status);
-
 /*
  * The next file of a partition's inner or outer rows to read, each number
  * to one participant; the partitions' count stands for the outer rows of
@@ -1400,12 +1319,6 @@ extern TessStatusCode tess_table_spill_take_file(uint64 *words, Size nwords,
 												 uint32 partition, bool outer,
 												 uint32 *file,
 												 TessStatus *status);
-
-/* Take a partition whole: *taken for the one participant that did. */
-extern TessStatusCode tess_table_spill_take_alone(uint64 *words, Size nwords,
-												  uint32 partition,
-												  bool *taken,
-												  TessStatus *status);
 
 /*
  * The phases of a round over a partition on disk, in its own barrier's

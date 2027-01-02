@@ -87,8 +87,6 @@ static const Size tess_layout_table[] = {
 	[TESS_TABLE_LAYOUT_REF_SIZE] = sizeof(TessTableRef),
 	[TESS_TABLE_LAYOUT_REF_NCHUNKS_OFFSET] = offsetof(TessTableRef, nchunks),
 	[TESS_TABLE_LAYOUT_UNIT_BITS] = TESS_TABLE_UNIT_BITS,
-	[TESS_TABLE_LAYOUT_SPILL_WEIGHTS_SIZE] = sizeof(TessSpillWeights),
-	[TESS_TABLE_LAYOUT_SPILL_WEIGHTS_PER_CHECK_OFFSET] = offsetof(TessSpillWeights, per_check),
 	[TESS_TABLE_LAYOUT_CHUNK_HEADER] = TESS_TABLE_CHUNK_HEADER,
 	[TESS_TABLE_LAYOUT_RECORD_HASH_OFFSET] = TESS_TABLE_RECORD_HASH_OFFSET,
 	[TESS_TABLE_LAYOUT_RECORD_NEXT_OFFSET] = TESS_TABLE_RECORD_NEXT_OFFSET,
@@ -128,10 +126,6 @@ static const Size tess_layout_table[] = {
 	offsetof(TessTableSumArg, kind), offsetof(TessTableSumArg, column),
 	offsetof(TessTableSumArg, value_at), offsetof(TessTableSumArg, rest),
 	sizeof(TessBuildParticipant), _Alignof(TessBuildParticipant),
-	sizeof(TessSpillWeights), _Alignof(TessSpillWeights),
-	offsetof(TessSpillWeights, start), offsetof(TessSpillWeights, target),
-	offsetof(TessSpillWeights, spilled), offsetof(TessSpillWeights, reserve),
-	offsetof(TessSpillWeights, resident), offsetof(TessSpillWeights, per_check),
 };
 
 static const Size tess_layout_sort[] = {

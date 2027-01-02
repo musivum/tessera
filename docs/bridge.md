@@ -260,9 +260,10 @@ The two initializer macros fill either a version-and-size header or a
 size-only header, so each module reports the structure layout against which
 it was compiled.
 
-Version zero is an experimental development ABI, not a compatibility promise.
-The first public release will assign a stable nonzero ABI version after the
-interfaces have been reviewed together.
+Version zero is an experimental development ABI, not a compatibility promise:
+until the first public release a change may move or remove a field and leave
+the version at zero. That release will assign a stable nonzero ABI version
+after the interfaces have been reviewed together.
 
 ## Walkthrough: request, transfer, and cleanup
 
