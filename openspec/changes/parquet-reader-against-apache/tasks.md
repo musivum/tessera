@@ -54,7 +54,7 @@ interface of PostgreSQL's core, so CI runs the suites on 19 and 18.
   before, is not run: the pilot stopped it, and the maintainer decided.
   Checks: the tests of the command, which compare the side with the
   reference; a test that the entry reads what the crate's builder reads.
-- [ ] 2.7 A run: that step over the whole file, and its record beside
+- [x] 2.7 A run: that step over the whole file, and its record beside
   the pilot's.
 - [ ] 2.8 The close: the spec's change into `parquet-copy`, the answer
   into the roadmap's entry `parquet-reader-crate`, this change's own

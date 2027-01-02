@@ -7,6 +7,13 @@ Q24. The full count was worth a run below 1.00. It was not run, so this
 is no "no" by the mark, and it holds for Apple silicon, one file and one
 writer alone.
 
+With Tessera's own decoder of Snappy the order turns around, and a
+count made after the pilot shows it. Tessera's reader then takes fewer
+cycles than Apache's recipe over those three queries; and the recipe over
+Tessera's pages, decompressed by that decoder, takes 0.760 of Tessera's
+reader and 0.636 of the recipe alone. See "The recipe over Tessera's
+pages".
+
 The run is the pilot of the OpenSpec change
 `parquet-reader-against-apache`. It asks whether a program in Rust that
 has a file, a list of columns and a list of clauses gets the rows that
@@ -14,7 +21,8 @@ pass for fewer cycles from Tessera's reader than from the reader of
 Arrow arrays of Apache's crate `parquet`, set up as well as it can be.
 The mark for a "yes" was 0.90.
 
-- **Tessera** at `9e74f26a`, release build, `parquet` 60.3.0, with no
+- **Tessera** at `9e74f26a`, and at `3808028d` for the recipe over
+  Tessera's pages, release builds, `parquet` 60.3.0, with no
   PostgreSQL. The branch may move onto a later `main`, and its commits
   then have other ids there.
 - **Data**: ClickBench's `hits.parquet`, 99,997,497 rows in 226 groups,
@@ -23,14 +31,15 @@ The mark for a "yes" was 0.90.
 - **Machine**: Apple M5 Pro, 18 cores, 64 GB, macOS, on mains. Three
   other sessions of the machine agreed to the window. A fourth ran
   builds for 24 seconds within it, while the rows of Q24 were compared
-  and nothing was counted.
+  and nothing was counted. All four agreed to the later window, and none
+  ran in it.
 - **Measure**: the cycles of the process, in the program and in the
   kernel, one thread.
 
 The sides, as the command names them: A is Apache's reader, C Tessera's
 decompressing by the crate `snap`, as A does. B, Tessera's with its own
-decoder of Snappy, had its rows compared and was not counted: the gate
-judges C.
+decoder of Snappy, is what Tessera's scans run; the gate judges C, so B
+is counted after the pilot, beside D, the recipe over Tessera's pages.
 
 ## The rows
 
@@ -104,9 +113,52 @@ in Q28. Both were too kind to Tessera's reader.
   Q39, and 2 or less in Q23 and Q24.
 - **Dictionaries read where no page needs them** were not counted apart.
 
-Tessera itself pays for the second read in its scans as well. With its
-own decoder, which takes about half of `snap`'s cycles over strings, it
-should pay less than here; how much is not counted.
+## The recipe over Tessera's pages
+
+`--mixed`, the whole file, three processes a query, each in another
+order: [the ratios](mixed/readers.txt), [every
+reading](mixed/readers.json). The recipe is the one the pilot chose for
+the query, and so is the order of the clauses of B.
+
+| Query | B, G cycles | recipe | D | D/recipe | D/B | recipe/B |
+|---|---:|---:|---:|---:|---:|---:|
+| Q22 | 13.98 | 18.40 | 10.94 | 0.594 | 0.782 | 1.315 |
+| Q23 | 23.17 | 23.30 | 14.79 | 0.635 | 0.639 | 1.006 |
+| Q24 | 37.22 | 47.98 | 32.63 | 0.682 | 0.880 | 1.286 |
+| Q3 | 0.61 | 0.66 | 0.58 | 0.868 | 0.943 | 1.087 |
+| Q8 | 0.55 | 0.33 | 0.33 | 1.012 | 0.607 | 0.600 |
+| Q28 | 15.25 | 14.90 | 8.30 | 0.557 | 0.544 | 0.977 |
+| Q39 | 0.097 | 0.138 | 0.080 | 0.580 | 0.823 | 1.423 |
+| Q22 to Q24 | | | | 0.636 | 0.760 | 1.193 |
+| all seven | | | | 0.688 | 0.732 | 1.064 |
+
+The last two rows are geometric means. By the rule written before the
+count:
+
+- **The decoder stays.** D takes 0.636 of the recipe's cycles, where the
+  rule asks for 0.90, and no query more than 1.02. The nearest is Q8, a
+  third of a billion cycles, whose three ratios are 1.00 to 1.06.
+- **The recipe is worth a proposal.** D takes 0.732 of B's cycles over
+  the seven, and no query takes more.
+
+Expected was 0.70 to 0.80 of the recipe over the three queries: the
+decoder gives more. Without it the recipe would make Q22 and Q24 about
+30 per cent dearer than they are.
+
+**Memory.** Each side alone, in MB, the command's own 40 or so in the
+last two:
+
+| Query | B | recipe | D |
+|---|---:|---:|---:|
+| Q22 | 77 | 296 | 329 |
+| Q23 | 190 | 248 | 248 |
+| Q24 | 405 | 419 | 462 |
+| Q28 | 39 | 360 | 360 |
+
+The recipe keeps a clause's column for a whole group. A chunk of `URL`
+decompresses to 29 MB in the middle group and to 146 in the largest, so
+Q28, which keeps nearly all of it, holds hundreds. 18 groups of the 226
+pass 64 MB. A scan of PostgreSQL has to bound this.
 
 ## What it does not say
 
