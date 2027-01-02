@@ -185,7 +185,7 @@ pub fn load(client: &mut postgres::Client, columns: &[Column], files: &[PathBuf]
 }
 
 /// A column of a batch, as it is read.
-enum Values<'a> {
+pub enum Values<'a> {
     I8(&'a arrow_array::PrimitiveArray<Int8Type>),
     I16(&'a arrow_array::PrimitiveArray<Int16Type>),
     I32(&'a arrow_array::PrimitiveArray<Int32Type>),
@@ -203,7 +203,7 @@ enum Values<'a> {
 }
 
 impl<'a> Values<'a> {
-    fn of(array: &'a dyn Array, name: &str) -> Result<Values<'a>> {
+    pub fn of(array: &'a dyn Array, name: &str) -> Result<Values<'a>> {
         Ok(if let Some(a) = array.as_primitive_opt::<Int8Type>() {
             Values::I8(a)
         } else if let Some(a) = array.as_primitive_opt::<Int16Type>() {
@@ -238,7 +238,7 @@ impl<'a> Values<'a> {
     }
 
     /// The integer of `row`, or none for bytes.
-    fn integer(&self, row: usize) -> Option<i128> {
+    pub fn integer(&self, row: usize) -> Option<i128> {
         Some(match self {
             Values::I8(a) => a.value(row).into(),
             Values::I16(a) => a.value(row).into(),
@@ -252,7 +252,8 @@ impl<'a> Values<'a> {
         })
     }
 
-    fn bytes(&self, row: usize) -> &[u8] {
+    /// The bytes of `row`, none for an integer.
+    pub fn bytes(&self, row: usize) -> &[u8] {
         match self {
             Values::Bytes(a) => a.value(row),
             Values::LargeBytes(a) => a.value(row),

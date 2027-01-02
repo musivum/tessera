@@ -70,6 +70,9 @@ are installed.
 - `cargo clickbench decoders --file <file>`: the reader's decoder of
   Snappy against the crate `snap`'s on the file's compressed pages
   (see "Decoders"); no cluster.
+- `cargo clickbench readers --check --file <file>`: the reader against
+  the reader of Arrow arrays of the crate `parquet` (see "Readers"); no
+  cluster.
 
 `check` and `run` stop the server at the end if they started it, and
 leave it running if it ran before or with `--keep-running`. Both take
@@ -270,6 +273,24 @@ branches and branch misses (a kilobyte), and the reader's decoder over
 [pmu](https://github.com/musivum/pmu), of the tool's thread in user space;
 they need root, so the tool runs through `sudo -n`, built as yourself
 first.
+
+## Readers
+
+`cargo clickbench readers` takes the clauses and the columns of seven
+of the queries, Q3, Q8, Q22, Q23, Q24, Q28 and Q39, and has the rows
+that pass read as Arrow arrays, with no PostgreSQL and no cluster.
+`--check` compares them with a reference, which reads every column
+whole, leaves no group out and tests the clauses a row at a time:
+
+```sh
+cargo clickbench readers --check --file /data/clickbench/hits.parquet
+```
+
+It compares the count of the rows and, of each column, its values and
+its `NULL`s in their order, once for the columns the query wants and
+once with `WatchID`, which tells the rows of `hits` apart, beside them.
+Tessera's reader is checked twice: with its own decoder of Snappy, and
+with the crate `snap`'s. `--queries` names some of the seven.
 
 ## A run's directory
 

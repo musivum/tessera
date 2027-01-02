@@ -1562,6 +1562,7 @@ dependencies = [
  "arrow-array",
  "clap",
  "console",
+ "datum-arrow",
  "parquet",
  "pmu",
  "postgres",

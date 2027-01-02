@@ -12,6 +12,7 @@ anyhow.workspace = true
 arrow-array.workspace = true
 clap.workspace = true
 console.workspace = true
+datum-arrow.workspace = true
 parquet.workspace = true
 pmu.workspace = true
 postgres.workspace = true

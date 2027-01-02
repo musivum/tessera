@@ -39,7 +39,7 @@ interface of PostgreSQL's core, so CI runs the suites on 19 and 18.
   default. Checks: a test that both ways give the same values, and that
   the switch reaches the dictionaries that groups are skipped by;
   `cargo run --release -p tessera-bench -- --disasm --module parquet`.
-- [ ] 2.2 `cargo clickbench readers --check`: our reader, the plain
+- [x] 2.2 `cargo clickbench readers --check`: our reader, the plain
   reference and their comparison over the seven queries.
 - [ ] 2.3 The ways of Apache's crate, the short recipe among them, each
   checked against the reference.

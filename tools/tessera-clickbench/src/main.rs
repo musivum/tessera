@@ -8,6 +8,7 @@ mod cluster;
 mod decoders;
 mod measure;
 mod queries;
+mod readers;
 mod report;
 mod session;
 mod table;
@@ -65,6 +66,24 @@ enum Command {
     /// branch misses. The counters need root: run the built tool through
     /// sudo -n.
     Decoders(DecodersArgs),
+    /// Compare the reader with the reader of Arrow arrays of the crate
+    /// parquet, on the clauses and the columns of Q3, Q8, Q22, Q23, Q24,
+    /// Q28 and Q39 over one Parquet file, with no cluster.
+    Readers(ReadersArgs),
+}
+
+#[derive(Debug, Clone, Args)]
+struct ReadersArgs {
+    /// The Parquet file.
+    #[arg(long, value_name = "PATH")]
+    file: PathBuf,
+    /// The queries compared, as 22 or 22-24,28; by default every one.
+    #[arg(long, default_value = "all", value_parser = Selection::parse)]
+    queries: Selection,
+    /// Compare the rows each side gives with those of a reference that
+    /// reads every column whole.
+    #[arg(long, required = true)]
+    check: bool,
 }
 
 #[derive(Debug, Clone, Args)]
@@ -830,6 +849,9 @@ fn main() -> Result<()> {
             let rows = decoders::count(&columns, args.passes as usize)?;
             print!("{}", decoders::table(&columns, &rows));
         }
+        Command::Readers(args) => {
+            readers::check(&args.file, &readers::chosen(&args.queries)?)?;
+        }
         Command::Stop(args) => {
             if let Some(port) = args.attach {
                 bail!("the server on port {port} is not the tool's: stop it as it was started");
@@ -938,5 +960,21 @@ mod tests {
         assert_eq!(args.columns.len(), 8);
         assert_eq!((args.megabytes, args.passes), (128, 7));
         assert!(Cli::try_parse_from(["tessera-clickbench", "decoders"]).is_err());
+    }
+
+    #[test]
+    fn readers_take_a_file_and_the_queries_compared() {
+        let parse = |queries: &str| {
+            let args = ["tessera-clickbench", "readers", "--check", "--file", "/h"];
+            let cli = Cli::try_parse_from(args.into_iter().chain(["--queries", queries])).unwrap();
+            let Command::Readers(args) = cli.command else {
+                panic!("{cli:?}");
+            };
+            readers::chosen(&args.queries)
+                .map(|chosen| chosen.iter().map(|q| q.number).collect::<Vec<_>>())
+        };
+        assert_eq!(parse("all").unwrap(), [3, 8, 22, 23, 24, 28, 39]);
+        assert_eq!(parse("22-24,3").unwrap(), [3, 22, 23, 24]);
+        assert!(parse("4").unwrap_err().to_string().contains("Q4"));
     }
 }

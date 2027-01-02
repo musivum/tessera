@@ -1,0 +1,210 @@
+//! A small file of `hits`, its groups of each kind the readers tell apart,
+//! read by every side.
+
+use std::fs::File;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use arrow_array::{Int16Array, Int64Array, RecordBatch, StringArray, UInt16Array};
+use parquet::arrow::ArrowWriter;
+use parquet::basic::Compression;
+use parquet::file::properties::WriterProperties;
+
+use super::*;
+
+const ROWS: i64 = 30_000;
+
+/// Writes `hits`, of [`ROWS`] rows in three groups: strings wholly in a
+/// dictionary in the first, past it in the others; a `NULL` in each column
+/// but [`ROW`]; no row of Q39's site in the last group.
+fn hits(dir: &tempfile::TempDir) -> PathBuf {
+    let path = dir.path().join("hits.parquet");
+    let strings = |make: &dyn Fn(i64) -> String, null: i64| {
+        Arc::new(StringArray::from_iter(
+            (0..ROWS).map(|i| (i % 1_001 != null).then(|| make(i))),
+        )) as ArrayRef
+    };
+    let shorts = |make: &dyn Fn(i64) -> i64, null: i64| {
+        Arc::new(Int16Array::from_iter((0..ROWS).map(|i| {
+            (i % 1_003 != null).then(|| i16::try_from(make(i)).unwrap())
+        }))) as ArrayRef
+    };
+    // Past the first group each string is its own.
+    let own = |i: i64| if i < ROWS / 3 { i % 7 } else { i };
+    let batch = RecordBatch::try_from_iter_with_nullable([
+        (
+            ROW,
+            Arc::new(Int64Array::from_iter_values((0..ROWS).map(|i| i * 3))) as ArrayRef,
+            false,
+        ),
+        (
+            "Title",
+            strings(
+                &|i| match i % 11 {
+                    0 => format!("Google {}", own(i)),
+                    _ => format!("a title {}", own(i)),
+                },
+                5,
+            ),
+            true,
+        ),
+        (
+            "EventDate",
+            Arc::new(UInt16Array::from_iter((0..ROWS).map(|i| {
+                (i % 1_009 != 3).then(|| u16::try_from(15_880 + i % 45).unwrap())
+            }))),
+            true,
+        ),
+        (
+            "CounterID",
+            Arc::new(Int64Array::from_iter((0..ROWS).map(|i| {
+                (i % 1_007 != 2).then_some(if i < 20_000 && i % 3 == 0 { 62 } else { 63 })
+            }))),
+            true,
+        ),
+        (
+            "URL",
+            strings(
+                &|i| match i % 13 {
+                    0 => String::new(),
+                    1..=3 => format!("http://www.google.com/{}", own(i)),
+                    4 => format!("http://google/{}", own(i)),
+                    _ => format!("http://example.com/{}", own(i)),
+                },
+                7,
+            ),
+            true,
+        ),
+        (
+            "SearchPhrase",
+            strings(
+                &|i| {
+                    if i % 4 == 0 {
+                        format!("phrase {}", own(i))
+                    } else {
+                        String::new()
+                    }
+                },
+                9,
+            ),
+            true,
+        ),
+        (
+            "UserID",
+            Arc::new(Int64Array::from_iter_values(0..ROWS)),
+            true,
+        ),
+        ("AdvEngineID", shorts(&|i| (i % 50 == 0).into(), 1), true),
+        ("ResolutionWidth", shorts(&|i| 1_000 + i % 900, 2), true),
+        ("IsRefresh", shorts(&|i| (i % 5 == 0).into(), 3), true),
+        ("IsLink", shorts(&|i| (i % 2 == 0).into(), 4), true),
+        ("IsDownload", shorts(&|i| (i % 9 == 0).into(), 5), true),
+    ])
+    .unwrap();
+    let props = WriterProperties::builder()
+        .set_compression(Compression::SNAPPY)
+        .set_max_row_group_row_count(Some(10_000))
+        .set_data_page_size_limit(8_192)
+        .set_data_page_row_count_limit(1_500)
+        .set_dictionary_page_size_limit(16_384)
+        .set_write_batch_size(256)
+        .build();
+    let mut writer =
+        ArrowWriter::try_new(File::create(&path).unwrap(), batch.schema(), Some(props)).unwrap();
+    writer.write(&batch).unwrap();
+    writer.close().unwrap();
+    path
+}
+
+#[test]
+fn our_reader_gives_the_rows_of_the_reference() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = hits(&dir);
+    check(&path, &QUERIES.iter().collect::<Vec<_>>()).unwrap();
+    // Each query leaves some rows, and its clauses drop some.
+    for query in &QUERIES {
+        let rows = reference::read(&path, query, &[ROW.into()]).unwrap().rows;
+        assert!(rows > 0, "Q{}", query.number);
+        assert_eq!(
+            rows == ROWS.unsigned_abs(),
+            query.clauses.is_empty(),
+            "Q{}",
+            query.number
+        );
+    }
+}
+
+#[test]
+fn the_reference_passes_the_rows_of_each_clause() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = hits(&dir);
+    let count = |clauses: &'static [(&'static str, Test)]| {
+        let query = Query {
+            number: 0,
+            clauses,
+            wants: &[],
+        };
+        reference::read(&path, &query, &[ROW.into()]).unwrap().rows
+    };
+    // The rows of the file, by the rules it is written by.
+    let rows = |keep: &dyn Fn(i64) -> bool| (0..ROWS).filter(|i| keep(*i)).count() as u64;
+    let date = |i: i64| (i % 1_009 != 3).then_some(15_880 + i % 45);
+    let url = |i: i64| i % 1_001 != 7;
+    assert_eq!(
+        count(&[("CounterID", Test::Eq(62))]),
+        rows(&|i| i % 1_007 != 2 && i < 20_000 && i % 3 == 0)
+    );
+    assert_eq!(
+        count(&[("AdvEngineID", Test::Ne(0))]),
+        rows(&|i| i % 1_003 != 1 && i % 50 == 0)
+    );
+    assert_eq!(
+        count(&[("EventDate", Test::Ge(15_887))]),
+        rows(&|i| date(i).is_some_and(|d| d >= 15_887))
+    );
+    assert_eq!(
+        count(&[("EventDate", Test::Le(15_917))]),
+        rows(&|i| date(i).is_some_and(|d| d <= 15_917))
+    );
+    assert_eq!(
+        count(&[("URL", Test::NotEmpty)]),
+        rows(&|i| url(i) && i % 13 != 0)
+    );
+    assert_eq!(
+        count(&[("URL", Test::Contains("google"))]),
+        rows(&|i| url(i) && (1..=4).contains(&(i % 13)))
+    );
+    assert_eq!(
+        count(&[("URL", Test::Lacks(".google."))]),
+        rows(&|i| url(i) && !(1..=3).contains(&(i % 13)))
+    );
+}
+
+#[test]
+fn a_digest_tells_a_row_a_null_and_a_place_apart() {
+    let digest = |batches: &[Vec<Option<&str>>]| {
+        let mut digest = Digest::new(1);
+        for batch in batches {
+            digest
+                .add(
+                    &[Arc::new(StringArray::from(batch.clone())) as ArrayRef],
+                    None,
+                )
+                .unwrap();
+        }
+        digest
+    };
+    let names = ["URL".to_string()];
+    let one = digest(&[vec![Some("a"), None, Some("")]]);
+    digest(&[vec![Some("a")], vec![None, Some("")]])
+        .same(&one, &names)
+        .unwrap();
+    for other in [
+        digest(&[vec![Some("a"), None]]),
+        digest(&[vec![Some("a"), Some(""), None]]),
+        digest(&[vec![Some("a"), Some(""), Some("")]]),
+        digest(&[vec![None, Some("a"), Some("")]]),
+    ] {
+        assert!(other.same(&one, &names).is_err());
+    }
+}
