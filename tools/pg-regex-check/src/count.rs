@@ -599,7 +599,8 @@ fn first(
     let answers = &mut answers[..call.len()];
     let mut left = budget;
     let answered = meter.block(false, || {
-        Ok(form.regex.find_batch(call, scratch, answers, &mut left)?)
+        let answered = form.regex.find_batch(call, scratch, answers, &mut left)?;
+        Ok(answered.len())
     })?;
     let mut strings = [&b""[..]; BATCH];
     strings[..call.len()].copy_from_slice(call);
@@ -681,9 +682,9 @@ fn first_from(
         let part = &call[searched..end];
         let slots = &mut answers[kept..kept + part.len()];
         let answered = meter.block(false, || {
-            Ok(form
-                .regex
-                .find_batch_from(part, form.start, scratch, slots, &mut left)?)
+            let (regex, start) = (form.regex, form.start);
+            let answered = regex.find_batch_from(part, start, scratch, slots, &mut left)?;
+            Ok(answered.len())
         })?;
         let mut part_strings = [&b""[..]; BATCH];
         part_strings[..part.len()].copy_from_slice(part);
@@ -1654,7 +1655,7 @@ mod tests {
             let (done, count) = counted(|| {
                 regex.find_batch(&haystacks, &mut scratch, &mut answers, &mut { u64::MAX })
             });
-            assert_eq!(done.unwrap(), 4);
+            assert_eq!(done.unwrap().len(), 4);
             assert_eq!(meter.found, count, "{pattern:?}");
             assert!(count.steps > 0);
             matched.push(answers.map(|answer| answer.matched() == Ok(true)));

@@ -1790,6 +1790,40 @@ mod tests {
         }
     }
 
+    /// A call gives the slots of the strings it answered, the first of its
+    /// caller's, each with the string's answer, whatever the slots held:
+    /// over slots of an earlier batch, more than the strings, a whole
+    /// batch, one whose budget ends after its first string, and one over
+    /// no string; from the first character and from the second.
+    #[test]
+    fn the_slots_answered() {
+        let regex = crate::Regex::new("(a)(b*)").unwrap();
+        let earlier = regex.find(b"xxab", &mut [0], &mut { u64::MAX }).unwrap();
+        let haystacks: [&[u8]; 3] = [b"cabb", b"xa", b"c"];
+        for start in [0, 1] {
+            let found = |haystacks: &[&[u8]], budget: &mut u64| {
+                let mut answers = [earlier; 5];
+                let place = answers.as_ptr();
+                let found = regex.find_batch_from(haystacks, start, &mut [0], &mut answers, budget);
+                let found = found.unwrap();
+                assert_eq!(found.as_ptr(), place);
+                let found: Vec<_> = found.iter().map(|answer| answer.get(0)).collect();
+                assert_eq!(
+                    answers[haystacks.len()..],
+                    vec![earlier; 5 - haystacks.len()]
+                );
+                found
+            };
+            let all = [Some(1..4), Some(1..2), None];
+            assert_eq!(found(&haystacks, &mut { u64::MAX }), all);
+            let mut left = u64::MAX;
+            assert_eq!(found(&haystacks[..1], &mut left), all[..1]);
+            assert_eq!(found(&haystacks, &mut (u64::MAX - left)), all[..1]);
+            assert!(found(&haystacks, &mut 0).is_empty());
+            assert!(found(&[], &mut 0).is_empty());
+        }
+    }
+
     /// A batch whose first sixteen strings all hold the literal every
     /// match holds drops its check, and answers each later string as
     /// alone, one without the literal among them.
@@ -1927,7 +1961,7 @@ mod tests {
         let mut answers = [crate::Captures::default(); 3];
         let found =
             regex.find_batch_from(&haystacks, 1, &mut scratch, &mut answers, &mut { u64::MAX });
-        assert_eq!(found, Ok(3));
+        assert_eq!(found.map(<[_]>::len), Ok(3));
         assert_eq!(
             answers.map(|answer| answer.get(0)),
             [Some(3..3), Some(4..4), Some(1..1)]
@@ -2028,7 +2062,7 @@ mod tests {
         let found = regex.find_batch_from(haystacks, start, &mut scratch, &mut answers, &mut {
             u64::MAX
         });
-        assert_eq!(found, Ok(haystacks.len()), "{pattern:?}");
+        assert_eq!(found.map(<[_]>::len), Ok(haystacks.len()), "{pattern:?}");
         for (hay, answer) in haystacks.iter().zip(&answers) {
             let mut budget = u64::MAX;
             let mut matches = regex.matches(hay, start, &mut scratch, &mut budget);

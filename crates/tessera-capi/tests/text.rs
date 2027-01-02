@@ -1405,7 +1405,7 @@ fn first_steps(
     let mut answer = [Captures::default()];
     let mut budget = u64::MAX;
     let found = regex.find_batch_from(&[string], start, &mut scratch, &mut answer, &mut budget);
-    assert_eq!(found, Ok(1));
+    assert_eq!(found.unwrap().len(), 1);
     let searched = u64::MAX - budget;
     replacement.length(&[string], &answer, &mut budget).unwrap();
     (searched, u64::MAX - budget - searched)
@@ -3289,7 +3289,7 @@ fn work_of(regex: &Regex, replacement: &Replacement, string: &[u8], from: (usize
             let mut answer = [Captures::default()];
             let found =
                 regex.find_batch_from(&[string], start, &mut scratch, &mut answer, &mut budget);
-            assert_eq!(found, Ok(1));
+            assert_eq!(found.unwrap().len(), 1);
             answer[0]
         }
         _ => {
@@ -3785,8 +3785,11 @@ fn a_word_s_sizing_past_its_budget() {
     let haystacks = [&x[..]; 64];
     let mut searched = u64::MAX;
     assert_eq!(
-        regex.find_batch(&haystacks, &mut scratch, &mut answers, &mut searched),
-        Ok(64)
+        regex
+            .find_batch(&haystacks, &mut scratch, &mut answers, &mut searched)
+            .unwrap()
+            .len(),
+        64
     );
     let budget = (u64::MAX - searched + 1) as usize;
     let (compiled, _) = compile(br"^x{15}", tens.as_bytes());

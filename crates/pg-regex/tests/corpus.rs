@@ -99,8 +99,9 @@ fn first_from(regex: &Regex, pattern: &str, cases: &[(&String, usize)], expected
         let mut answers = vec![Captures::default(); texts.len()];
         let answered =
             regex.find_batch_from(&texts, start, &mut scratch, &mut answers, &mut { u64::MAX });
-        assert_eq!(answered, Ok(texts.len()), "{pattern:?} from {start}");
-        for ((text, captures), first) in texts.iter().zip(&answers).zip(firsts) {
+        let answered = answered.expect("a scratch area of the longest string");
+        assert_eq!(answered.len(), texts.len(), "{pattern:?} from {start}");
+        for ((text, captures), first) in texts.iter().zip(answered).zip(firsts) {
             let matched = captures.matched().expect("no string given up");
             let found = answer(matched.then(|| pieces(regex, captures)).as_deref());
             assert_eq!(found, first, "{pattern:?} on {text:?} from {start}");

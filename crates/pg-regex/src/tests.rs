@@ -1033,10 +1033,10 @@ fn calls_over(regex: &Regex, haystacks: &[&str]) -> Calls {
     };
     let mut answers = vec![Captures::default(); bytes.len()];
     let found = regex.find_batch(&bytes, &mut scratch, &mut answers, &mut { u64::MAX });
-    assert_eq!(found, Ok(bytes.len()));
+    assert_eq!(found.map(<[_]>::len), Ok(bytes.len()));
     let mut from = vec![Captures::default(); bytes.len()];
     let found = regex.find_batch_from(&bytes, 1, &mut scratch, &mut from, &mut { u64::MAX });
-    assert_eq!(found, Ok(bytes.len()));
+    assert_eq!(found.map(<[_]>::len), Ok(bytes.len()));
     let marked = Replacement::new(r"<\&>");
     bytes
         .iter()
@@ -1171,8 +1171,9 @@ fn strings_given_up_past_ascii() {
                 let answered = wide
                     .find_batch(&bytes, &mut scratch, &mut within, &mut { budget })
                     .expect("room enough");
-                assert_eq!(within[..answered], answers[..answered], "{pattern:?}");
-                assert!(answered == bytes.len() || budget < work, "{pattern:?}");
+                let count = answered.len();
+                assert_eq!(answered, &answers[..count], "{pattern:?}");
+                assert!(count == bytes.len() || budget < work, "{pattern:?}");
             }
             let marked = Replacement::new(r"<\&>");
             assert_eq!(

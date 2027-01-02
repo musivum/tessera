@@ -615,7 +615,8 @@ fn find(
     let (strings, answers) = (&mut strings[..count], &mut compiled.answers[..count]);
     let answered = compiled
         .regex
-        .find_batch(strings, scratch, answers, &mut budget)?;
+        .find_batch(strings, scratch, answers, &mut budget)?
+        .len();
     let mut length = 0;
     let outcomes = sizing(
         present & !other,
@@ -768,7 +769,9 @@ fn first_from(
         }
         let part = &mut strings[sized..end];
         let answers = &mut compiled.answers[kept..kept + part.len()];
-        let answered = regex.find_batch_from(part, start, scratch, answers, budget)?;
+        let answered = regex
+            .find_batch_from(part, start, scratch, answers, budget)?
+            .len();
         let outcome = sizing(
             left,
             part,
@@ -926,7 +929,8 @@ fn search(
     let (strings, answers) = (&mut strings[..count], &mut compiled.answers[..count]);
     let answered = compiled
         .regex
-        .find_batch(strings, scratch, answers, &mut budget)?;
+        .find_batch(strings, scratch, answers, &mut budget)?
+        .len();
     let rows = present & !other;
     let (mut left, mut given) = (rows, 0);
     for answer in &answers[..answered] {
