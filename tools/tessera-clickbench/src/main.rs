@@ -1,13 +1,14 @@
 //! `cargo clickbench`: ClickBench's 43 queries over its Parquet files,
 //! read in place, with Tessera on, Tessera off and pg_duckdb, on a
 //! PostgreSQL cluster of the tool's own. See `bench/clickbench/README.md`.
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 
 mod check;
 mod cluster;
 mod decoders;
 mod measure;
 mod queries;
+mod readers;
 mod report;
 mod session;
 mod table;
@@ -65,6 +66,49 @@ enum Command {
     /// branch misses. The counters need root: run the built tool through
     /// sudo -n.
     Decoders(DecodersArgs),
+    /// Compare the reader with the reader of Arrow arrays of the crate
+    /// parquet, on the clauses and the columns of Q3, Q8, Q22, Q23, Q24,
+    /// Q28 and Q39 over one Parquet file, with no cluster.
+    Readers(ReadersArgs),
+}
+
+#[derive(Debug, Clone, Args)]
+struct ReadersArgs {
+    /// The Parquet file.
+    #[arg(long, value_name = "PATH")]
+    file: PathBuf,
+    /// The queries compared, as 22 or 22-24,28; by default every one.
+    #[arg(long, default_value = "all", value_parser = Selection::parse)]
+    queries: Selection,
+    #[command(flatten)]
+    step: ReadersStep,
+}
+
+/// The steps of the comparison, in their order; each after the pilot takes
+/// the directory of a run before it.
+#[derive(Debug, Clone, Args)]
+#[group(required = true, multiple = false)]
+struct ReadersStep {
+    /// Compare the rows each side gives of 24 groups of the file with those
+    /// of a reference that reads every column whole.
+    #[arg(long)]
+    check: bool,
+    /// On 24 groups of the file, choose for each query the order of the
+    /// clauses and the best way of each kind of the crate's reader.
+    #[arg(long)]
+    pilot: bool,
+    /// Count what the pilot in this directory chose over the whole file,
+    /// three processes a query, and name the crate's best way.
+    #[arg(long, value_name = "PILOT")]
+    finalists: Option<PathBuf>,
+    /// Count over the whole file, by what the pilot in this directory chose,
+    /// the recipe over the pages Tessera's reader decompresses, beside the
+    /// recipe and Tessera's reader with its own decoder.
+    #[arg(long, value_name = "PILOT")]
+    mixed: Option<PathBuf>,
+    /// Do the job of one process, read from the standard input.
+    #[arg(long, hide = true)]
+    one: bool,
 }
 
 #[derive(Debug, Clone, Args)]
@@ -830,6 +874,22 @@ fn main() -> Result<()> {
             let rows = decoders::count(&columns, args.passes as usize)?;
             print!("{}", decoders::table(&columns, &rows));
         }
+        Command::Readers(args) => {
+            let file = &args.file;
+            let queries = readers::chosen(&args.queries)?;
+            let (root, runs, step) = (root(), runs_dir(), args.step);
+            if step.one {
+                readers::work(file)?;
+            } else if step.check {
+                readers::check(file, &queries)?;
+            } else if step.pilot {
+                readers::pilot(&root, &runs, file, &queries)?;
+            } else if let Some(pilot) = &step.finalists {
+                readers::finalists(&root, &runs, file, &queries, pilot)?;
+            } else if let Some(pilot) = &step.mixed {
+                readers::mixed(&root, &runs, file, &queries, pilot)?;
+            }
+        }
         Command::Stop(args) => {
             if let Some(port) = args.attach {
                 bail!("the server on port {port} is not the tool's: stop it as it was started");
@@ -938,5 +998,21 @@ mod tests {
         assert_eq!(args.columns.len(), 8);
         assert_eq!((args.megabytes, args.passes), (128, 7));
         assert!(Cli::try_parse_from(["tessera-clickbench", "decoders"]).is_err());
+    }
+
+    #[test]
+    fn readers_take_a_file_and_the_queries_compared() {
+        let parse = |queries: &str| {
+            let args = ["tessera-clickbench", "readers", "--check", "--file", "/h"];
+            let cli = Cli::try_parse_from(args.into_iter().chain(["--queries", queries])).unwrap();
+            let Command::Readers(args) = cli.command else {
+                panic!("{cli:?}");
+            };
+            readers::chosen(&args.queries)
+                .map(|chosen| chosen.iter().map(|q| q.number).collect::<Vec<_>>())
+        };
+        assert_eq!(parse("all").unwrap(), [3, 8, 22, 23, 24, 28, 39]);
+        assert_eq!(parse("22-24,3").unwrap(), [3, 22, 23, 24]);
+        assert!(parse("4").unwrap_err().to_string().contains("Q4"));
     }
 }

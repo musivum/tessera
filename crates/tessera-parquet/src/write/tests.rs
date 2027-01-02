@@ -1,11 +1,14 @@
 use std::path::{Path, PathBuf};
 
 use arrow_array::Array;
+use bytes::Bytes;
 use datum_arrow::{ReadOutput, oid};
 use parquet::basic::Type as Physical;
 use parquet::basic::{
     ColumnOrder, Compression as Codec, LogicalType, Repetition, TimeUnit as PUnit,
 };
+use parquet::file::metadata::{PageIndexPolicy, ParquetMetaDataReader};
+use parquet::file::page_index::column_index::ColumnIndexMetaData;
 use parquet::file::statistics::Statistics;
 use proptest::prelude::*;
 
@@ -701,6 +704,23 @@ fn codecs_statistics_and_dictionaries() {
         assert_eq!(stats(3).max_bytes_opt(), Some(greatest.as_slice()));
         assert_eq!(stats(3).null_count_opt(), Some(1));
         assert!(group.column(4).column_index_offset().is_some());
+        // The bounds of pages: of integers, and none of a page of NULLs.
+        let mut reader =
+            ParquetMetaDataReader::new().with_page_index_policy(PageIndexPolicy::Optional);
+        reader.try_parse(&Bytes::from(bytes)).unwrap();
+        let pages = reader.finish().unwrap().page_index_for_row_group(0);
+        let Some(ColumnIndexMetaData::INT32(integers)) = pages.column_index(4) else {
+            panic!("no bounds of the pages of integers");
+        };
+        assert_eq!(
+            (integers.min_value(0), integers.max_value(0)),
+            (Some(&1), Some(&3))
+        );
+        let Some(ColumnIndexMetaData::INT32(nulls)) = pages.column_index(0) else {
+            panic!("no index of the page of NULLs");
+        };
+        assert!(nulls.is_null_page(0));
+        assert_eq!((nulls.min_value(0), nulls.max_value(0)), (None, None));
         assert!(group.column(5).column_index_offset().is_none());
         assert!(group.column(3).column_index_offset().is_none());
         assert_eq!(stats(5).min_bytes_opt(), Some(b"x".as_slice()));

@@ -7,6 +7,16 @@ of the kernels' benchmarks of
 [`crates/tessera-capi/benches`](../../crates/tessera-capi/benches/README.md),
 with the plans of the cases the README cites, newest first:
 
+- [2027-01-02, Tessera's reader of Parquet against
+  Apache's](2027-01-02-parquet-readers/README.md): the clauses and the
+  columns of seven of ClickBench's queries over the one file of 100 M
+  rows, read as Arrow arrays with no PostgreSQL, by Tessera's reader and
+  by that of the crate `parquet` in its best way for each query; both
+  decompress by `snap`; stopped at the pilot, at 1.295 of Apache's
+  cycles over Q22, Q23 and Q24. Then a short recipe over Apache's reader
+  fed with Tessera's pages, which its own decoder of Snappy
+  decompresses: 0.732 of the cycles of Tessera's reader over the seven;
+  Apple M5 Pro.
 - [2027-01-02, a change of the crate's API,
   `pg-regex-api`](2027-01-02-pg-regex-api/README.md): sixteen cases of
   the family `regexp`, one or two a path, against their base, cycles and

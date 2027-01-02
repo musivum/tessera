@@ -1,0 +1,8 @@
+Q3: C/A 1.053, of [1.055, 1.053, 1.050]; A {"Apache":{"kind":"Whole","order":[],"before":0,"rows":8192,"dictionary":false,"policy":"Auto"}}
+Q8: C/A 1.729, of [1.702, 1.820, 1.729]; A {"Apache":{"kind":"PushCached","order":["AdvEngineID"],"before":0,"rows":8192,"dictionary":true,"policy":"Runs"}}
+Q22: C/A 1.198, of [1.201, 1.192, 1.198]; A {"Apache":{"kind":"Recipe","order":["SearchPhrase","URL"],"before":2,"rows":8192,"dictionary":true,"policy":"Auto"}}
+Q23: C/A 1.560, of [1.560, 1.557, 1.561]; A {"Apache":{"kind":"Recipe","order":["SearchPhrase","Title","URL"],"before":3,"rows":8192,"dictionary":true,"policy":"Auto"}}
+Q24: C/A 1.162, of [1.163, 1.162, 1.162]; A {"Apache":{"kind":"Recipe","order":["URL"],"before":1,"rows":8192,"dictionary":true,"policy":"Auto"}}
+Q28: C/A 1.946, of [1.946, 1.942, 1.946]; A {"Apache":{"kind":"Whole","order":["URL"],"before":0,"rows":8192,"dictionary":false,"policy":"Auto"}}
+Q39: C/A 1.124, of [1.124, 1.125, 1.121]; A {"Apache":{"kind":"Plain","order":["IsLink","IsDownload","EventDate","IsRefresh","CounterID"],"before":5,"rows":8192,"dictionary":true,"policy":"Mask"}}
+the gate: C/A is 1.295 over [22, 23, 24]: stopped at the pilot

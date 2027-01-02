@@ -70,6 +70,9 @@ are installed.
 - `cargo clickbench decoders --file <file>`: the reader's decoder of
   Snappy against the crate `snap`'s on the file's compressed pages
   (see "Decoders"); no cluster.
+- `cargo clickbench readers --file <file>`: the reader against the
+  reader of Arrow arrays of the crate `parquet`, their rows and their
+  cycles (see "Readers"); no cluster.
 
 `check` and `run` stop the server at the end if they started it, and
 leave it running if it ran before or with `--keep-running`. Both take
@@ -270,6 +273,69 @@ branches and branch misses (a kilobyte), and the reader's decoder over
 [pmu](https://github.com/musivum/pmu), of the tool's thread in user space;
 they need root, so the tool runs through `sudo -n`, built as yourself
 first.
+
+## Readers
+
+`cargo clickbench readers` takes the clauses and the columns of seven
+of the queries, Q3, Q8, Q22, Q23, Q24, Q28 and Q39, and has the rows
+that pass read as Arrow arrays, with no PostgreSQL and no cluster.
+`--check` compares them, on 24 groups of the file, with a reference,
+which reads every column whole, leaves no group out and tests the
+clauses a row at a time:
+
+```sh
+cargo clickbench readers --check --file /data/clickbench/hits.parquet
+```
+
+It compares the count of the rows and, of each column, its values and
+its `NULL`s in their order, once for the columns the query wants and
+once with `WatchID`, which tells the rows of `hits` apart, beside them.
+Tessera's reader is checked with its own decoder of Snappy and with the
+crate `snap`'s, in each order of the clauses' columns. The crate's side
+is checked in each way it can be set up: its plain reader, its push
+decoder without a cache and with one, and the short recipe of
+`tools/tessera-clickbench/src/readers/recipe.rs`, which reads each
+clause's column once by plain readers, over the crate's pages and over
+those of Tessera's reader; with the clauses in each order,
+before the read or after it; in batches of 1,024 and 8,192 rows; with
+strings through their dictionary or as views; and with the rows left as
+runs or as a mask. Nothing is counted, so the ways are checked in eight
+threads. `--queries` names some of the seven.
+
+The count goes by steps. Each keeps every reading in `readers.json` of a
+directory of its own under `target/bench-runs/`, with what it printed in
+`readers.txt`; the last two take the directory of the pilot:
+
+```sh
+cargo clickbench readers --file hits.parquet --pilot
+cargo clickbench readers --file hits.parquet --finalists <the pilot>
+cargo clickbench readers --file hits.parquet --mixed <the pilot>
+```
+
+- `--pilot` takes 24 groups of the file. It chooses for each query the
+  order of the clauses for Tessera's reader, and the best way of each
+  kind of the crate's side: the plain reader, the push decoder and the
+  recipe. It counts the ways twice: every way once, then the best three
+  of a kind and what varies of its best, compared with the reference
+  first.
+- `--finalists` compares those four, and Tessera's reader with its own
+  decoder, with the reference over the whole file, counts the four there in three processes a query, and names the best
+  of the crate's side. It prints C/A, the cycles of Tessera's reader
+  decompressing by `snap` over those of the crate's best, for each query
+  and as the geometric mean over Q22, Q23 and Q24.
+- `--mixed` counts what the decoder of Snappy gives the recipe. It
+  compares with the reference, and counts over the whole file in three
+  processes a query, Tessera's reader with its own decoder, B; the
+  recipe; and the recipe over the pages of Tessera's reader, D. It prints
+  the ratios of each query, their means, and the peak of memory of each
+  side alone.
+
+A process reads its query once by each side to warm up, then once by
+each in turn. Over all seven queries the count of `--finalists` takes
+more than five minutes, the most a run may take, so give it `--queries`
+in two parts. The measure is the cycles of the process, in the program
+and in the kernel, which macOS gives without root; other systems are
+refused. The machine has to be idle, as for every count.
 
 ## A run's directory
 

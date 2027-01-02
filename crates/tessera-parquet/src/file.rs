@@ -6,9 +6,13 @@ use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::sync::Arc;
 
+use parquet::arrow::ProjectionMask;
+use parquet::arrow::arrow_reader::{ArrowReaderMetadata, ParquetRecordBatchReader, RowSelection};
 use parquet::file::metadata::{ParquetMetaData, ParquetMetaDataReader};
+use parquet::file::reader::ChunkReader;
 
 use crate::error::{self, Error, OBJECT_NOT_IN_PREREQUISITE_STATE, Result};
+use crate::reader::SharedFile;
 
 /// What `fstat` says of a file: its size, its time of modification, its
 /// device and its inode. Two reads of a file under one identity read one
@@ -55,6 +59,7 @@ pub struct ParquetFile {
     file: Arc<fs::File>,
     identity: Identity,
     metadata: Arc<ParquetMetaData>,
+    by_snap: bool,
 }
 
 impl ParquetFile {
@@ -98,6 +103,7 @@ impl ParquetFile {
                 file: Arc::new(file),
                 identity,
                 metadata,
+                by_snap: false,
             });
         }
         let footer = ParquetMetaDataReader::new()
@@ -117,7 +123,52 @@ impl ParquetFile {
             file: Arc::new(file),
             identity,
             metadata,
+            by_snap: false,
         })
+    }
+
+    /// The same open file, whose Snappy pages, those of dictionaries among
+    /// them, the `parquet` crate decompresses by the crate `snap`, in place
+    /// of [`crate::snappy`]. The values read are the same. It is for a
+    /// count of this reader against the crate's own, which so differ in the
+    /// reader alone.
+    #[must_use]
+    pub fn decompressed_by_snap(&self) -> Self {
+        ParquetFile {
+            by_snap: true,
+            ..self.clone()
+        }
+    }
+
+    /// The file's bytes for the readers of the `parquet` crate itself, read
+    /// by the calls this crate's readers read them by.
+    pub fn chunks(&self) -> impl ChunkReader + Clone + use<> {
+        SharedFile::of(self)
+    }
+
+    /// The `parquet` crate's own reader of Arrow arrays, over the pages this
+    /// crate's readers give it, so that [`crate::snappy`] decompresses them:
+    /// of group `group` of `view`, this file's metadata, the columns of
+    /// `columns`, for the rows `rows` holds, every row where there is none,
+    /// in batches of `batch` rows.
+    ///
+    /// The crate's builder takes no pages but its own, so a caller who wants
+    /// these sets the reader up here, without the builder's filter.
+    ///
+    /// # Errors
+    ///
+    /// The crate's, for a chunk or a dictionary page it cannot read, and for
+    /// a group past the metadata's or batches of no rows. A page after them
+    /// fails the batch that needs it.
+    pub fn batches(
+        &self,
+        view: &ArrowReaderMetadata,
+        group: usize,
+        columns: &ProjectionMask,
+        rows: Option<RowSelection>,
+        batch: usize,
+    ) -> parquet::errors::Result<ParquetRecordBatchReader> {
+        crate::pages::batches(&SharedFile::of(self), view, group, columns, rows, batch)
     }
 
     /// Opens the file at `path` and checks it against the identity a scan
@@ -172,6 +223,11 @@ impl ParquetFile {
         &self.file
     }
 
+    /// Whether the `parquet` crate decompresses the file's Snappy pages.
+    pub(crate) fn by_snap(&self) -> bool {
+        self.by_snap
+    }
+
     /// The same footer over another open file, its identity that file's:
     /// for tests of reads the system fails.
     #[cfg(test)]
@@ -180,6 +236,7 @@ impl ParquetFile {
             identity: stat(&file)?,
             file: Arc::new(file),
             metadata: Arc::clone(&self.metadata),
+            by_snap: self.by_snap,
         })
     }
 

@@ -875,6 +875,13 @@ being joined and the merger's metadata and page indexes of the groups,
 which grow with the pages written, as the footer's do. The statement as
 a whole holds a group and a portion once a participant: three times the
 copy by the backend alone under the default two workers.
+The footer names the order its bounds of floats follow, the total order
+of IEEE 754, the format's newer rule and the crate's only way. In it
+`NaN` has a place, so a chunk of nothing but `NaN` has it as both
+bounds, with the count of them; beside numbers `NaN` is left out. A
+reader that does not know the order leaves such bounds unused, and skips
+less. The wrapper reads no bounds of floats.
+
 Refused: the statistics of pages for strings and `bytea`, the crate's
 default, which could keep a whole value for every page. The wrapper
 reads of a string's bounds only its emptiness, which a chunk's give, and

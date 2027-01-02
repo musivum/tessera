@@ -10,8 +10,12 @@ publish.workspace = true
 [dependencies]
 anyhow.workspace = true
 arrow-array.workspace = true
+arrow-buffer.workspace = true
+arrow-schema.workspace = true
+arrow-select.workspace = true
 clap.workspace = true
 console.workspace = true
+datum-arrow.workspace = true
 parquet.workspace = true
 pmu.workspace = true
 postgres.workspace = true
@@ -20,6 +24,9 @@ serde_json.workspace = true
 snap.workspace = true
 tessera-parquet = { path = "../../crates/tessera-parquet" }
 tessera-pgtool.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 tempfile.workspace = true

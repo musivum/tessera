@@ -1560,8 +1560,13 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "arrow-array",
+ "arrow-buffer",
+ "arrow-schema",
+ "arrow-select",
  "clap",
  "console",
+ "datum-arrow",
+ "libc",
  "parquet",
  "pmu",
  "postgres",

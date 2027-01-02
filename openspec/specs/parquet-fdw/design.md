@@ -516,7 +516,11 @@ and the next page's in one call, and the page is checked against its
 own. A header whose first fields are
 written otherwise, which no writer known does, leaves the size
 unchecked. A chunk without compression keeps the crate's page reader.
-The dictionary page read for a column's keys takes the same way.
+The dictionary page read for a column's keys takes the same way. A file
+may also be opened so that its Snappy chunks keep the crate's page
+reader, which decompresses them by the crate `snap`: a count of this
+reader against the crate's own then shows the reader alone, without its
+decoder. Tessera never opens a file so.
 
 The crate reads a page's header through the file's reader from an
 offset, and the page's data apart, by one read of its length. Its

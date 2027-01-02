@@ -595,9 +595,13 @@ is the end of the last range given.
 Every column chunk SHALL be compressed by the codec of the option
 `COMPRESSION`, and its footer SHALL give the chunk's count of `NULL`
 values and, where the chunk holds values that order, its least and
-greatest, `NaN` left out. A column of a type of fixed width SHALL also
-have them for each of its pages, in the column index of the format; a
-column of strings or of `bytea` SHALL have them for its chunks only.
+greatest, `NaN` left out unless the chunk holds nothing else. The footer
+SHALL name the order of a column of floats as the total order of IEEE
+754, and give the count of `NaN` in each of its chunks that holds a
+value. A column of a type of fixed width SHALL also have a least and a
+greatest value for each of its pages that holds a value, in the column
+index of the format; a column of strings or of `bytea` SHALL have them
+for its chunks only.
 The bounds of a string or a `bytea` may be cut to their first 64 bytes,
 as bounds that still hold, but a greatest value whose first 64 bytes
 cannot be raised to a greater bound of that length, such as bytes that
@@ -622,13 +626,17 @@ the columns were written from, which other readers use.
 #### Scenario: Codecs and statistics
 - **WHEN** the writer writes a chunk with `COMPRESSION snappy` and with
   `COMPRESSION uncompressed`, a chunk of only `NULL` values, of only
-  `NaN`, of booleans, of a `bytea` of 100 bytes all `0xFF`, of `text`
-  of 100 bytes, and a column of integers beside a column of `text`
+  `NaN`, of numbers and a `NaN`, of booleans, of a `bytea` of 100 bytes
+  all `0xFF`, of `text` of 100 bytes, and a column of integers beside a
+  column of `text`
 - **THEN** the footer gives each chunk its codec, the chunk of `NULL`s
-  no least or greatest value, the chunk of `NaN` neither, the chunk of
-  booleans no dictionary, the chunk of `bytea` its greatest value
-  whole, the long `text` its bounds cut to 64 bytes, the greatest one
-  raised, the integers a column index and the `text` none
+  no least or greatest value, for its page either, the chunk of `NaN`
+  the value `NaN` as both and the count of them, the chunk of numbers
+  and a `NaN` the bounds of its numbers, the order of both columns that
+  of IEEE 754, the chunk of booleans no dictionary, the chunk of `bytea`
+  its greatest value whole, the long `text` its bounds cut to 64 bytes,
+  the greatest one raised, the integers the bounds of their page in a
+  column index and the `text` no column index
 - **Verified by:**
   `crates/tessera-parquet/src/write/tests.rs::codecs_statistics_and_dictionaries`
 
