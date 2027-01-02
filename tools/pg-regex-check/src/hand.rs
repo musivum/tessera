@@ -436,7 +436,7 @@ pub fn case_insensitive() -> Vec<(&'static str, Vec<String>)> {
 
 /// A pattern the crate refuses without regard to case, a range beyond
 /// ASCII by its codes, most of whose characters the rows lack, as those of
-/// Tessera's step do, with its strings: PostgreSQL's answers are kept for
+/// such a caller do, with its strings: PostgreSQL's answers are kept for
 /// the change that gives their cases.
 pub const CASE_REFUSED: (&str, &[&str]) = (r"[\u0561-\u0586]", &["ա", "Ա", "և", "a"]);
 

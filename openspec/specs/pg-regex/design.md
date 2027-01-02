@@ -23,9 +23,8 @@ place; with the flag `g` it replaces every match, with a start it
 searches from a character inside the string, and with the flag `i` it
 reads the pattern without regard to case. The crate `pg-regex` gives
 PostgreSQL's answers to the same questions, fast and over many strings
-at once, with no PostgreSQL to run.
-It is a crate of the workspace meant for use outside Tessera. Its
-documentation holds the rules of its API: the forms of a pattern it
+at once, with no PostgreSQL to run. It is a crate any program can use.
+Its documentation holds the rules of its API: the forms of a pattern it
 takes, its limits, the rules of the match and of the replacement, the
 memory a call borrows from its caller and its errors; its page shows the
 whole with examples ([README](../../../crates/pg-regex/README.md)). Its
@@ -73,7 +72,7 @@ the group `b` in PostgreSQL and `bb` in Perl (see "PostgreSQL's tree").
   crate, of its tests, and of the tool that makes the files of
   PostgreSQL's answers they read (see "Tests against PostgreSQL").
 - **Answers checked against PostgreSQL itself.** The tests ask a
-  running PostgreSQL, with no code of Tessera between it and the crate.
+  running PostgreSQL, with no code of a caller between it and the crate.
   The cost: a tool that drives a server, files of its answers kept in
   the repository, and jobs of CI on PostgreSQL 18, 19 and master.
 - **Fast over many strings.** A compiled pattern serves a batch of
@@ -104,9 +103,9 @@ the group `b` in PostgreSQL and `bb` in Perl (see "PostgreSQL's tree").
   string a call does not finish taken again from its start.
 - **Free of Tessera and of PostgreSQL.** The crate builds and packs by
   itself, with the two dependencies its contract allows and no unsafe
-  code ([contract.md](contract.md)). The cost: what a caller such as
-  Tessera needs around it, a cache of compiled patterns or a C API,
-  lives in the caller.
+  code ([contract.md](contract.md)). The cost: what a caller needs
+  around it, a cache of compiled patterns or a C API, lives in the
+  caller.
 - **PostgreSQL's answers without regard to case under any collation.**
   The crate folds a pattern by the cases its caller gives, as
   PostgreSQL folds it by its collation's. The cost: a caller builds the
@@ -218,15 +217,15 @@ inside the string, each the same search of the match from there (see
 
 ## A crate of its own
 
-The engine is a crate of its own rather than a module of Tessera's
-kernels. Its answers are checked against PostgreSQL directly, with no
-node, expression or batch of Tessera between them, so a difference is
-the engine's. It can grow forms without a change of Tessera, and other
-programs can use it.
+The engine is a crate of its own rather than a module of a database's
+executor. Its answers are checked against PostgreSQL directly, with no
+node, expression or batch of a caller between them, so a difference is
+the engine's. It can grow forms without a change of its callers, and any
+program can use it.
 
-Refused: the engine inside `tessera-kernels`. Its tests would run
-through the kernels' interfaces, and a crate that others can use is
-worth the boundary.
+Refused: the engine inside the caller it was first written for. Its
+tests would run through that caller's interfaces, and a crate that
+others can use is worth the boundary.
 
 ## Automata of regex-automata
 
@@ -534,7 +533,7 @@ The limits keep compiling small, fast and shallow:
   own: the recursion that builds the tree then holds pointers at each
   level. Held in its frames, the automata took some 18 KB of the stack
   a level in a release build, and 32 groups 16 deep, compiled and
-  called through Tessera's entry points in a release build, took some
+  called through a C API over the crate in a release build, took some
   1.5 MiB, past the daylight a database keeps below its own check of
   the stack.
 
@@ -1725,11 +1724,11 @@ needs no more budget than its sizing took.
 ## Calls over a batch, without memory
 
 A compiled pattern matches many strings in one call,
-[`Regex::find_batch`](../../../crates/pg-regex/src/lib.rs). Its
-answers go to slots the caller gives, which the replacement then reads.
-A call per string would cost little more, as a walk needs no setup but
-its start state. The batch is the shape of the caller, Tessera's
-batches of rows, and lets one scratch area serve a whole batch.
+[`Regex::find_batch`](../../../crates/pg-regex/src/lib.rs). Its answers
+go to slots the caller gives, which the replacement then reads. A call
+per string would cost little more, as a walk needs no setup but its
+start state. The batch is the shape of a caller that works on batches of
+rows, and lets one scratch area serve a whole batch.
 
 The scratch area, which
 [`Regex::scratch_words`](../../../crates/pg-regex/src/lib.rs) sizes for
@@ -2377,48 +2376,47 @@ right by definition.
    limit, or one of the list that must be taken, must compile in both.
 3. **The model.** It is a reference in the tests, written apart from
    the crate's tree, automata and division. It builds PostgreSQL's tree
-   from the parsed pattern by code of its own. It decides whether a
-   part matches a piece by a table of every part and every piece. It
-   divides by trying every `m` of every concatenation: PostgreSQL's rule
-   written as plainly as it can be. For a pattern compiled without its
-   groups it decides a test and gives the match's bounds by the same
-   table, from the parsed pattern read so. Every match is PostgreSQL's
-   loop over its match from a place, `^` at the string's start, and the
-   string with every match replaced is built from them. It shares only
-   the parser with the crate, as the contract's rule "A reference apart
-   from the engine" asks, and is itself checked against the corpus.
-   Property tests compare the crate with it on patterns and strings
-   drawn past the small worlds, long strings over few letters among
-   them, where the divisions run past their budget, and ranges beyond
-   ASCII and characters by their codes among the atoms; and the reading
-   without regard to case, both ways, for the first match and every
-   match, by tables drawn from those of `C`, of Unicode's simple
-   mappings over the letters of the worlds of case and of a Turkish
-   `i`, over strings with capitals. The rows of such a table are of the
-   characters a caller gathers with no parse of the pattern, as
-   Tessera's step does (`folded` in the model). No atom drawn so writes a
-   character beyond ASCII by its code, so no row is lacking, and a
-   refusal of a form fails the test. And patterns with classes, both
-   ways, with regard to case and without it, by the classes of `C` and
-   by classes drawn as ranges over the characters of the drawn strings.
-   The model reads a constraint as the empty piece at each boundary of
-   characters where it holds in the whole string, a character of a word
-   being an ASCII letter, a digit or `_`; its places are boundaries of
-   characters, so it never matches inside one. It gives up no string,
-   so the tests judge a string with a byte past ASCII, by classes of
-   words past ASCII, by the rule of the strings given up alone: given
-   up, or answered with no match; every string of ASCII alone is
-   compared with the model. The property tests draw anchors and bounds
-   as parts of their own, never quantified, in groups that may be,
-   both ways, with regard to case and without it, for the first match,
-   the first match from a start and every match, over strings of ASCII
-   letters, digits, `_`, spaces and characters of two to four bytes, by
-   the classes of `C`, by drawn classes whose `alnum` holds characters
-   past ASCII and by an `alnum` given over ASCII alone.
-   It is compiled for
-   the unit tests and under the feature `model`, off by default and
-   outside the public API, which the fuzz target turns on. The mutants
-   leave it out, as an oracle is not the code under test.
+   from the parsed pattern by code of its own. It decides whether a part
+   matches a piece by a table of every part and every piece. It divides
+   by trying every `m` of every concatenation: PostgreSQL's rule written
+   as plainly as it can be. For a pattern compiled without its groups it
+   decides a test and gives the match's bounds by the same table, from
+   the parsed pattern read so. Every match is PostgreSQL's loop over its
+   match from a place, `^` at the string's start, and the string with
+   every match replaced is built from them. It shares only the parser
+   with the crate, as the contract's rule "A reference apart from the
+   engine" asks, and is itself checked against the corpus. Property
+   tests compare the crate with it on patterns and strings drawn past
+   the small worlds, long strings over few letters among them, where the
+   divisions run past their budget, and ranges beyond ASCII and
+   characters by their codes among the atoms; and the reading without
+   regard to case, both ways, for the first match and every match, by
+   tables drawn from those of `C`, of Unicode's simple mappings over the
+   letters of the worlds of case and of a Turkish `i`, over strings with
+   capitals. The rows of such a table are of the characters a caller
+   gathers with no parse of the pattern (`folded` in the model). No atom
+   drawn so writes a character beyond ASCII by its code, so no row is
+   lacking, and a refusal of a form fails the test. And patterns with
+   classes, both ways, with regard to case and without it, by the
+   classes of `C` and by classes drawn as ranges over the characters of
+   the drawn strings. The model reads a constraint as the empty piece at
+   each boundary of characters where it holds in the whole string, a
+   character of a word being an ASCII letter, a digit or `_`; its places
+   are boundaries of characters, so it never matches inside one. It
+   gives up no string, so the tests judge a string with a byte past
+   ASCII, by classes of words past ASCII, by the rule of the strings
+   given up alone: given up, or answered with no match; every string of
+   ASCII alone is compared with the model. The property tests draw
+   anchors and bounds as parts of their own, never quantified, in groups
+   that may be, both ways, with regard to case and without it, for the
+   first match, the first match from a start and every match, over
+   strings of ASCII letters, digits, `_`, spaces and characters of two
+   to four bytes, by the classes of `C`, by drawn classes whose `alnum`
+   holds characters past ASCII and by an `alnum` given over ASCII alone.
+   It is compiled for the unit tests and under the feature `model`, off
+   by default and outside the public API, which the fuzz target turns
+   on. The mutants leave it out, as an oracle is not the code under
+   test.
 4. **Fuzzing.** A fuzz target compiles any text as a pattern, with
    its groups and without them, each of four readings: with no class
    given and with regard to case, by the classes of `C`, by them and the
@@ -2471,8 +2469,8 @@ right by definition.
 `tools/pg-regex-check`, not published, has five commands. `corpus`
 writes the files of answers. `compare` compares the crate with a running
 server. `cases` writes to a file the cases of the characters of given
-patterns and of ASCII, those of their ranges among them as Tessera's
-step gathers them, under a named collation, by the probe of the corpus
+patterns and of ASCII, those of their ranges among them as a caller
+gathers them, under a named collation, by the probe of the corpus
 against a running server, for a count over strings no server sees.
 `count` counts the cycles and instructions a byte of a batch call, over
 the strings of a column of a Parquet file or of a file of lines. It
@@ -2496,8 +2494,8 @@ so, from PostgreSQL master.
 The table `cases` writes must be complete, not complete among some
 strings: a pattern `é` under `pg_c_utf8` needs `É` though no string of
 ASCII asks about it. So for each character `c` it probes the candidates
-`c`, the characters of `lower(c)`, `upper(c)` and `initcap(c)` under
-the collation, and the 127 of ASCII. It takes only the collations whose
+`c`, the characters of `lower(c)`, `upper(c)` and `initcap(c)` under the
+collation, and the 127 of ASCII. It takes only the collations whose
 engine's mapping lies among them: those of the C character type, whose
 mapping is ASCII's; the builtin provider, whose `lower`, `upper` and
 `initcap` of `C.UTF-8` are the simple mappings the engine uses, and
@@ -2508,38 +2506,36 @@ root, `und-x-icu`, whose full mappings are Unicode's; and libc, whose
 calls. It refuses every collation of ICU but the root, whose tailored
 full mappings may leave the simple one out. `compare` checks the table
 before its draws, on each release CI runs: the row of `ᾳ` under
-`und-x-icu` and `pg_unicode_fast`, which only `initcap` brings among
-the candidates, and, under the corpus's three collations, the rows of
-the characters of the worlds of case against the cases the corpus
-derives. A count of the first match from the string's start is
-also split by the match: the strings are divided by the answer of
-`find_batch` first, then each part is counted apart, which bounds from
-above what a call that answers only whether a string matches could
-save. Built with its feature `steps`, the tool's `count --steps` gives
-the crate's own count of steps instead, which needs no counters, of a
-filter's match alone too. That build refuses to count cycles, as
-counting steps costs time. `--compile` counts the compiling of each
-pattern, with its groups or, with `--filter`, without them, taken or
-refused, with the memory a pattern taken holds; with `--classes`, a
-caller's first try with no class given before it. `--every`
-counts every match of each string from `--start`, by the two passes of
-`replace_every`, one that sizes each result and one that writes it, and
-`--start` alone the first match from a start by `find_batch_from`;
-neither count is split by the match, as a string's answer depends on
-its start. `--budget` gives each call over a
-batch of 64 strings, and each pass, a budget of the crate's steps, and
-calls again as a caller in a database would: from the first string a
-call did not finish, and a string that a whole budget does not finish
-alone given up. Every count says how many strings were given up and
-how many calls a batch took: by the first match, those given up past
-ASCII, as a first match never passes its string's own budget; by every
-match, those past their own budget or past ASCII together, as the one
-error tells them no further. The first match packs the answers it keeps
-before it sizes them, as Tessera's entry points do. With `--classes`, a
-pattern whose bounds alone read `alnum` gets that class over ASCII
-alone, by `Classes::with_ascii`, as Tessera gives it. `--copy` counts
-the zeroing of a buffer allocated anew and the copy of as many bytes
-into it, with their times.
+`und-x-icu` and `pg_unicode_fast`, which only `initcap` brings among the
+candidates, and, under the corpus's three collations, the rows of the
+characters of the worlds of case against the cases the corpus derives. A
+count of the first match from the string's start is also split by the
+match: the strings are divided by the answer of `find_batch` first, then
+each part is counted apart, which bounds from above what a call that
+answers only whether a string matches could save. Built with its feature
+`steps`, the tool's `count --steps` gives the crate's own count of steps
+instead, which needs no counters, of a filter's match alone too. That
+build refuses to count cycles, as counting steps costs time. `--compile`
+counts the compiling of each pattern, with its groups or, with
+`--filter`, without them, taken or refused, with the memory a pattern
+taken holds; with `--classes`, a caller's first try with no class given
+before it. `--every` counts every match of each string from `--start`,
+by the two passes of `replace_every`, one that sizes each result and one
+that writes it, and `--start` alone the first match from a start by
+`find_batch_from`; neither count is split by the match, as a string's
+answer depends on its start. `--budget` gives each call over a batch of
+64 strings, and each pass, a budget of the crate's steps, and calls
+again as a caller in a database would: from the first string a call did
+not finish, and a string that a whole budget does not finish alone given
+up. Every count says how many strings were given up and how many calls a
+batch took: by the first match, those given up past ASCII, as a first
+match never passes its string's own budget; by every match, those past
+their own budget or past ASCII together, as the one error tells them no
+further. The first match packs the answers it keeps before it sizes
+them, as a caller may. With `--classes`, a pattern whose bounds alone
+read `alnum` gets that class over ASCII alone, by `Classes::with_ascii`,
+as a caller may give it. `--copy` counts the zeroing of a buffer
+allocated anew and the copy of as many bytes into it, with their times.
 
 The tool counted the match and the replacement by `\1` of batches of 64
 strings, over a million values of `Referer` on an Apple M5 Pro, the

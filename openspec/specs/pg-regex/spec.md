@@ -60,10 +60,10 @@ holds their rules and limits, and
 
 ### Requirement: A crate of its own
 The engine SHALL be the Rust crate
-[`pg-regex`](../../../crates/pg-regex/src/lib.rs), which needs no crate
-of Tessera and no code of PostgreSQL, and which SHALL build, pass its
-tests and pack by itself; its contract holds the rules of its
-dependencies and of unsafe code.
+[`pg-regex`](../../../crates/pg-regex/src/lib.rs), which needs no code
+of its callers or of PostgreSQL, and which SHALL build, pass its tests
+and pack by itself; its contract holds the rules of its dependencies and
+of unsafe code.
 
 #### Scenario: The crate packs alone
 - **WHEN** the crate is packed, as for publishing

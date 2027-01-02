@@ -21,10 +21,9 @@ use pg_regex::{Captures, Cases, Class, Classes, Options, RefusalKind, Regex, Rep
 /// on, the crate promises no bound, and its dependencies are unoptimized
 /// when it is tested alone: the shapes run on 1 MiB, at least one and a
 /// half times the most they took with nothing optimized, and the test
-/// checks that they compile and are called there, not a bound. The bound
-/// of Tessera's debug kernels, built by the workspace's dev profile with
-/// the automata crates optimized, is held by the test of the stack of
-/// `tessera-capi`.
+/// checks that they compile and are called there, not a bound. A caller
+/// whose debug build needs one optimizes the automata crates there and
+/// tests the bound itself.
 const THREAD: usize = if cfg!(debug_assertions) {
     1 << 20
 } else {
