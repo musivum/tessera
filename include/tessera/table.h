@@ -1421,8 +1421,11 @@ extern TessStatusCode tess_table_spill_take_alone(uint64 *words, Size nwords,
 #define TESS_ROUND_FREE			4
 
 /*
- * A round participant's next action, as tess_build_step for a build; an
- * attach past TESS_ROUND_FREE is refused.
+ * A round participant's next action (a TessBuildAction) after the previous
+ * one is done: reply is the phase BarrierAttach returned, or 1 if
+ * BarrierArriveAndWait elected the participant or BarrierArriveAndDetach
+ * found it the last, else 0. An attach past TESS_ROUND_FREE, or a
+ * participant in a state no step makes, is refused.
  */
 extern TessStatusCode tess_round_step(TessBuildParticipant *participant,
 									  uint32 reply, uint32 *action,

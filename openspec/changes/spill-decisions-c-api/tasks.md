@@ -25,7 +25,7 @@ The checks a task names:
       file takes `relspill`'s constant of the trailer's mark. The
       scenario "The words through C" of this change names its tests.
       Check: "Rust"; "Specs"
-- [ ] 2.2 The two rules told in `tessera/spill.h`, to which the three
+- [x] 2.2 The two rules told in `tessera/spill.h`, to which the three
       structs of parameters refer, and a text of its own for
       `tess_round_step`. Check: "Suites"
 - [ ] 2.3 The six calls and `TessSpillWeights` leave the headers, the

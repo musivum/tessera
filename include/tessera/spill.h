@@ -739,6 +739,52 @@ typedef enum TessSpillSetLayout
 extern Size tess_spill_set_layout(TessSpillSetLayout what);
 
 /*
+ * The two rules of a table that outgrows its memory, by which the machines
+ * below decide for a join, for a grouping and for a table several processes
+ * build. Their weights are fields of each machine's parameters; a rule goes
+ * without the weights its machine has no field for.
+ *
+ * Which partition goes to disk. A check sends its first partition when the
+ * memory passes start of the limit, and each one after it while the memory
+ * still passes target of it. The memory is what the event of a join or a
+ * grouping reports, and the limit that of its parameters; of a table several
+ * processes build, it is the bytes its spill words count
+ * (tess_table_spill_add_bytes), and the limit is their budget. A join adds,
+ * for each partition on disk, tail of what a partition's outer rows keep in
+ * memory. At the end of its inner rows a join counts that addition alone,
+ * against a limit of 2^64 - 1, which passes only a share of 0 or next to it.
+ * The partition sent holds the most bytes in memory, at least one, where the
+ * bytes of a partition already on disk count spilled times: with 0 none of
+ * them is sent again. A check that finds it marked by another participant
+ * since sends none.
+ *
+ * The node writes and frees all it holds of a partition sent again. In a join
+ * and a build the event after it has flag 1 when that freed memory; after the
+ * first sending of a partition the flag is 1. A 0 ends the check: the rule
+ * would choose the same partition without end.
+ *
+ * When no partition of a join goes by the memory, some are on disk and those
+ * in memory hold records, but fewer than resident of all, the lowest of them
+ * goes, and so the others in turn until those left hold none. A check of a
+ * participant of a build sends at most per_check partitions, 0 for any
+ * number.
+ *
+ * When a partition read back splits into a level below, by the next bits of
+ * the hash. Its size passes split_room of what the limit leaves besides the
+ * memory in use. Of a join the size is the bytes its inner rows on disk take
+ * read back (TessJoinHost's disk), and the memory in use that of its event
+ * and a chunk of outer rows with its values, outer_len bytes each. Of a
+ * grouping the size is the groups its event estimates, each with its share of
+ * an index, and a chunk, and the memory in use the bytes of the other
+ * partitions in memory, the event's others. The plan of its level leaves room
+ * for one below (deeper), and two bits of the hash at least are left. And,
+ * with split_key above 0, the partition holds fewer than that share of its
+ * level's rows: with more it is likely one key, which no split parts.
+ *
+ * The call that makes a machine refuses a weight below zero or not finite.
+ */
+
+/*
  * The machine of a join's spill (relspill's join): the protocol of a
  * table that outgrows its memory, which the join steps with what it saw
  * and which answers with what the join does next. A machine is plain
@@ -762,10 +808,9 @@ typedef struct TessJoinMachine
  * reference (1) or not (0), whether the join gives out the inner rows
  * without a pair (1, RIGHT and FULL) or not (0), whether it gives out the
  * outer rows without a pair (1, LEFT, FULL and ANTI) or not (0), a spare
- * word of 0, the bytes of a file's buffer, the weights of the rule that sends partitions to disk
- * (TessSpillWeights), with the share of the outer tail of a partition on
- * disk counted in reserve, and those of the rule that splits a partition
- * into a level below (tess_table_spill_splits).
+ * word of 0, the bytes of a file's buffer, and the weights of the two rules
+ * above: start to tail of the one that sends partitions to disk, split_room
+ * and split_key of the one that splits a partition.
  */
 typedef struct TessJoinParams
 {
@@ -839,7 +884,7 @@ typedef enum TessJoinEventKind
 	TESS_JOIN_GROWN = 4,
 	/*
 	 * The partition of the last TESS_JOIN_DEMOTE or TESS_JOIN_EVICT went
-	 * to disk: flag 1 when that freed memory; the memory now.
+	 * to disk: flag 0 when the second freed nothing, else 1; the memory now.
 	 */
 	TESS_JOIN_SENT = 5,
 	/* The inner rows are read. */
@@ -1042,9 +1087,9 @@ typedef struct TessGroupMachine
  * What every level of a grouping's spill shares: the memory limit, every
  * level's; the shape of its levels; the bytes a group takes merged, its
  * record and its share of an index; the eighths of the limit past which
- * the table is full (limit / 8 * fill bytes); the weights of the rule that
- * sends partitions to disk; and the share of what the limit leaves a
- * partition must pass to split.
+ * the table is full (limit / 8 * fill bytes); and the weights of the two
+ * rules above: start, target and spilled of the one that sends partitions to
+ * disk, split_room of the one that splits a partition.
  */
 typedef struct TessGroupParams
 {
@@ -1475,13 +1520,12 @@ typedef struct TessSharedBuildMachine
 } TessSharedBuildMachine;
 
 /*
- * What every participant of a build shares: the weights of the rule that
- * sends the table's partitions to disk (as TessSpillWeights's); the bytes
- * one participant may take, which a partition on disk joined together
- * must fit with its index, and the most blocks it may have; the most
- * partitions one check sends (0 for any); and preserve 1 when the join
- * keeps its inner rows without a pair, so that a partition with no outer
- * rows is joined still, else 0.
+ * What every participant of a build shares: start, target and spilled, the
+ * weights of the rule above that sends the table's partitions to disk; the
+ * bytes one participant may take, which a partition on disk joined together
+ * must fit with its index, and the most blocks it may have; per_check of
+ * that rule; and preserve 1 when the join keeps its inner rows without a
+ * pair, so that a partition with no outer rows is joined still, else 0.
  */
 typedef struct TessSharedBuildParams
 {
@@ -1522,7 +1566,10 @@ typedef enum TessSharedBuildEventKind
 	TESS_SHARED_LEFT = 4,
 	/* A batch went in; flag 1 when this participant's count passed the budget. */
 	TESS_SHARED_BATCH = 5,
-	/* The partition of the last TESS_SHARED_SEND went; flag 1 when bytes were freed. */
+	/*
+	 * The partition of the last TESS_SHARED_SEND went: flag 0 when it was
+	 * sent before and freed nothing here, else 1.
+	 */
 	TESS_SHARED_SENT = 6,
 	/*
 	 * The level of the last TESS_SHARED_SPLIT is planned, of value
