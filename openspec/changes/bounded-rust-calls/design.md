@@ -375,13 +375,12 @@ whole as the code changes.
   checks at every call. Over a table of 2 GB whose every record is
   marked, a call waits 4.3 million cycles, 6.3 at the most of ten,
   1 to 1.6 ms: under a sixth of the threshold.
-- **A10. A few words for each partition of a level of a spill**, at
-  most 65,536 partitions (`MAX_PARTITIONS` of `relhash`): the eviction
-  and the start of a shared spill's words (`tess_table_spill_evict`,
-  `tess_table_spill_init`); the finish of a spill's set
-  (`tess_spill_set_finish`), which checks every list at each step; the
-  check of every partition's chunk when a partitioned table gains rows
-  or splits (`tess_table_append_partitioned_columns`,
+- **A10. A few words for each partition of a level of a spill**, at most
+  65,536 partitions (`MAX_PARTITIONS` of `relhash`): the clearing of a
+  shared spill's words (`tess_table_spill_init`); the finish of a
+  spill's set (`tess_spill_set_finish`), which checks every list at each
+  step; the check of every partition's chunk when a partitioned table
+  gains rows or splits (`tess_table_append_partitioned_columns`,
   `tess_table_find_or_insert_partitioned`, `tess_table_split`,
   `tess_spill_columns_append_partitioned`); and the steps of the
   machines of a spill, which clear, weigh, choose and walk the
@@ -390,11 +389,11 @@ whole as the code changes.
   the sums and the bookkeeping of the partitions' words of a grouping's
   and a join's spill (`nodes/agg_spill.c`, `nodes/hashjoin_spill.c`,
   `nodes/hashjoin_shared.c`) and the lists a spill's set writes last
-  (`runtime/spill.c`), which the review of every loop lists. The
-  limit bounds them: the words of the partitions lie next to each other,
-  a few to a line of the caches, so even with a miss of the caches at
-  every line, 65,536 partitions stay under 10 million cycles, a quarter
-  of the threshold, and they need no measurement.
+  (`runtime/spill.c`), which the review of every loop lists. The limit
+  bounds them: the words of the partitions lie next to each other, a few
+  to a line of the caches, so even with a miss of the caches at every
+  line, 65,536 partitions stay under 10 million cycles, a quarter of the
+  threshold, and they need no measurement.
 
 The threshold settled A9 by its count: had it been long, it would
 have become a cut region, a call in pieces with a fixed count of

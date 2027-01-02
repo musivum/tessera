@@ -5249,15 +5249,24 @@ becomes an entry, joins one, or is dropped.
   many patterns in turns shows the cost.
 - **Entry points of the spill that no node calls**
   (`sanitizer-reach`). `tess_spill_pack`, `tess_spill_unpack`,
-  `tess_spill_columns_pack` and `tess_spill_columns_unpack` are
-  required in the runtime's table of kernels by `tess_spill_create`,
-  yet no C calls them: the spill set packs its chunks inside
-  `relspill`. `tess_table_spill_evict` only the test module of tables
-  calls, with no records; the nodes evict through
-  `tess_table_spill_evictions`. No run of the sanitizers reaches them,
-  and `.github/sanitizer-sites.txt` lists them for that. Suggested:
-  drop them and the requirement, or the tests' calls with them, unless
-  a caller is meant to come.
+  `tess_spill_columns_pack` and `tess_spill_columns_unpack` no C calls:
+  the spill set packs its chunks inside `relspill`, and only Rust tests
+  check the formats through them. The bridge requires every operation of
+  a table of kernels, and `tess_spill_create` names `tess_spill_unpack`
+  among those it needs. No run of the sanitizers reaches the four, and
+  `.github/sanitizer-sites.txt` lists them for that.
+  `tess_table_spill_evictions`, a read of one word, no C calls either.
+  Suggested: drop them, and the tests' calls with them, unless a caller
+  is meant to come.
+- **Two scenarios of the spill say more than their tests show**
+  (`spill-decisions-c-api`), both of `hash-table` and run by the suite
+  `join`. "A partition chosen again under a join" promises that the join
+  frees what it holds of the partition; the test shows that the query
+  ends and returns the core's rows. "A stop through C and under a node"
+  has a worker stop at the `LIMIT` while it probes; the test shows a
+  plan under `Gather` and no row without a pair, but not that a worker
+  stopped there. Suggested: an injection point at each place, which the
+  suite counts, or the words narrowed to what SQL shows.
 
 - **PostgreSQL 19rc2 from a tarball fails two suites**
   (`regexp-replace-forms`). On the bench cluster's build of

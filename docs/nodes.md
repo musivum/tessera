@@ -2230,7 +2230,7 @@ and otherwise probes the same table with the rescanned outer child.
 With a shared table the node keeps, in its chunk of the query's DSM, the
 build's `Barrier`, the build's counters and the table's index, chunk
 directory and lists in the query's dynamic shared memory, and steps its
-participant through the phases of `tess_build_step` (see
+participant through the phases of `tess_shared_build_step` (see
 [hash-table](../openspec/specs/hash-table/design.md)): every participant
 appends the inner batches its partial scan hands it to chunks of its own
 in dynamic shared memory, each numbered by `tess_build_take_chunk` and
@@ -2292,12 +2292,13 @@ and only the last one to leave returns the records without a mark, then
 frees the table, the free it owes done at its next leave; the others'
 marks are complete once they detached. A participant that leaves while
 it probes, a worker that stops at the core's `Gather` under a `LIMIT`,
-marks the table's stop word first (`tess_build_stop`), and the last one
-then returns no record without a mark, whose pairs may lie in the rows
-left unprobed, as the core's Parallel Hash Right Join skips its
-unmatched rows then. The partitions on disk of a
-shared table that one participant joins alone are its own tables, as a
-serial join's. A rescan that keeps the table clears the marks.
+marks the table's stop word first (`tess_shared_build_stop`, or
+`tess_build_stop` in a round), and the last one then returns no record
+without a mark, whose pairs may lie in the rows left unprobed, as the
+core's Parallel Hash Right Join skips its unmatched rows then. The
+partitions on disk of a shared table that one participant joins alone
+are its own tables, as a serial join's. A rescan that keeps the table
+clears the marks.
 
 A right anti join, the core's plan of `NOT EXISTS` that builds the side
 it keeps, runs as a right join whose pairs only mark their records: none

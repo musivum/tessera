@@ -62,7 +62,7 @@ x86-64, where they have not been measured yet.
   in pieces. The price is a copy at each split, and parameters that
   each node must set.
 - **Steps that never wait** (question 2). A participant of a shared
-  build is a small state machine of the table's C API. Each call
+  build is a small state machine behind the C API. Each call
   returns the next action, such as build, wait, link or probe; the node
   does it, waits included, and passes what the wait returned to the
   next call. What the participants decide together, the split, the
@@ -630,50 +630,58 @@ a PostgreSQL error, and the error jumps out of the function with
 `longjmp`. A jump over the frames of Rust functions is undefined
 behavior in Rust.
 
-So the table's C API holds the order, and the node does the waits. A
-participant is a small state machine, `TessBuildParticipant`, that
-never waits itself. Each call of `tess_build_step` takes what the last
-action returned, the **reply**, and gives the next action; the node
-does the action and calls again:
+So the C API holds the order, and the node does the waits. A
+participant is a small state machine, `TessSharedBuildMachine` of
+`tessera/spill.h`, that never waits itself. Each call of
+`tess_shared_build_step` takes an **event**, what the last action gave,
+and returns the next action; the node does the action and calls again:
 
 ```c
-TessBuildParticipant participant = {0};
-uint32  reply = 0;
+TessSharedBuildEvent event = {.kind = TESS_SHARED_DONE};
 
+tess_shared_build_init(&machine, &params, &status);
 for (;;)
 {
-    uint32  action;
+    TessSharedBuildAction action;
 
-    tess_build_step(&participant, counters, reply, &action, &status);
-    reply = 0;
-    switch (action)
+    tess_shared_build_step(&machine, &host, &event, &action, &status);
+    event = (TessSharedBuildEvent) {.kind = TESS_SHARED_DONE};
+    switch (action.kind)
     {
-        case TESS_BUILD_ATTACH:
-            reply = BarrierAttach(&build);              /* the phase */
+        case TESS_SHARED_ATTACH:
+            event.kind = TESS_SHARED_ATTACHED;
+            event.value = BarrierAttach(&build);            /* the phase */
             break;
-        case TESS_BUILD_ARRIVE_AND_WAIT:
-            reply = BarrierArriveAndWait(&build, 0);    /* elected? */
+        case TESS_SHARED_ARRIVE_AND_WAIT:
+            event.kind = TESS_SHARED_ARRIVED;
+            event.flag = BarrierArriveAndWait(&build, 0);   /* elected? */
             break;
-        case TESS_BUILD_DO_BUILD:
-            /* append this participant's share; report it */
+        case TESS_SHARED_BUILD:
+            /* append this participant's share, a step after each batch */
             break;
-        /* ... FLUSH, SIZE, LINK and OUTER the same way ... */
-        case TESS_BUILD_DO_PROBE:
+        /* ... the flush, SIZE, LINK, OUTER and the spill likewise ... */
+        case TESS_SHARED_DETACH:
+            BarrierDetach(&build);      /* came after the last one left */
+            break;
+        case TESS_SHARED_FINISHED:
+            return;     /* nothing is left to probe */
+        case TESS_SHARED_PROBE:
             return;     /* probe; leave through the same steps */
     }
 }
 ```
 
-The participant is three words of 4 bytes that the node keeps: the
-phase it is in, where it stands between two steps, and whether it was
-elected. They are zeroed before the first step: the leader zeroes its
-own when it sets up the query's shared memory, which a `Gather` does
-again before it runs its plan again, and a worker starts with a node of
-its own.
+The node checks the status of every call, which the example leaves out.
 
-One machine serves every participant, the leader and the workers, early
-or late. A participant that attaches late joins the phase the others
-are in, and does what is left of it:
+The machine is 14 words that the node keeps: the phase the participant
+is in, where it stands between two steps, whether it was elected, and
+what it did with the spill. `tess_shared_build_init` makes it anew as
+each build begins. The machine also decides what the participant does
+with a table that spills, which "The words of a spill" explains.
+
+One kind of machine serves every participant, the leader and the
+workers, early or late. A participant that attaches late joins the phase
+the others are in, and does what is left of it:
 
 - at BUILD it appends what is left of the inner side, which the scan
   still hands out; that may be nothing;
@@ -837,7 +845,7 @@ One code serves both. In Rust it is written once, over a trait of the
 operations on a word, `Spill<W>` of `shared_spill.rs`, which has two
 forms: atomic words, and the plain words of one process. The C calls
 take `shared` to choose. So a process's own spill decides by the same
-rule as a shared one, and the tests run the two side by side and
+rule as a shared one, and the crate's tests run the two side by side and
 compare every answer.
 
 ### The split
@@ -869,17 +877,18 @@ the first word then gives its part back, checked, so no count wraps.
 
 ### The rule that sends partitions to disk
 
-One rule, `tess_table_spill_evict`, chooses the next partition to send
-to disk, for every node. Each call chooses one, marks it on disk and
-returns it; the node writes what it holds of it and calls again, until
-the rule returns none. The nodes differ only in the weights they give,
-`TessSpillWeights`, which "Sending partitions to disk" in
+One rule chooses the next partition to send to disk, for every node. The
+machines of `tessera/spill.h` apply it: that of a join, of a grouping,
+and of a participant of a shared build. A step chooses a partition,
+marks it on disk and names it in its action; the node writes what it
+holds of it and steps again, until the rule gives none. The nodes differ
+only in the weights they set in their machine's parameters. The comment
+before the machines in `tessera/spill.h` tells the rule by these
+weights, and "Sending partitions to disk" in
 [relspill](https://github.com/musivum/relblocks/blob/relspill-v0.1.0/openspec/specs/relspill/spec.md#requirement-sending-partitions-to-disk)
-promises and the crate's
-[`Spill::evict`](https://github.com/musivum/relblocks/blob/relspill-v0.1.0/crates/relspill/src/shared_spill.rs)
-writes out. The idea: the largest partition goes while the memory passes
-a share of the limit, and once a partition is on disk, those still in
-memory go too when they hold too few of the records.
+promises it. The idea: the largest partition goes while the memory
+passes a share of the limit, and once a partition is on disk, those
+still in memory go too when they hold too few of the records.
 
 Each node gives its own weights, from its settings:
 
@@ -892,7 +901,7 @@ Each node gives its own weights, from its settings:
 - **A join of one process** sends partitions while its memory passes
   the limit (`tessera.join_spill_start` and `tessera.join_spill_target`,
   1). It reserves, for each partition on disk, the tail its outer side
-  will need. Once a quarter of the inner rows or fewer are left in
+  will need. Once fewer than a quarter of the inner rows are left in
   memory, it sends them all (`tessera.join_spill_resident_share`), since
   probing a few rows in memory costs every outer batch a whole probe.
   It leaves out the partitions on disk
@@ -914,11 +923,11 @@ over partitions 2 and 3.
 In a shared table two participants may choose the same partition at
 the same moment. The mark is an atomic OR of the partition's flag "on
 disk". The participant whose OR set the flag adds 1 to the count of
-partitions on disk, `tess_table_spill_evictions`, and gets the
-partition. The other one finds the flag set and gets none, since the
-partition went already. After each batch a participant compares the
-count with the one it saw last, and when the count grew, it writes its
-own chunks of the partitions now on disk.
+partitions on disk and gets the partition. The other one finds the flag
+set and gets none, since the partition went already. After each batch a
+participant's machine compares the count with the one it saw last, and
+when the count grew, it names the partitions now on disk that the
+participant still keeps, and the node writes its own chunks of them.
 
 ### A partition chosen again
 
@@ -942,17 +951,16 @@ build:
 - `tess_table_spill_records` counts the records of each partition, so
   that the elected one of SIZE can tell whether a partition fits in one
   participant's memory.
-- `tess_table_spill_start` gives each participant the partition to
-  start at: the next value of a counter, modulo the partitions. The
-  participants then go round the partitions from different places.
+- The machine of each participant takes the partition to start at as
+  the probe begins: the next value of a counter, modulo the partitions.
+  The participants then go round the partitions from different places.
 - `tess_table_spill_take_file` hands out the files of a partition, its
   inner ones or its outer ones, each to one participant: it adds 1 to
   the partition's counter of such files and returns the value before.
   The slot after the last partition counts the outer files of the
   partitions kept in memory, which the participants read in PROBE.
-- `tess_table_spill_take_alone` gives a partition whole to one
-  participant: an atomic OR of the partition's flag "alone", which only
-  one OR sets.
+- A machine takes a partition whole for its participant by an atomic OR
+  of the partition's flag "alone", which only one OR sets.
 
 A count or a file number that would pass its word is refused, as a
 count of bytes is.
@@ -961,8 +969,10 @@ count of bytes is.
 
 A partition on disk that fits in one participant's memory is joined by
 all the participants together, in a **round**. A round has a barrier of
-its own and five phases, which `tess_round_step` steps as
-`tess_build_step` steps a build:
+its own and five phases, which `tess_round_step` steps: it takes what
+the last action returned, and gives the next one. Its participant,
+`TessBuildParticipant`, is three words of 4 bytes, zeroed before the
+first step:
 
 ```
  phase        every participant                the elected one
@@ -989,10 +999,10 @@ files still left at LOAD, probes with the outer files still left at
 PROBE, and at FREE leaves at once and goes on to the next partition.
 
 A partition too large for one participant's memory is not a round. One
-participant takes it whole, by `tess_table_spill_take_alone`, and joins
-it as a join of one process does: it splits the partition, or joins it
-in pieces. The others go on to other partitions. So the many rows of
-one key hold up one participant, not all of them.
+participant takes it whole, the first whose machine sets its flag, and
+joins it as a join of one process does: it splits the partition, or
+joins it in pieces. The others go on to other partitions. So the many
+rows of one key hold up one participant, not all of them.
 
 A participant that attaches to a build that spilled only when the build
 is over, at FREE, leaves at once and joins no round. The other
@@ -1009,14 +1019,17 @@ it stays so.
 
 A partition read back that is still too large splits into a level below,
 as "A partition too large for memory" says. Whether it does is one rule,
-`tess_table_spill_splits`, with two weights a node gives, `room` and
-`key`; its exact form is in "Sending partitions to disk" in
-[relspill](https://github.com/musivum/relblocks/blob/relspill-v0.1.0/openspec/specs/relspill/spec.md#requirement-sending-partitions-to-disk).
-For example, a join with a limit of 900 kB, 300 kB in use and a `room`
-of two thirds splits a partition of 500 kB, since 500 passes two thirds
-of the 600 left. It does so only if its level leaves two bits of the
-hash for the level below, and if the partition holds fewer than nine
-tenths of its level's rows; more is one key, which no split parts.
+which the machines of a join and of a grouping apply with two weights,
+`split_room` and, in a join, `split_key`; the comment before the
+machines in `tessera/spill.h` tells it, and "Sending partitions to disk"
+in
+[relspill](https://github.com/musivum/relblocks/blob/relspill-v0.1.0/openspec/specs/relspill/spec.md#requirement-sending-partitions-to-disk)
+promises it. For example, a join with a limit of 900 kB, 300 kB in use
+and a `split_room` of two thirds splits a partition of 500 kB, since 500
+passes two thirds of the 600 left. It does so only if its level leaves
+two bits of the hash for the level below, and if the partition holds
+fewer than nine tenths of its level's rows; more is likely one key,
+which no split parts.
 
 ## What the loom model shows
 
@@ -1070,6 +1083,15 @@ link before the barrier of PROBE, is the same.
   shared table each had a rule of their own in C that chose the next
   partition to send to disk. They became one rule with weights, so that
   a fix serves every node and the tests of the one rule cover all.
+- **Calls that decide beside the machines.** The C API once had calls
+  that split a table, chose a partition by the weights, said whether one
+  splits again, or took one whole, and a step of a build without a
+  spill. They took the same steps as the machines, over the same words,
+  so a node that called one between two steps of its machine could have
+  left the machine wrong about the table. No node did, and only tests
+  used them. They are gone: a test that needs a split table runs a
+  second participant's machine over the words. The calls left count and
+  read.
 - **A late participant in the rounds.** PostgreSQL's parallel hash join
   keeps every participant on its build's barrier until all its batches
   are done, so its last phase means that no work is left. Tessera's
@@ -1117,6 +1139,8 @@ list. Tessera's own:
 - `crates/tessera-capi/src/c/spill.rs`: the C entry points of the plan
   of a level, beside those of the format of a spill
 - `include/tessera/table.h`, `include/tessera/table_key.h`: the C API
+- `include/tessera/spill.h`: the C API of the machines of a spill, and
+  the two rules they decide by
 
 ## Tests
 
@@ -1133,7 +1157,8 @@ say. Tessera's own:
 - `crates/tessera-capi/tests/table.rs` and
   `crates/tessera-capi/tests/spill.rs`: the entry points as C calls
   them, Datum and dense key columns alike, and the arguments they
-  refuse.
+  refuse. `crates/tessera-capi/tests/build.rs`, `join.rs` and `group.rs`
+  there: the same for the machines, step by step.
 - `test/sql/table.sql` with `test/tessera_table_test.c`: the C API
   from a PostgreSQL backend, and the check of the layout when the
   kernels load.
