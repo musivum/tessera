@@ -26,10 +26,7 @@ fn columns() -> Vec<Column> {
             "u",
             Values::Int32(vec![Some(-1), Some(1), Some(-2), Some(4), Some(5), Some(6)]),
         )
-        .logical(LogicalType::Integer {
-            bit_width: 32,
-            is_signed: false,
-        }),
+        .logical(LogicalType::integer(32, false)),
         Column::int64("l", &[10, 20, 30, 40, 50, 60]),
         Column::bytes("s", &[b"", b"", b"", b"b", b"", b"c"]),
     ]
@@ -178,10 +175,7 @@ fn dates_and_times_in_their_stored_unit() {
         &path,
         &[
             Column::int32("d", &[15_901, 15_900]).logical(LogicalType::Date),
-            Column::int32("u16", &[15_901, 15_902]).logical(LogicalType::Integer {
-                bit_width: 16,
-                is_signed: false,
-            }),
+            Column::int32("u16", &[15_901, 15_902]).logical(LogicalType::integer(16, false)),
             Column::int64("t", &[1_373_832_000, 1_373_918_399]),
         ],
         2,
@@ -378,26 +372,11 @@ fn bounds_outside_a_mark_s_width_are_not_given() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("t.parquet");
     let columns = [
-        Column::int32("i8", &[1, 300]).logical(LogicalType::Integer {
-            bit_width: 8,
-            is_signed: true,
-        }),
-        Column::int32("u16", &[1, 70_000]).logical(LogicalType::Integer {
-            bit_width: 16,
-            is_signed: false,
-        }),
-        Column::int32("u8", &[1, 300]).logical(LogicalType::Integer {
-            bit_width: 8,
-            is_signed: false,
-        }),
-        Column::int32("i16", &[1, 40_000]).logical(LogicalType::Integer {
-            bit_width: 16,
-            is_signed: true,
-        }),
-        Column::int32("ok", &[-128, 127]).logical(LogicalType::Integer {
-            bit_width: 8,
-            is_signed: true,
-        }),
+        Column::int32("i8", &[1, 300]).logical(LogicalType::integer(8, true)),
+        Column::int32("u16", &[1, 70_000]).logical(LogicalType::integer(16, false)),
+        Column::int32("u8", &[1, 300]).logical(LogicalType::integer(8, false)),
+        Column::int32("i16", &[1, 40_000]).logical(LogicalType::integer(16, true)),
+        Column::int32("ok", &[-128, 127]).logical(LogicalType::integer(8, true)),
     ];
     testing::write(&path, &columns, 2, false).unwrap();
     let file = ParquetFile::open(&path).unwrap();

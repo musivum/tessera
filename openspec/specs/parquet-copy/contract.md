@@ -137,6 +137,11 @@ byte a footer names is left unwritten.
   beside the receiver of rows; the writer's entry points as they are.
 - **Options of the writer, such as the size of a group.** The hook's
   options and the writer's properties; not the receiver.
+- **A new major version of the crate `parquet`.** The writer's
+  properties and the limits it keeps where the crate has none, the
+  merger's joining of the page indexes, and what a footer says of a
+  chunk; not the hook, the receiver, the shared piece or the calls of
+  the C entries.
 - **`COPY ... FROM` a Parquet file.** The hook's choice of a statement
   and the reader's entry points; not the writer.
 - **A query with `ORDER BY` written in parallel.** The hook's choice of

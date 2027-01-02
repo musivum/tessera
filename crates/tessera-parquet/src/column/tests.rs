@@ -43,20 +43,8 @@ fn clickbench_s_types() {
     let f = file(
         dir.path(),
         &[
-            int32(
-                "AdvEngineID",
-                LogicalType::Integer {
-                    bit_width: 16,
-                    is_signed: true,
-                },
-            ),
-            int32(
-                "EventDate",
-                LogicalType::Integer {
-                    bit_width: 16,
-                    is_signed: false,
-                },
-            ),
+            int32("AdvEngineID", LogicalType::integer(16, true)),
+            int32("EventDate", LogicalType::integer(16, false)),
             Column::int64("EventTime", &[1, 2, 3]),
             Column::int64("UserID", &[1, 2, 3]),
             Column::bytes("URL", &[b"a", b"b", b"c"]),
@@ -111,46 +99,24 @@ fn clickbench_s_types() {
 #[test]
 fn every_mapping_of_the_list() {
     let dir = tempfile::tempdir().unwrap();
-    let ts = |micros, utc| LogicalType::Timestamp {
-        is_adjusted_to_u_t_c: utc,
-        unit: if micros {
-            ParquetUnit::MICROS
-        } else {
-            ParquetUnit::MILLIS
-        },
+    let ts = |micros, utc| {
+        LogicalType::timestamp(
+            utc,
+            if micros {
+                ParquetUnit::MICROS
+            } else {
+                ParquetUnit::MILLIS
+            },
+        )
     };
     let columns = vec![
         Column::new("b", Values::Bool(vec![Some(true), None, Some(false)])),
         Column::new("f", Values::Float(vec![Some(1.5), Some(2.0), None])),
         Column::new("d", Values::Double(vec![Some(1.5), Some(2.0), Some(3.0)])),
-        int32(
-            "u8",
-            LogicalType::Integer {
-                bit_width: 8,
-                is_signed: false,
-            },
-        ),
-        int32(
-            "i8",
-            LogicalType::Integer {
-                bit_width: 8,
-                is_signed: true,
-            },
-        ),
-        int32(
-            "u16",
-            LogicalType::Integer {
-                bit_width: 16,
-                is_signed: false,
-            },
-        ),
-        int32(
-            "u32",
-            LogicalType::Integer {
-                bit_width: 32,
-                is_signed: false,
-            },
-        ),
+        int32("u8", LogicalType::integer(8, false)),
+        int32("i8", LogicalType::integer(8, true)),
+        int32("u16", LogicalType::integer(16, false)),
+        int32("u32", LogicalType::integer(32, false)),
         Column::int32("i32", &[1, 2, 3]).converted(ConvertedType::INT_32),
         int32("day", LogicalType::Date),
         Column::int32("old_day", &[1, 2, 3]).converted(ConvertedType::DATE),
@@ -231,26 +197,13 @@ fn columns_refused_in_order() {
             Column::int32("i", &[1, 2, 3]),
             Column::int64("l", &[1, 2, 3]),
             int32("day", LogicalType::Date),
-            Column::int64("ts", &[1, 2, 3]).logical(LogicalType::Timestamp {
-                is_adjusted_to_u_t_c: false,
-                unit: ParquetUnit::MICROS,
-            }),
+            Column::int64("ts", &[1, 2, 3])
+                .logical(LogicalType::timestamp(false, ParquetUnit::MICROS)),
             Column::bytes("s", &[b"a", b"b", b"c"]),
-            int32(
-                "dec",
-                LogicalType::Decimal {
-                    scale: 2,
-                    precision: 9,
-                },
-            ),
-            Column::int64("tod", &[1, 2, 3]).logical(LogicalType::Time {
-                is_adjusted_to_u_t_c: false,
-                unit: ParquetUnit::MICROS,
-            }),
-            Column::int64("ns", &[1, 2, 3]).logical(LogicalType::Timestamp {
-                is_adjusted_to_u_t_c: false,
-                unit: ParquetUnit::NANOS,
-            }),
+            int32("dec", LogicalType::decimal(2, 9)),
+            Column::int64("tod", &[1, 2, 3]).logical(LogicalType::time(false, ParquetUnit::MICROS)),
+            Column::int64("ns", &[1, 2, 3])
+                .logical(LogicalType::timestamp(false, ParquetUnit::NANOS)),
             Column::bytes("json", &[b"1", b"2", b"3"]).logical(LogicalType::Json),
             Column::new("uuid", Values::Fixed(16, vec![Some(vec![0; 16]); 3]))
                 .logical(LogicalType::Uuid),
@@ -437,10 +390,7 @@ fn groups_lists_and_repeated_columns_are_outside_the_list() {
     // An unsigned 64-bit integer and an INT96 are outside it too.
     let descr = |t: Type| ColumnDescriptor::new(Arc::new(t), 0, 0, ColumnPath::new(vec![]));
     let u64 = Type::primitive_type_builder("u", Physical::INT64)
-        .with_logical_type(Some(LogicalType::Integer {
-            bit_width: 64,
-            is_signed: false,
-        }))
+        .with_logical_type(Some(LogicalType::integer(64, false)))
         .build()
         .unwrap();
     assert_eq!(classify(&descr(u64)), None);
@@ -469,10 +419,7 @@ fn a_column_read_beside_hostile_neighbours_and_an_arrow_schema() {
     let columns = [
         Column::int32("a", &[1, 2, 3]),
         Column::bytes("s", &[b"x", b"y", b"z"]),
-        Column::bytes("dec", &[b"1", b"2", b"3"]).logical(LogicalType::Decimal {
-            scale: 0,
-            precision: 300,
-        }),
+        Column::bytes("dec", &[b"1", b"2", b"3"]).logical(LogicalType::decimal(0, 300)),
     ];
     testing::write_with(&path, &columns, options).unwrap();
     let f = ParquetFile::open(&path).unwrap();

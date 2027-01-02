@@ -9,8 +9,8 @@ use arrow_schema::{DataType, Field, Schema};
 use datum_arrow::{PgType, ReadOptions, ReadPlan, TextBytes, Unit};
 use parquet::arrow::arrow_reader::{ArrowReaderMetadata, ArrowReaderOptions};
 use parquet::basic::{
-    Compression, ConvertedType, Encoding, LogicalType, Repetition, TimeUnit as ParquetUnit,
-    Type as Physical,
+    Compression, ConvertedType, Encoding, IntType, LogicalType, Repetition,
+    TimeUnit as ParquetUnit, TimestampType, Type as Physical,
 };
 use parquet::file::metadata::{
     ColumnChunkMetaData, FileMetaData, ParquetMetaData, RowGroupMetaData,
@@ -354,10 +354,10 @@ fn classify(descr: &ColumnDescriptor) -> Option<FileType> {
         Physical::BOOLEAN => unmarked.then_some(FileType::Boolean),
         Physical::INT32 => match (logical, converted) {
             (
-                Some(LogicalType::Integer {
+                Some(LogicalType::Integer(IntType {
                     bit_width,
                     is_signed,
-                }),
+                })),
                 _,
             ) => match *bit_width {
                 8 => int(8, *is_signed),
@@ -378,17 +378,17 @@ fn classify(descr: &ColumnDescriptor) -> Option<FileType> {
         },
         Physical::INT64 => match (logical, converted) {
             (
-                Some(LogicalType::Integer {
+                Some(LogicalType::Integer(IntType {
                     bit_width: 64,
                     is_signed: true,
-                }),
+                })),
                 _,
             ) => int(64, true),
             (
-                Some(LogicalType::Timestamp {
+                Some(LogicalType::Timestamp(TimestampType {
                     is_adjusted_to_u_t_c,
                     unit,
-                }),
+                })),
                 _,
             ) => match unit {
                 ParquetUnit::MILLIS => Some(FileType::Timestamp {

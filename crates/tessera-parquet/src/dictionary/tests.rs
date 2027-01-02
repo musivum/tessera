@@ -63,14 +63,8 @@ fn integers_against_the_crate_s_reader() {
     let longs: Vec<i64> = (0..300).map(|v| 1_373_832_000 + v % 9).collect();
     let columns = [
         Column::int32("i", &ints),
-        Column::int32("u", &unsigned).logical(LogicalType::Integer {
-            bit_width: 32,
-            is_signed: false,
-        }),
-        Column::int32("d", &days).logical(LogicalType::Integer {
-            bit_width: 16,
-            is_signed: false,
-        }),
+        Column::int32("u", &unsigned).logical(LogicalType::integer(32, false)),
+        Column::int32("d", &days).logical(LogicalType::integer(16, false)),
         Column::int64("t", &longs),
     ];
     for headed in [false, true] {
@@ -310,14 +304,8 @@ fn values_outside_a_mark_s_width_are_narrowed_as_the_rows() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("t.parquet");
     let columns = [
-        Column::int32("i8", &[300, 1, 300]).logical(LogicalType::Integer {
-            bit_width: 8,
-            is_signed: true,
-        }),
-        Column::int32("u16", &[70_000, 2, 70_000]).logical(LogicalType::Integer {
-            bit_width: 16,
-            is_signed: false,
-        }),
+        Column::int32("i8", &[300, 1, 300]).logical(LogicalType::integer(8, true)),
+        Column::int32("u16", &[70_000, 2, 70_000]).logical(LogicalType::integer(16, false)),
     ];
     let options = testing::Options {
         compression: parquet::basic::Compression::SNAPPY,

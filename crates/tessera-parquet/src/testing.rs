@@ -12,7 +12,9 @@ use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
-use parquet::basic::{ConvertedType, Encoding, LogicalType, Repetition, Type as Physical};
+use parquet::basic::{
+    ConvertedType, DecimalType, Encoding, LogicalType, Repetition, Type as Physical,
+};
 use parquet::data_type::{
     BoolType, ByteArray, ByteArrayType, DoubleType, FixedLenByteArray, FixedLenByteArrayType,
     FloatType, Int32Type, Int64Type, Int96, Int96Type,
@@ -196,7 +198,7 @@ impl Column {
         if let Values::Fixed(length, _) = &self.values {
             builder = builder.with_length(*length);
         }
-        if let Some(LogicalType::Decimal { precision, scale }) = &self.logical {
+        if let Some(LogicalType::Decimal(DecimalType { precision, scale })) = &self.logical {
             builder = builder.with_precision(*precision).with_scale(*scale);
         }
         builder.build().map_err(|e| error::damaged(&e))

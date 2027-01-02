@@ -18,7 +18,7 @@ interface of PostgreSQL's core, so CI runs the suites on 19 and 18.
 
 ## 1. Tessera on `parquet` 60.3
 
-- [ ] 1.1 The five crates of Arrow at 60.3: the page indexes of a file
+- [x] 1.1 The five crates of Arrow at 60.3: the page indexes of a file
   written in parallel joined through the crate's builder, the bound on a
   file's groups kept by the writer, and the new order of floats in the
   spec. Checks: `make rust-check`, Suites, Specs.

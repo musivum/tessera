@@ -22,8 +22,10 @@
 
 use std::collections::HashMap;
 use std::io::Write;
+use std::sync::Arc;
 
 use bytes::Bytes;
+use parquet::file::metadata::page_index::{PageIndex, PageIndexBuilder};
 use parquet::file::metadata::{
     PageIndexPolicy, ParquetMetaData, ParquetMetaDataBuilder, ParquetMetaDataReader,
     ParquetMetaDataWriter, RowGroupMetaData,
@@ -177,7 +179,9 @@ struct Group {
     base: u64,
     body_len: u64,
     metadata: RowGroupMetaData,
-    column_index: Vec<ColumnIndexMetaData>,
+    /// Of each column; none where the writer gave none.
+    column_index: Vec<Option<ColumnIndexMetaData>>,
+    /// Of each column.
     offset_index: Vec<OffsetIndexMetaData>,
 }
 
@@ -384,21 +388,15 @@ impl Merger {
             .set_file_offset(place(start, 0)?)
             .build()
             .map_err(|e| broken_by("could not move a group", &e))?;
-        let column_index = fragment
-            .column_index()
-            .and_then(|indexes| indexes.first())
-            .cloned()
-            .unwrap_or_else(|| vec![ColumnIndexMetaData::NONE; metadata.num_columns()]);
-        if column_index.len() != metadata.num_columns() {
-            return Err(broken("a fragment's column index of other columns"));
-        }
-        let offset_index = fragment
-            .offset_index()
-            .and_then(|indexes| indexes.first())
-            .filter(|indexes| indexes.len() == metadata.num_columns())
-            .ok_or_else(|| broken("a fragment without its offset index"))?
-            .iter()
-            .map(|index| {
+        let indexes = fragment.page_index_for_row_group(0);
+        let column_index = (0..metadata.num_columns())
+            .map(|column| indexes.column_index(column).cloned())
+            .collect();
+        let offset_index = (0..metadata.num_columns())
+            .map(|column| {
+                let index = indexes
+                    .offset_index(column)
+                    .ok_or_else(|| broken("a fragment without its offset index"))?;
                 let pages = index
                     .page_locations()
                     .iter()
@@ -457,11 +455,10 @@ impl Merger {
             .ok_or_else(|| broken("the ranges of groups do not cover the file"))?;
         let mut rows = 0u64;
         let mut row_groups = Vec::with_capacity(groups.len());
-        let mut column_indexes = Vec::with_capacity(groups.len());
-        let mut offset_indexes = Vec::with_capacity(groups.len());
+        let mut indexes = Vec::with_capacity(groups.len());
         for (ordinal, group) in groups.into_iter().enumerate() {
             rows += u64::try_from(group.metadata.num_rows()).unwrap_or(0);
-            let ordinal = i16::try_from(ordinal).map_err(|_| broken("a group past the last"))?;
+            let ordinal = i32::try_from(ordinal).map_err(|_| broken("a group past the last"))?;
             let metadata = group
                 .metadata
                 .into_builder()
@@ -469,14 +466,13 @@ impl Merger {
                 .build()
                 .map_err(|e| broken_by("could not number a group", &e))?;
             row_groups.push(metadata);
-            column_indexes.push(group.column_index);
-            offset_indexes.push(group.offset_index);
+            indexes.push((group.column_index, group.offset_index));
         }
         let count = row_groups.len();
+        let page_index = page_index_of(indexes)?;
         let metadata = ParquetMetaDataBuilder::new(self.empty.file_metadata().clone())
             .set_row_groups(row_groups)
-            .set_column_index(Some(column_indexes))
-            .set_offset_index(Some(offset_indexes))
+            .set_page_index(Some(page_index))
             .build();
         let bytes = footer_at(&metadata, end)?;
         if bytes.len() - 8 > self.footer {
@@ -490,6 +486,31 @@ impl Merger {
             pieces: self.pieces,
         })
     }
+}
+
+/// The indexes of the pages of a file's groups, each group's given by its
+/// columns.
+fn page_index_of(
+    groups: Vec<(Vec<Option<ColumnIndexMetaData>>, Vec<OffsetIndexMetaData>)>,
+) -> Result<Arc<PageIndex>> {
+    let columns = groups.first().map_or(0, |(_, offsets)| offsets.len());
+    let refused = |e| broken_by("could not join the page indexes", &e);
+    let mut builder = PageIndexBuilder::try_new(groups.len(), columns).map_err(refused)?;
+    for (group, (bounds, offsets)) in groups.into_iter().enumerate() {
+        for (column, index) in bounds.into_iter().enumerate() {
+            if let Some(index) = index {
+                builder
+                    .try_put_column_index(index, group, column)
+                    .map_err(refused)?;
+            }
+        }
+        for (column, index) in offsets.into_iter().enumerate() {
+            builder
+                .try_put_offset_index(index, group, column)
+                .map_err(refused)?;
+        }
+    }
+    builder.try_build().map(Arc::new).map_err(refused)
 }
 
 /// The page indexes and the footer of `metadata` as they are written at

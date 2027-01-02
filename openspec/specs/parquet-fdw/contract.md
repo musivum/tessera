@@ -125,6 +125,11 @@ a window and their places in it.
   the reads of page headers, reads ahead of a window, or a cache of
   pages: the shared file's readers and its count of reads; not the page
   reader, the windows, the clauses or the node.
+- **A new major version of the crate `parquet`.** The windows' calls of
+  the crate, the mapping of a column from the types of a file, and the
+  page reader with the pages it lays out again for the crate's skips,
+  since a version may take what the last refused; not the clauses, the
+  node, the wrapper or the C entries.
 - **Files in an object store.** The reader's input and the option of
   files; not the node, the clauses or the parallel handout.
 - **Page indexes and Bloom filters of a file.** The reader and the
