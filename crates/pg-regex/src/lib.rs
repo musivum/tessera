@@ -1416,32 +1416,31 @@ impl Regex {
     }
 
     /// PostgreSQL's first match of each string of a batch from its
-    /// character `start` on, 0 for the first, in the slot of the same
+    /// character `start_chars` on, 0 for the first, in the slot of the same
     /// index: the first match that [`matches`](Regex::matches) gives from
     /// that start, with its groups, or no match. It is the match that
     /// `regexp_replace` with a start and without the flag `g` replaces,
-    /// with the flag `i` for a pattern compiled without regard to case,
-    /// and under the collation of its classes for one compiled with
-    /// classes (see [`with_options`](Regex::with_options)). From 0 the call is
+    /// with the flag `i` for a pattern compiled without regard to case, and
+    /// under the collation of its classes for one compiled with classes
+    /// (see [`with_options`](Regex::with_options)). From 0 the call is
     /// [`find_batch`](Regex::find_batch).
     ///
     /// # The rules
     ///
     /// The start counts characters, as for `matches`. The search of a
-    /// string begins at the byte where the character `start` begins, a
-    /// byte other than 0x80 to 0xBF beginning one. A start at the string's
-    /// count of characters searches once, at its end; past it, there is no
-    /// match. An anchor reads the whole string, not the piece from the
-    /// start: `^` and `\A` hold at the string's start alone, so a pattern
-    /// that begins with one has no match from a start past 0, and `^a|b`
-    /// matches only `b` there; `$` and `\Z` hold at its end. The match
-    /// starts at the leftmost position at or after that byte and is the
-    /// longest there, divided among the groups as `find_batch` divides
-    /// its match.
-    /// The answers are PostgreSQL's on the terms `find_batch` states, a
-    /// string given up as "The strings given up" there says, after the
-    /// count of the characters before the start, and the call takes no
-    /// memory: `scratch` is as for `find_batch`.
+    /// string begins at the byte where the character `start_chars` begins,
+    /// a byte other than 0x80 to 0xBF beginning one. A start at the
+    /// string's count of characters searches once, at its end; past it,
+    /// there is no match. An anchor reads the whole string, not the piece
+    /// from the start: `^` and `\A` hold at the string's start alone, so a
+    /// pattern that begins with one has no match from a start past 0, and
+    /// `^a|b` matches only `b` there; `$` and `\Z` hold at its end. The
+    /// match starts at the leftmost position at or after that byte and is
+    /// the longest there, divided among the groups as `find_batch` divides
+    /// its match. The answers are PostgreSQL's on the terms `find_batch`
+    /// states, a string given up as "The strings given up" there says,
+    /// after the count of the characters before the start, and the call
+    /// takes no memory: `scratch` is as for `find_batch`.
     ///
     /// # The budget of a call
     ///
@@ -1499,20 +1498,21 @@ impl Regex {
     pub fn find_batch_from<'a>(
         &self,
         haystacks: &[&[u8]],
-        start: usize,
+        start_chars: usize,
         scratch: &mut [u64],
         answers: &'a mut [Answer],
         budget: &mut u64,
     ) -> Result<&'a [Answer], CallError> {
-        if start == 0 {
+        if start_chars == 0 {
             return self.find_batch(haystacks, scratch, answers, budget);
         }
-        let count = self.find_batch_at(haystacks, Character(start), scratch, answers, budget)?;
+        let count =
+            self.find_batch_at(haystacks, Character(start_chars), scratch, answers, budget)?;
         Ok(answered(answers, haystacks.len(), count))
     }
 
     /// PostgreSQL's matches of `haystack` one after another, from its
-    /// character `start` on, 0 for the first: the matches that
+    /// character `start_chars` on, 0 for the first: the matches that
     /// `regexp_replace` with the flag `g` replaces, with `gi` for a pattern
     /// compiled without regard to case, and under the collation of its
     /// classes for one compiled with classes (see
@@ -1529,8 +1529,8 @@ impl Regex {
     /// # The rules
     ///
     /// - **The start counts characters.** The first search begins at the
-    ///   byte where the character `start` begins, a byte other than 0x80
-    ///   to 0xBF beginning one. A start at the string's count of
+    ///   byte where the character `start_chars` begins, a byte other than
+    ///   0x80 to 0xBF beginning one. A start at the string's count of
     ///   characters searches once, at its end; past it, there is no match.
     /// - **Each match** starts at the leftmost position at or after the
     ///   place of its search and is the longest there, divided among the
@@ -1657,7 +1657,7 @@ impl Regex {
     pub fn matches<'a>(
         &'a self,
         haystack: &'a [u8],
-        start: usize,
+        start_chars: usize,
         scratch: &'a mut [u64],
         budget: &'a mut u64,
     ) -> Matches<'a> {
@@ -1666,7 +1666,7 @@ impl Regex {
             hay: haystack,
             scratch,
             budget,
-            searching: Searching::new(&self.engine, haystack.len(), start),
+            searching: Searching::new(&self.engine, haystack.len(), start_chars),
         }
     }
 }
