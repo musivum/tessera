@@ -144,8 +144,7 @@ pub enum CallError {
     ScratchTooSmall,
     /// Fewer slots of answers, or of ends, than strings.
     TooFewSlots,
-    /// A buffer shorter than the replaced strings, or than the length a
-    /// write is given.
+    /// A buffer shorter than the replaced strings.
     BufferTooSmall,
     /// The call's budget of steps ran out before it finished a string. The
     /// work done on that string is lost: a call over it again takes it from

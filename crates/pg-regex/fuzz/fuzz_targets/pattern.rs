@@ -388,7 +388,7 @@ fn check(
                 Err(CallError::GaveUp)
             );
             let mut room = [0; 8];
-            let written = replacing.write(&[hay], &[*answer], 0, &mut room, &mut [0], &mut 64);
+            let written = replacing.write(&[hay], &[*answer], &mut room, &mut [0], &mut 64);
             assert_eq!(written, Err(CallError::GaveUp));
         }
     }
@@ -406,16 +406,8 @@ fn check(
     let mut buffer = vec![0; length];
     let mut ends = vec![0; kept.len()];
     let mut writing = steps;
-    let (done, work) = counted(|| {
-        replacing.write(
-            &kept,
-            &kept_answers,
-            length,
-            &mut buffer,
-            &mut ends,
-            &mut writing,
-        )
-    });
+    let (done, work) =
+        counted(|| replacing.write(&kept, &kept_answers, &mut buffer, &mut ends, &mut writing));
     done.expect("a buffer of the length and the sizing's steps");
     assert_eq!((work.steps, writing), (steps, 0));
     let most = replacement_bound(&replacing, kept.len(), length);
@@ -634,9 +626,7 @@ fn every(
                 .expect("a slot");
             let mut alone = vec![0; one];
             replacing
-                .write(&[hay], &answer, one, &mut alone, &mut [0], &mut {
-                    u64::MAX
-                })
+                .write(&[hay], &answer, &mut alone, &mut [0], &mut { u64::MAX })
                 .expect("a buffer of the length");
             rebuilt.extend_from_slice(&alone[whole.start..one - (hay.len() - whole.end)]);
             at = whole.end;

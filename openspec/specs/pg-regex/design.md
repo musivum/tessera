@@ -1722,15 +1722,18 @@ batch whose matches are found, it takes two calls.
 [`Replacement::length`](../../../crates/pg-regex/src/replace.rs) gives
 the bytes of all the replaced strings, and
 [`Replacement::write`](../../../crates/pg-regex/src/replace.rs) writes
-them into the caller's buffer. They are two so that the caller owns
-the buffer and sizes it between them, and the crate allocates nothing.
-The write takes the length its sizing found and checks the buffer
-against it before a byte, so it does not size the strings again; it
-checks each piece against the buffer as it copies it, so a length other
-than the sizing's ends it with an error, a part perhaps written, never
-past the buffer. The sizing charges a step a byte it counts, as the
-write charges a byte it copies, so a write given what its sizing found
-needs no more budget than its sizing took.
+them into the caller's buffer. They are two so that the caller owns the
+buffer and sizes it between them, and the crate allocates nothing. The
+write does not size the strings again: it checks each piece against the
+buffer as it copies it, so a buffer shorter than the sizing found ends
+it with an error, a part perhaps written, never past the buffer. A
+caller that wants such a buffer untouched compares it with the length,
+which it has, before the call. Refused: a parameter for that length,
+which the write would compare with the buffer itself: one more number to
+get wrong, for a comparison a caller makes in a line. The sizing charges
+a step a byte it counts, as the write charges a byte it copies, so a
+write into a buffer of that length needs no more budget than its sizing
+took.
 
 ## Calls over a batch, without memory
 
@@ -2025,25 +2028,24 @@ budget may finish a string, and no budget finishes one past its own.
 
 A check before each unit is a load and a branch, and a way out of each
 walk and division; over short strings of many units it cost some 50
-instructions a row of a match with two groups. Where what is left
-covers the most steps the units can take, known before they start, no
-unit could find the budget spent, so the call checks once before them
-and charges each unit as before: `find_batch` before a batch of strings
-of at most 4 KiB whose bound of work, which their lengths give, grown
-by a step a byte for a pattern that gives strings up past ASCII, the
-budget covers, and `find_batch_from` before one whose bound, grown by a
-step a byte for the count of the characters too, the budget covers;
-`length` before a string, whose most steps it knows before it visits a
-part, so that a string not covered is sized once, its units checked;
-and `write` before the call, its most steps a step a string and a part
-of each and a step a byte of its buffer. A piece past the buffer, which
-only a length other than the sizing's brings, ends a covered write as
-it ends a checked one, its steps before that piece charged. The bounds
-are counted past `usize`, a string's in `u128` and a batch's in `u64`,
-one past it covering nothing, so that a target of 32 bits gets no false
-cover. The answers, the steps and the strings finished are those of a
-check before each unit. The 4 KiB keep the bound's own error small: a
-search left unchecked over a string longer than its bound says, were
+instructions a row of a match with two groups. Where what is left covers
+the most steps the units can take, known before they start, no unit
+could find the budget spent, so the call checks once before them and
+charges each unit as before: `find_batch` before a batch of strings of
+at most 4 KiB whose bound of work, which their lengths give, grown by a
+step a byte for a pattern that gives strings up past ASCII, the budget
+covers, and `find_batch_from` before one whose bound, grown by a step a
+byte for the count of the characters too, the budget covers; `length`
+before a string, whose most steps it knows before it visits a part, so
+that a string not covered is sized once, its units checked; and `write`
+before the call, its most steps a step a string and a part of each and a
+step a byte of its buffer. A piece past the buffer ends a covered write
+as it ends a checked one, its steps before that piece charged. The
+bounds are counted past `usize`, a string's in `u128` and a batch's in
+`u64`, one past it covering nothing, so that a target of 32 bits gets no
+false cover. The answers, the steps and the strings finished are those
+of a check before each unit. The 4 KiB keep the bound's own error small:
+a search left unchecked over a string longer than its bound says, were
 the bound ever wrong, would pass the budget by some milliseconds at
 most.
 
@@ -2103,19 +2105,17 @@ second fact too. A call takes no memory: its walks read the automata and
 write only what the caller gave, and a search of every match keeps its
 state on the caller's stack and its marks in the scratch area.
 `Regex::find_batch` checks the room of the scratch area and of the slots
-before its first walk, and `Replacement::write` checks the buffer
-against the length it is given before it copies a byte. So a call
-without room for its answer stops before it writes anything, and a
-caller never reads half an answer; the
+before its first walk, and `Replacement::write` that of its slots before
+it copies a byte, so that such a call writes nothing; the
 [`CallError`](../../../crates/pg-regex/src/search.rs) it returns says
-which room was short. A write given a length other than its sizing's may
-write a part of its answer before its error, never past the buffer. The
-error says too that the call's budget ran out, `BudgetSpent`, or that a
-string was given up, `GaveUp`: past its own budget, or, for a pattern
-whose bounds of a word read words past ASCII, for a byte past ASCII its
-search would walk (see "The bounds of a word: read on ASCII, the rest
-given up"). The enumeration is not exhaustive, so a later error is no
-break of the API.
+which room was short. A write into a buffer shorter than its sizing
+found may write a part of its answer before its error, never past the
+buffer. The error says too that the call's budget ran out,
+`BudgetSpent`, or that a string was given up, `GaveUp`: past its own
+budget, or, for a pattern whose bounds of a word read words past ASCII,
+for a byte past ASCII its search would walk (see "The bounds of a word:
+read on ASCII, the rest given up"). The enumeration is not exhaustive,
+so a later error is no break of the API.
 
 ## Tests against PostgreSQL
 
@@ -2850,11 +2850,10 @@ first byte past ASCII, charged some 1.5 steps. Compiling took at most
   `bounds_by_an_alnum_over_ascii`; and the strings given up by every
   call within every budget, `strings_given_up_past_ascii`.
 - The tests beside the modules: in `automata.rs`, the time of finding
-  the settled states, in the release build, and a walker refused for
-  its memory; walks over a piece inside a string that see the bytes
-  beside it, forward and back,
-  `the_walks_see_the_bytes_beside_their_piece`, a constraint beside a
-  part that may be empty,
+  the settled states, in the release build, and a walker refused for its
+  memory; walks over a piece inside a string that see the bytes beside
+  it, forward and back, `the_walks_see_the_bytes_beside_their_piece`, a
+  constraint beside a part that may be empty,
   `a_constraint_beside_a_part_that_may_be_empty`, the settled states of
   a walker that looks ahead, and a walker that looks at nothing keeping
   one start state; in `literals.rs`, the literals taken; in `search.rs`,
@@ -2866,8 +2865,7 @@ first byte past ASCII, charged some 1.5 steps. Compiling took at most
   room too short, a pattern without a constraint that looks at nothing,
   and the starts of `\Y` at bounds of characters,
   `the_starts_of_no_bound_at_characters`; in `replace.rs`, the
-  replacement, a write given a length not its sizing's, and a write past
-  its buffer.
+  replacement, and writes past their buffer.
 - **`crates/pg-regex/tests/alloc.rs`**: no allocation in a call, under
   `--cfg count_allocations`, with a pattern compiled any of the four
   ways, with classes among them, for every match and every replacement

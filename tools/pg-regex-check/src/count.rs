@@ -619,7 +619,6 @@ fn first(
         replacing.write(
             &strings[..sized],
             &answers[..sized],
-            length,
             &mut buffer[..length],
             &mut ends[..sized],
             &mut { budget },
@@ -717,7 +716,6 @@ fn first_from(
         replacing.write(
             &strings[..kept],
             &answers[..kept],
-            length,
             &mut buffer[..length],
             &mut ends[..kept],
             &mut { budget },
@@ -1575,14 +1573,9 @@ mod tests {
         let mut ends = [0; 3];
         let (done, two) = counted(|| {
             let (length, _) = replacing.length(&values, &answers, &mut { u64::MAX })?;
-            replacing.write(
-                &values,
-                &answers,
-                length,
-                &mut buffer[..length],
-                &mut ends,
-                &mut { u64::MAX },
-            )
+            replacing.write(&values, &answers, &mut buffer[..length], &mut ends, &mut {
+                u64::MAX
+            })
         });
         done.unwrap();
         assert_eq!((found, replaced.steps), (one, two.steps));

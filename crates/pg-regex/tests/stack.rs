@@ -236,14 +236,7 @@ fn compile_and_call(pattern: &str, options: Options<'_>, hay: Option<&str>) {
     assert_eq!(sized, 1, "{pattern:?}");
     let (mut buffer, mut ends) = (vec![0; length], [0]);
     replacement
-        .write(
-            &[hay],
-            &answers,
-            length,
-            &mut buffer,
-            &mut ends,
-            &mut budget,
-        )
+        .write(&[hay], &answers, &mut buffer, &mut ends, &mut budget)
         .expect("within the budget");
     replacement
         .replace_every(&regex, hay, 0, &mut scratch, &mut budget, |_| {})

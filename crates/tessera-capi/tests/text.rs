@@ -1438,9 +1438,7 @@ fn replaced_from(
             .unwrap();
         out.resize(length, 0);
         replacement
-            .write(&[string], &answer, length, &mut out, &mut [0], &mut {
-                u64::MAX
-            })
+            .write(&[string], &answer, &mut out, &mut [0], &mut { u64::MAX })
             .unwrap();
         return Some((out, searched + sized));
     }
@@ -1467,9 +1465,7 @@ fn replaced_from(
         .unwrap();
     out.resize(length, 0);
     replacement
-        .write(&[string], &[answer], length, &mut out, &mut [0], &mut {
-            u64::MAX
-        })
+        .write(&[string], &[answer], &mut out, &mut [0], &mut { u64::MAX })
         .unwrap();
     Some((out, u64::MAX - budget))
 }
@@ -1485,9 +1481,7 @@ fn replaced(regex: &Regex, replacement: &Replacement, string: &[u8]) -> Vec<u8> 
         .unwrap();
     let mut out = vec![0; length];
     replacement
-        .write(&[string], &answer, length, &mut out, &mut [0], &mut {
-            u64::MAX
-        })
+        .write(&[string], &answer, &mut out, &mut [0], &mut { u64::MAX })
         .unwrap();
     out
 }
@@ -3315,9 +3309,7 @@ fn work_of(regex: &Regex, replacement: &Replacement, string: &[u8], from: (usize
         .unwrap();
     let mut out = vec![0; length];
     replacement
-        .write(&[string], &[answer], length, &mut out, &mut [0], &mut {
-            u64::MAX
-        })
+        .write(&[string], &[answer], &mut out, &mut [0], &mut { u64::MAX })
         .unwrap();
     (searched, Some((u64::MAX - sizing, out)))
 }

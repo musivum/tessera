@@ -651,15 +651,11 @@ fn write(
     let mut strings: [&[u8]; WORD] = [&[]; WORD];
     let (present, other, count) = gather(source, word, selected, &mut strings);
     let (strings, answers) = (&strings[..count], &compiled.answers[..count]);
+    ensure!(buffer.len() >= length, CallError::BufferTooSmall);
     let mut written = [0; WORD];
-    compiled.replacement.write(
-        strings,
-        answers,
-        length,
-        buffer,
-        &mut written[..count],
-        &mut budget,
-    )?;
+    compiled
+        .replacement
+        .write(strings, answers, buffer, &mut written[..count], &mut budget)?;
     for (bit, end) in ones(present & !other).zip(written) {
         ends[bit].write(end);
     }
@@ -868,9 +864,9 @@ fn write_from(
     let (present, other, count) = gather(source, word, selected, &mut strings);
     let strings = &strings[..count];
     scratch_fits(strings, scratch)?;
+    ensure!(buffer.len() >= length, CallError::BufferTooSmall);
     let mut written = [0; WORD];
     if n == 0 {
-        ensure!(buffer.len() >= length, CallError::BufferTooSmall);
         let mut at = 0;
         for (&haystack, end) in strings.iter().zip(&mut written) {
             let mut fits = true;
@@ -897,7 +893,6 @@ fn write_from(
         compiled.replacement.write(
             strings,
             &compiled.answers[..count],
-            length,
             buffer,
             &mut written[..count],
             &mut budget,

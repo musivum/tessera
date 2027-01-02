@@ -66,7 +66,7 @@ writes the test of a scenario marked `pending` names it there.
       test of the scenario "An answer given up, or not given"; `cargo
       test --locked -p tessera-capi`; the machine code by the
       measurement plan's first step
-- [ ] 2.6 `Replacement::write` without a length. The two entry points of
+- [x] 2.6 `Replacement::write` without a length. The two entry points of
       `tessera-capi` compare the buffer with the length C gives, after
       the check of the scratch area. The tests of a write its budget
       covers, and of one it does not, stay; `room_too_small` tries every
