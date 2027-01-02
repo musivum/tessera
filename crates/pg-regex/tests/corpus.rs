@@ -157,9 +157,7 @@ fn world_of_refusals(name: &str, least: [usize; 6]) {
     let letters: String = body.concat();
     let patterns = strings(&tokens, length);
     assert_eq!(letters.chars().count(), patterns.len(), "{name}");
-    let c = class_world("classes-c.txt");
-    assert_eq!(c.collation, "C");
-    let classes = Options::new().classes(given(&c.classes));
+    let classes = Options::new().classes(Classes::c());
     let mut counts = [0; 6];
     for (pattern, letter) in patterns.iter().zip(letters.chars()) {
         // Taken with groups and without, with no class and with classes.
@@ -250,8 +248,7 @@ fn the_world_of_brackets() {
     // The empty sequence is no pattern of the world.
     let insides = strings(&tokens, length);
     assert_eq!((insides.len() - 1, body.len()), (30_940, 30_940));
-    let c = class_world("classes-c.txt");
-    let classes = Options::new().classes(given(&c.classes));
+    let classes = Options::new().classes(Classes::c());
     let mut counts = HashMap::<&str, usize>::new();
     for (inside, line) in insides[1..].iter().zip(body) {
         let pattern = format!("[{inside}]");
@@ -467,13 +464,12 @@ fn the_world_of_constraints() {
         .iter()
         .flat_map(|text| [(text, 0), (text, 1)])
         .collect();
-    let c = class_world("classes-c.txt");
     let mut counts = HashMap::<&str, usize>::new();
     for line in body {
         let mut fields = line.split('\t');
         let kind = fields.next().expect("a kind");
         let pattern = unescape(fields.next().expect("a pattern"));
-        let (regex, test) = both(&pattern, Options::new().classes(given(&c.classes)));
+        let (regex, test) = both(&pattern, Options::new().classes(Classes::c()));
         let fields: Vec<&str> = fields.collect();
         match kind {
             "match" => {
@@ -642,7 +638,7 @@ fn class_world(name: &str) -> ClassWorld {
 
 /// The crate with the classes of a collation against PostgreSQL under it
 /// over the worlds of classes, by the classes and the cases derived from
-/// it: with regard to case and without it, with the flag `i`, the match
+/// it, and under `C` by the crate's own: with regard to case and without it, with the flag `i`, the match
 /// and the groups of each pattern compiled with its groups, the match of
 /// each compiled without them, and the strings with every match replaced
 /// by `[\&]`, both ways.
@@ -658,8 +654,15 @@ fn the_worlds_of_classes() {
         let collation = &world.collation;
         assert_eq!(collation, asked, "{name}");
         assert_eq!(world.texts.len(), 57, "{name}");
-        let cases = Cases::new(&world.rows).expect("rows ascending");
-        let classes = Options::new().classes(given(&world.classes));
+        // Under `C`, by the crate's own facts.
+        let (cases, classes) = match asked {
+            "C" => (Cases::c(), Classes::c()),
+            _ => (
+                Cases::new(&world.rows).expect("rows ascending"),
+                given(&world.classes),
+            ),
+        };
+        let classes = Options::new().classes(classes);
         let mut counts = HashMap::<&str, usize>::new();
         for line in &world.lines {
             let mut fields = line.split('\t');
@@ -703,7 +706,7 @@ fn the_worlds_of_classes() {
 
 /// The crate without regard to case against PostgreSQL with the flag `i`
 /// over the worlds of case, under each collation by the cases derived from
-/// it: the match and the groups of each pattern compiled with its groups,
+/// it, and under `C` by the crate's own: the match and the groups of each pattern compiled with its groups,
 /// the match of each compiled without them, and the strings with every
 /// match replaced by `[\&]`, both ways.
 #[test]
@@ -723,7 +726,11 @@ fn the_worlds_of_case() {
             .filter_map(|line| line.strip_prefix("cases\t"))
             .map(|row| case_row(&row.split('\t').collect::<Vec<_>>()))
             .collect();
-        let cases = Cases::new(&rows).expect("rows ascending");
+        // Under `C`, by the crate's own facts.
+        let cases = match collation {
+            "C" => Cases::c(),
+            _ => Cases::new(&rows).expect("rows ascending"),
+        };
         let (mut matched, mut replaced) = (0, 0);
         for line in &lines[2..] {
             let mut fields = line.split('\t');
@@ -761,7 +768,8 @@ fn the_worlds_of_case() {
 
 /// A line of the list written by hand without regard to case: its kind,
 /// without `-i`, and its fields after it, the collation first, whose cases
-/// the rows of `cases` give.
+/// the rows of `cases` give, and under `C` the crate's own, which take the
+/// range the rows lack a character of.
 fn hand_case(kind: &str, fields: &[&str], cases: &HashMap<&str, Vec<(char, char, char)>>) {
     let [collation, pattern, text, rest @ ..] = fields else {
         panic!("a bad line {fields:?}");
@@ -771,8 +779,13 @@ fn hand_case(kind: &str, fields: &[&str], cases: &HashMap<&str, Vec<(char, char,
     let at = format!("{pattern:?} on {text:?} under {collation}");
     if kind == "refuse" {
         // The rows lack a character of the range. PostgreSQL's answer is
-        // kept for a caller that gives them all.
+        // kept for a caller that gives them all, as the facts of `C` do.
         assert_eq!(rest.len(), 1, "{at}");
+        if *collation == "C" {
+            let (regex, test) = case_insensitive(&pattern, Cases::c());
+            assert_eq!(found(&regex, &text), rest[0], "{at}");
+            assert_eq!(found(&test, &text), the_match(rest[0]), "{at}");
+        }
         let with = Options::new().case_insensitive(rows);
         for options in [with, with.without_groups(true)] {
             let refusal = Regex::with_options(&pattern, options).expect_err(&at);
@@ -780,7 +793,11 @@ fn hand_case(kind: &str, fields: &[&str], cases: &HashMap<&str, Vec<(char, char,
         }
         return;
     }
-    let (regex, test) = case_insensitive(&pattern, rows);
+    let cases = match *collation {
+        "C" => Cases::c(),
+        _ => rows,
+    };
+    let (regex, test) = case_insensitive(&pattern, cases);
     match (kind, rest) {
         ("match", [expected]) => {
             assert_eq!(found(&regex, &text), *expected, "{at}");
@@ -802,7 +819,7 @@ fn hand_case(kind: &str, fields: &[&str], cases: &HashMap<&str, Vec<(char, char,
 /// its kind, without `-c` or `-ci`, whether it is asked without regard to
 /// case, and its fields after it, the collation first, whose classes the
 /// ranges of `classes` give, and whose cases the rows of `cases`, those
-/// of the lines `cases-c`.
+/// of the lines `cases-c`; under `C` the crate's own give both.
 fn hand_classes(
     kind: &str,
     insensitive: bool,
@@ -813,8 +830,14 @@ fn hand_classes(
     let [collation, pattern, rest @ ..] = fields else {
         panic!("a bad line {fields:?}");
     };
-    let rows = Cases::new(&cases[collation]).expect("rows ascending");
-    let with = Options::new().classes(given(&classes[collation]));
+    let (rows, with) = match *collation {
+        "C" => (Cases::c(), Classes::c()),
+        _ => (
+            Cases::new(&cases[collation]).expect("rows ascending"),
+            given(&classes[collation]),
+        ),
+    };
+    let with = Options::new().classes(with);
     let pattern = unescape(pattern);
     if kind == "refuse" {
         assert!(rest.is_empty(), "{rest:?}");
@@ -940,8 +963,7 @@ fn the_list_written_by_hand() {
         .map(|(collation, rows)| (collation, class_ranges(rows.into_iter())))
         .collect();
     // The list of every match, by the classes of `C`.
-    let c = class_world("classes-c.txt");
-    let of_c = Options::new().classes(given(&c.classes));
+    let of_c = Options::new().classes(Classes::c());
     let mut limited = HashSet::new();
     let mut searched = 0;
     let mut insensitive = HashMap::<&str, usize>::new();

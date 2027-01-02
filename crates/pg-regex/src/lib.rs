@@ -67,18 +67,19 @@ pub struct Regex {
 /// of those written in the pattern are enough for a pattern with no range
 /// beyond ASCII and no character beyond ASCII by its code; a range needs a
 /// row for each of its characters, U+0000 of `[\x00-\x7F]` among them.
+/// Under the collations `C` and `POSIX` no row is needed: [`Cases::c`]
+/// holds the cases of every character.
 ///
 /// # Examples
 ///
 /// ```
 /// use pg_regex::Cases;
 ///
-/// // The rules of `C`: an ASCII letter has two cases, any other
-/// // character itself alone.
-/// let rows: Vec<_> = ('\0'..='\u{7f}')
-///     .map(|c| (c, c.to_ascii_lowercase(), c.to_ascii_uppercase()))
-///     .collect();
-/// assert!(Cases::new(&rows).is_some());
+/// // Two letters under a collation of Unicode's cases.
+/// assert!(Cases::new(&[('É', 'é', 'É'), ('é', 'é', 'É')]).is_some());
+///
+/// // Every character under `C`.
+/// let c = Cases::c();
 ///
 /// // Out of order, or a character twice: refused.
 /// assert!(Cases::new(&[('b', 'b', 'B'), ('a', 'a', 'A')]).is_none());
@@ -87,6 +88,51 @@ pub struct Regex {
 #[derive(Clone, Copy, Debug)]
 pub struct Cases<'a> {
     rows: &'a [(char, char, char)],
+    /// Whether a character without a row is its own lower and upper case,
+    /// and not one whose cases are not known.
+    others_own: bool,
+}
+
+/// The rows of ASCII under `C`.
+const C_ROWS: [(char, char, char); 128] = {
+    let mut rows = [('\0', '\0', '\0'); 128];
+    let mut byte = 0;
+    while byte < 128_u8 {
+        let c = byte as char;
+        rows[byte as usize] = (c, c.to_ascii_lowercase(), c.to_ascii_uppercase());
+        byte += 1;
+    }
+    rows
+};
+
+impl Cases<'static> {
+    /// The cases of every character where the character type of the
+    /// collation is `C`, as under `C` and `POSIX`: a letter of ASCII has
+    /// its two, and every other character is its own lower and upper case,
+    /// so that a pattern is never refused for them. Not those of `C.UTF-8`
+    /// or `pg_c_utf8`, whose character type is Unicode's: by these a
+    /// pattern would give other answers than PostgreSQL's there.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use pg_regex::{Cases, Options, Regex};
+    ///
+    /// let c = Options::new().case_insensitive(Cases::c());
+    /// let mut scratch = [0; Regex::scratch_words(8)];
+    /// let letters = Regex::with_options("[a-zé]+", c)?;
+    /// // `É` is no case of `é` under `C`.
+    /// let found = letters.find("ABéÉ".as_bytes(), &mut scratch, &mut { u64::MAX })?;
+    /// assert_eq!(found.get(0), Some(0..4));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub const fn c() -> Cases<'static> {
+        Cases {
+            rows: &C_ROWS,
+            others_own: true,
+        }
+    }
 }
 
 impl<'a> Cases<'a> {
@@ -102,21 +148,32 @@ impl<'a> Cases<'a> {
     /// cargo-mutants mutates no function named `new`.
     fn ascending(rows: &'a [(char, char, char)]) -> Option<Cases<'a>> {
         rows.is_sorted_by(|before, after| before.0 < after.0)
-            .then_some(Cases { rows })
+            .then_some(Cases {
+                rows,
+                others_own: false,
+            })
     }
 
     /// The lower and the upper case of `c`, none where the rows lack it.
     pub(crate) fn of(self, c: char) -> Option<(char, char)> {
-        let at = self.rows.binary_search_by_key(&c, |&(c, _, _)| c).ok()?;
-        self.rows.get(at).map(|&(_, lower, upper)| (lower, upper))
+        match self.rows.binary_search_by_key(&c, |&(c, _, _)| c) {
+            Ok(at) => self.rows.get(at).map(|&(_, lower, upper)| (lower, upper)),
+            Err(_) => self.others_own.then_some((c, c)),
+        }
     }
 
     /// The rows of the characters from `lo` to `hi`, `lo` not after `hi`;
     /// none where the rows lack one of them. The rows ascend, so they hold
     /// every character of the range where the first is of `lo` and the one
-    /// as many rows on as the range has characters is of `hi`.
+    /// as many rows on as the range has characters is of `hi`. Where a
+    /// character without a row is its own case, the rows that lie within
+    /// the range, which alone may have a case outside it.
     pub(crate) fn range(self, lo: char, hi: char) -> Option<&'a [(char, char, char)]> {
         let at = self.rows.partition_point(|row| row.0 < lo);
+        if self.others_own {
+            let past = self.rows.partition_point(|row| row.0 <= hi);
+            return self.rows.get(at..past);
+        }
         // Exact, the surrogates left out.
         let characters = (lo..=hi).size_hint().0;
         let rows = self.rows.get(at..)?.get(..characters)?;
@@ -164,14 +221,15 @@ pub enum Class {
 /// that its caller gives it or leaves the pattern to PostgreSQL. An
 /// `alnum` given over ASCII alone, by
 /// [`with_alnum_over_ascii`](Classes::with_alnum_over_ascii), is read by
-/// the bounds of a word alone. `Classes::new()`, the default, gives none.
+/// the bounds of a word alone. `Classes::new()`, the default, gives none,
+/// and [`Classes::c`] gives the nine of the collations `C` and `POSIX`.
 ///
 /// # Examples
 ///
 /// ```
 /// use pg_regex::{Class, Classes};
 ///
-/// // The digits and the spaces of `C`.
+/// // Two classes, of characters of ASCII.
 /// let (digits, spaces) = ([('0', '9')], [('\t', '\r'), (' ', ' ')]);
 /// let classes = Classes::new().with(Class::Digit, &digits);
 /// assert!(classes.and_then(|classes| classes.with(Class::Space, &spaces)).is_some());
@@ -186,6 +244,48 @@ pub struct Classes<'a> {
     given: [Option<&'a [(char, char)]>; 9],
     /// Whether `alnum` is given over ASCII alone.
     over_ascii: bool,
+}
+
+/// The classes of `C` by their places in [`Class`].
+const C_CLASSES: [Option<&[(char, char)]>; 9] = [
+    Some(&[('0', '9'), ('A', 'Z'), ('a', 'z')]),
+    Some(&[('A', 'Z'), ('a', 'z')]),
+    Some(&[('0', '9')]),
+    Some(&[('!', '~')]),
+    Some(&[('a', 'z')]),
+    Some(&[(' ', '~')]),
+    Some(&[('!', '/'), (':', '@'), ('[', '`'), ('{', '~')]),
+    Some(&[('\t', '\r'), (' ', ' ')]),
+    Some(&[('A', 'Z')]),
+];
+
+impl Classes<'static> {
+    /// The nine classes where the character type of the collation is `C`,
+    /// as under `C` and `POSIX`: characters of ASCII alone. So `\w` is
+    /// `[0-9A-Z_a-z]`, and a bound of a word gives no string up. Not those
+    /// of `C.UTF-8` or `pg_c_utf8`, whose character type is Unicode's: by
+    /// these a pattern would give other answers than PostgreSQL's there.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use pg_regex::{Classes, Options, Regex};
+    ///
+    /// let c = Options::new().classes(Classes::c());
+    /// let mut scratch = [0; Regex::scratch_words(8)];
+    /// let word = Regex::with_options(r"\m\w+\M", c)?;
+    /// // `é` is no letter under `C`.
+    /// let found = word.find("é ab1".as_bytes(), &mut scratch, &mut { u64::MAX })?;
+    /// assert_eq!(found.get(0), Some(3..6));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub const fn c() -> Classes<'static> {
+        Classes {
+            given: C_CLASSES,
+            over_ascii: false,
+        }
+    }
 }
 
 impl<'a> Classes<'a> {
@@ -865,11 +965,8 @@ impl Regex {
     /// ```
     /// use pg_regex::{CallError, Cases, Class, Classes, Options, Regex, RefusalKind};
     ///
-    /// // The rules of `C`, for the pattern's characters and ASCII.
-    /// let rows: Vec<_> = ('\0'..='\u{7f}')
-    ///     .map(|c| (c, c.to_ascii_lowercase(), c.to_ascii_uppercase()))
-    ///     .collect();
-    /// let c = Options::new().case_insensitive(Cases::new(&rows).ok_or("out of order")?);
+    /// // The rules of `C`.
+    /// let c = Options::new().case_insensitive(Cases::c());
     /// let domain = Regex::with_options(r"^HTTPS?://(?:WWW\.)?([^/]+)/.*$", c)?;
     /// let addresses: [&[u8]; 2] = [b"http://www.Example.com/a", b"HTTP://example.com/"];
     /// let mut scratch = [0; Regex::scratch_words(24)];
@@ -893,9 +990,9 @@ impl Regex {
     /// let found = word.find("- СЛОВО -".as_bytes(), &mut scratch, &mut { u64::MAX })?;
     /// assert_eq!(found.get(0), Some(2..12));
     ///
-    /// // `é` has no row among those of ASCII: refused until it is given.
-    /// let refusal = Regex::with_options("caf[eé]", c).unwrap_err();
-    /// assert_eq!((refusal.kind(), refusal.place()), (RefusalKind::MissingCases, 5));
+    /// // `s` has no row among those: refused until it is given.
+    /// let refusal = Regex::with_options("s[а-я]+", cyrillic).unwrap_err();
+    /// assert_eq!((refusal.kind(), refusal.place()), (RefusalKind::MissingCases, 0));
     ///
     /// // `\w` by the letters and digits of a collation that holds `é`, as
     /// // `pg_c_utf8` does, here of ASCII and `é` alone.

@@ -15,17 +15,20 @@ classes hold characters of ASCII alone.
   classes the corpus keeps under `C`
 - **THEN** they give PostgreSQL's lower and upper case of each
   character, lacking none, and the characters of each class
-- **Verified by:** pending
+- **Verified by:** `crates/pg-regex/src/tests.rs::the_facts_of_c`
 
 #### Scenario: Patterns compiled by the facts of C
 - **WHEN** the patterns of the list written by hand under `C`, without
   regard to case and by classes, are compiled by `Cases::c` and
-  `Classes::c`, among them `é`, a range of letters past ASCII and the
-  range `[z-\x80]` across its end; and patterns drawn at random are
-  compiled so and by a running PostgreSQL
+  `Classes::c`, among them `é`, a range of letters past ASCII, and the
+  range across its end from `z` to U+0080; and patterns drawn at random
+  are compiled so and by a running PostgreSQL
 - **THEN** each answer is PostgreSQL's: `é` and a range past ASCII match
-  themselves alone, and `[z-\x80]` matches `Z` too
-- **Verified by:** pending
+  themselves alone, and the range across the end of ASCII matches `Z`
+  too
+- **Verified by:**
+  `crates/pg-regex/tests/corpus.rs::the_list_written_by_hand`;
+  `.github/workflows/ci.yml::-p pg-regex-check -- compare`
 
 ## MODIFIED Requirements
 
