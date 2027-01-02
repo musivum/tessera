@@ -358,7 +358,7 @@ fn replaced(regex: &Regex, replacement: &str, text: &str) -> String {
     let mut buffer = vec![0; length];
     let mut ends = [0];
     replacement
-        .write(&haystacks, &answers, length, &mut buffer, &mut ends, &mut {
+        .write(&haystacks, &answers, &mut buffer, &mut ends, &mut {
             u64::MAX
         })
         .expect("a buffer of the length");

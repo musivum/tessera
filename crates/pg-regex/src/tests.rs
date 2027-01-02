@@ -1289,9 +1289,7 @@ fn strings_given_up_past_ascii() {
             );
             let mut buffer = [0; 256];
             let mut ends = [0; 16];
-            let write = marked.write(&bytes, &answers, 0, &mut buffer, &mut ends, &mut {
-                u64::MAX
-            });
+            let write = marked.write(&bytes, &answers, &mut buffer, &mut ends, &mut { u64::MAX });
             assert_eq!(write, Err(CallError::GaveUp), "{pattern:?}");
             let (kept, answers): (Vec<&[u8]>, Vec<Answer>) = bytes
                 .iter()
@@ -1322,7 +1320,7 @@ fn strings_given_up_past_ascii() {
                 assert!(sized == kept.len() || budget < sizing, "{pattern:?}");
             }
             marked
-                .write(&kept, &answers, length, &mut buffer, &mut ends, &mut {
+                .write(&kept, &answers, &mut buffer[..length], &mut ends, &mut {
                     u64::MAX
                 })
                 .expect("a buffer of the length");
@@ -1339,9 +1337,7 @@ fn strings_given_up_past_ascii() {
                     .expect("no answer given up")
                     .0;
                 marked
-                    .write(&[hay], &[*by_c], length, &mut expected, &mut [0], &mut {
-                        u64::MAX
-                    })
+                    .write(&[hay], &[*by_c], &mut expected, &mut [0], &mut { u64::MAX })
                     .expect("a buffer of the length");
                 let expected = if hay.is_ascii() {
                     &expected[..length]

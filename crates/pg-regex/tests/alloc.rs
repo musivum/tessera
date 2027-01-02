@@ -239,23 +239,13 @@ fn a_call_takes_no_memory() {
         let mut buffer = vec![0; length];
         let mut ends = [0; 4];
         let mut budget = steps;
-        quiet(|| {
-            replacement.write(
-                &haystacks,
-                &answers,
-                length,
-                &mut buffer,
-                &mut ends,
-                &mut budget,
-            )
-        })
-        .unwrap();
+        quiet(|| replacement.write(&haystacks, &answers, &mut buffer, &mut ends, &mut budget))
+            .unwrap();
         let mut budget = u64::MAX;
         assert_eq!(
             quiet(|| replacement.write(
                 &haystacks,
                 &answers,
-                length,
                 &mut buffer[1..],
                 &mut ends,
                 &mut budget
@@ -266,36 +256,26 @@ fn a_call_takes_no_memory() {
             quiet(|| replacement.write(
                 &haystacks,
                 &answers,
-                length,
                 &mut buffer,
                 &mut ends[..3],
                 &mut budget
             )),
             Err(CallError::TooFewSlots)
         );
-        // A sizing and a write stopped by their budget, and a write given
-        // a length shorter than its strings, which fails past its first
-        // byte.
+        // A sizing and a write stopped by their budget, and a write into
+        // a buffer of one byte.
         assert_eq!(
             quiet(|| replacement.length(&haystacks, &answers, &mut 1)),
             Ok((0, 0))
         );
         assert_eq!(
-            quiet(|| replacement.write(
-                &haystacks,
-                &answers,
-                length,
-                &mut buffer,
-                &mut ends,
-                &mut 1
-            )),
+            quiet(|| replacement.write(&haystacks, &answers, &mut buffer, &mut ends, &mut 1)),
             Err(CallError::BudgetSpent)
         );
         assert_eq!(
             quiet(|| replacement.write(
                 &haystacks,
                 &answers,
-                1,
                 &mut buffer[..1],
                 &mut ends,
                 &mut budget
@@ -540,7 +520,7 @@ fn strings_given_up_take_no_memory() {
             let mut buffer = [0; 64];
             let mut ends = [0; 4];
             let written = quiet(|| {
-                replacement.write(&haystacks, &answers, 0, &mut buffer, &mut ends, &mut {
+                replacement.write(&haystacks, &answers, &mut buffer, &mut ends, &mut {
                     u64::MAX
                 })
             });
@@ -553,12 +533,9 @@ fn strings_given_up_take_no_memory() {
             assert!(kept.contains(&haystacks[0]), "{pattern:?}");
             let (length, _) =
                 quiet(|| replacement.length(&kept, &answers, &mut { u64::MAX })).unwrap();
-            quiet(|| {
-                replacement.write(&kept, &answers, length, &mut buffer, &mut ends, &mut {
-                    u64::MAX
-                })
-            })
-            .unwrap();
+            let buffer = &mut buffer[..length];
+            quiet(|| replacement.write(&kept, &answers, buffer, &mut ends, &mut { u64::MAX }))
+                .unwrap();
         }
     }
 }

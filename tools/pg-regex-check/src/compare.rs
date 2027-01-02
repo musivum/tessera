@@ -647,7 +647,6 @@ fn compare_one(
         replacing.write(
             &kept_strings,
             &kept_answers,
-            length,
             &mut buffer,
             &mut ends,
             &mut budget,

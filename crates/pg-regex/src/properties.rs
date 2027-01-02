@@ -468,7 +468,7 @@ fn replaced(regex: &Regex, replacement: &crate::Replacement, text: &str) -> Stri
         .expect("an answer a string");
     let mut buffer = vec![0; length];
     replacement
-        .write(&haystacks, &answers, length, &mut buffer, &mut [0], &mut {
+        .write(&haystacks, &answers, &mut buffer, &mut [0], &mut {
             u64::MAX
         })
         .expect("a buffer of the length");
@@ -866,7 +866,7 @@ proptest! {
         let mut ends = vec![0; strings];
         let mut left = sizing;
         let (done, count) = crate::count::counted(|| {
-            replacing.write(&haystacks, &alone, length, &mut buffer, &mut ends, &mut left)
+            replacing.write(&haystacks, &alone, &mut buffer, &mut ends, &mut left)
         });
         prop_assert_eq!(done, Ok(()));
         prop_assert_eq!((count.steps, left), (sizing, 0));

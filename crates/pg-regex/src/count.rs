@@ -564,14 +564,7 @@ mod tests {
         let mut ends = vec![0; haystacks.len()];
         let mut writing = u64::MAX - sizing;
         let (done, count) = counted(|| {
-            replacement.write(
-                haystacks,
-                &answers,
-                length,
-                &mut buffer,
-                &mut ends,
-                &mut writing,
-            )
+            replacement.write(haystacks, &answers, &mut buffer, &mut ends, &mut writing)
         });
         done.expect("a buffer of the length and the sizing's steps");
         assert_eq!((count, writing), (sized, 0), "{replacement:?}");
@@ -760,9 +753,8 @@ mod tests {
             .expect("slots enough");
         let mut buffer = vec![b'.'; length];
         let mut left = budget;
-        let (done, count) = counted(|| {
-            replacing.write(&[b"x"], &answers, length, &mut buffer, &mut [0], &mut left)
-        });
+        let (done, count) =
+            counted(|| replacing.write(&[b"x"], &answers, &mut buffer, &mut [0], &mut left));
         assert_eq!(left, budget.saturating_sub(count.steps));
         (done, buffer, count.steps)
     }
