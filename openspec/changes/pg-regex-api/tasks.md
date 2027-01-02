@@ -58,7 +58,7 @@ writes the test of a scenario marked `pending` names it there.
       In `tessera-capi`, `regex.rs`. Check: the crate's checks, a test
       of the slice itself over reused slots more than the strings;
       `cargo test --locked -p tessera-capi`
-- [ ] 2.5 `Answer`; `Captures` is always a match; `find` gives an
+- [x] 2.5 `Answer`; `Captures` is always a match; `find` gives an
       option; `Replacement::length` and `write` read answers; a slot not
       answered reads as given up. In `tessera-capi`, `regex.rs` and
       `tests/text.rs`; the tool, the fuzz target and the tests of

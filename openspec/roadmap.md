@@ -758,7 +758,7 @@ Back references inside a pattern, as `(.)\1`.
   Every call of the crate already works within the budget of a call,
   `tessera.regexp_call_budget`, which a matcher of back references
   charges as any unit. `find_batch` says which strings it gave up too,
-  by an answer that `Captures::matched` gives as `CallError::GaveUp`,
+  by an answer that `Answer::captures` gives as `CallError::GaveUp`,
   and the entry points of the find, the filter and the match set a
   mask of rows given up, which the step gives to the core's function,
   since `regexp-constraints` gave up strings past ASCII; a matcher of

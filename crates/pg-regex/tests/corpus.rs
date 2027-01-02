@@ -10,7 +10,8 @@
 use std::collections::{HashMap, HashSet};
 
 use pg_regex::{
-    CallError, Captures, Cases, Class, Classes, Options, Refusal, RefusalKind, Regex, Replacement,
+    Answer, CallError, Captures, Cases, Class, Classes, Options, Refusal, RefusalKind, Regex,
+    Replacement,
 };
 
 #[path = "support/corpus.rs"]
@@ -38,14 +39,11 @@ const GIVEN_UP: &str = "given up";
 /// The crate's answer as the corpus writes it, or [`GIVEN_UP`].
 fn found(regex: &Regex, text: &str) -> String {
     let mut scratch = vec![0; Regex::scratch_words(text.len())];
-    let captures: Captures = match regex.find(text.as_bytes(), &mut scratch, &mut { u64::MAX }) {
+    let found = match regex.find(text.as_bytes(), &mut scratch, &mut { u64::MAX }) {
         Err(CallError::GaveUp) => return GIVEN_UP.into(),
         found => found.expect("a scratch area of the string's size"),
     };
-    if captures.matched() != Ok(true) {
-        return answer(None);
-    }
-    answer(Some(&pieces(regex, &captures)))
+    answer(found.map(|found| pieces(regex, &found)).as_deref())
 }
 
 /// Every match the crate gives from the character `start`, 0 the first,
@@ -96,14 +94,14 @@ fn first_from(regex: &Regex, pattern: &str, cases: &[(&String, usize)], expected
             .filter(|((_, from), _)| *from == start)
             .map(|((text, _), every)| (text.as_bytes(), every.split(' ').next().unwrap_or("-")))
             .unzip();
-        let mut answers = vec![Captures::default(); texts.len()];
+        let mut answers = vec![Answer::default(); texts.len()];
         let answered =
             regex.find_batch_from(&texts, start, &mut scratch, &mut answers, &mut { u64::MAX });
         let answered = answered.expect("a scratch area of the longest string");
         assert_eq!(answered.len(), texts.len(), "{pattern:?} from {start}");
-        for ((text, captures), first) in texts.iter().zip(answered).zip(firsts) {
-            let matched = captures.matched().expect("no string given up");
-            let found = answer(matched.then(|| pieces(regex, captures)).as_deref());
+        for ((text, answered), first) in texts.iter().zip(answered).zip(firsts) {
+            let found = answered.captures().expect("no string given up");
+            let found = answer(found.map(|found| pieces(regex, found)).as_deref());
             assert_eq!(found, first, "{pattern:?} on {text:?} from {start}");
         }
     }
@@ -349,7 +347,7 @@ fn the_world_of_tests() {
 fn replaced(regex: &Regex, replacement: &str, text: &str) -> String {
     let haystacks = [text.as_bytes()];
     let mut scratch = vec![0; Regex::scratch_words(text.len())];
-    let mut answers = [Captures::default()];
+    let mut answers = [Answer::default()];
     regex
         .find_batch(&haystacks, &mut scratch, &mut answers, &mut { u64::MAX })
         .expect("a scratch area of the string's size");

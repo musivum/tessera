@@ -9,7 +9,7 @@
     reason = "a test reports a failure by panicking"
 )]
 
-use pg_regex::{CallError, Captures, Cases, Class, Classes, Options, Regex, Replacement};
+use pg_regex::{Answer, CallError, Cases, Class, Classes, Options, Regex, Replacement};
 
 #[cfg(count_allocations)]
 use alloc_count::{allocated_bytes, allocations};
@@ -170,7 +170,7 @@ fn a_call_takes_no_memory() {
     ));
     for (regex, loose) in &regexes {
         let mut scratch = vec![u64::MAX; Regex::scratch_words(100)];
-        let mut answers = [Captures::default(); 4];
+        let mut answers = [Answer::default(); 4];
         let mut budget = u64::MAX;
         quiet(|| regex.find_batch(&haystacks, &mut scratch, &mut answers, &mut budget)).unwrap();
         quiet(|| regex.find(haystacks[0], &mut scratch, &mut { u64::MAX })).unwrap();
@@ -315,9 +315,7 @@ fn every(regex: &Regex, haystacks: &[&[u8]], start: usize, budget: &mut u64) -> 
         let mut matches = regex.matches(hay, start, &mut scratch, budget);
         loop {
             match quiet(|| matches.next_match()) {
-                Ok(Some(answer)) => {
-                    assert_eq!(answer.matched(), Ok(true), "a match given is a match")
-                }
+                Ok(Some(_)) => {}
                 Ok(None) => break,
                 Err(error) => {
                     errors.push(error);
@@ -479,7 +477,7 @@ fn a_long_batch_takes_no_memory() {
         .chain(four_ways(&classes, &classes, true));
     for (regex, _) in readings {
         let mut scratch = vec![0; Regex::scratch_words(10)];
-        let mut answers = vec![Captures::default(); haystacks.len()];
+        let mut answers = vec![Answer::default(); haystacks.len()];
         quiet(|| regex.find_batch(&haystacks, &mut scratch, &mut answers, &mut { u64::MAX }))
             .unwrap();
     }
@@ -513,15 +511,16 @@ fn strings_given_up_take_no_memory() {
                 .classes(classes);
             let regex = Regex::with_options(pattern, options).unwrap();
             let mut scratch = vec![u64::MAX; Regex::scratch_words(100)];
-            let mut answers = [Captures::default(); 4];
+            let mut answers = [Answer::default(); 4];
             let found = quiet(|| {
                 regex.find_batch(&haystacks, &mut scratch, &mut answers, &mut { u64::MAX })
             });
             assert_eq!(found.unwrap().len(), 4);
-            assert_eq!(answers[1].matched(), Err(CallError::GaveUp), "{pattern:?}");
+            let given_up = quiet(|| answers[1].captures());
+            assert_eq!(given_up, Err(CallError::GaveUp), "{pattern:?}");
             let alone = quiet(|| regex.find(haystacks[1], &mut scratch, &mut { u64::MAX }));
             assert_eq!(alone, Err(CallError::GaveUp));
-            let mut from = [Captures::default(); 4];
+            let mut from = [Answer::default(); 4];
             let found = quiet(|| {
                 regex.find_batch_from(&haystacks, 1, &mut scratch, &mut from, &mut { u64::MAX })
             });
@@ -546,10 +545,10 @@ fn strings_given_up_take_no_memory() {
                 })
             });
             assert_eq!(written, Err(CallError::GaveUp));
-            let (kept, answers): (Vec<&[u8]>, Vec<Captures>) = haystacks
+            let (kept, answers): (Vec<&[u8]>, Vec<Answer>) = haystacks
                 .iter()
                 .zip(answers)
-                .filter(|(_, answer)| answer.matched().is_ok())
+                .filter(|(_, answer)| answer.captures().is_ok())
                 .unzip();
             assert!(kept.contains(&haystacks[0]), "{pattern:?}");
             let (length, _) =

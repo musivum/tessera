@@ -15,22 +15,91 @@ use crate::literals;
 use crate::parse::{MAX_GROUPS, Parsed};
 use crate::tree::Tree;
 
-/// The match of a string and the piece of each of its groups, in bytes
-/// of the string; no match; or the answer of a string given up.
+/// The answer for one string of a batch: its match, no match, or a string
+/// given up, which the crate did not answer.
 ///
-/// A value that owns no memory, of some 530 bytes. Index 0 is the match,
-/// 1 and on the groups that capture by their numbers, up to the 32 a
-/// pattern may have. Every group of a pattern the crate takes takes part
-/// in each match, so each of its groups has a piece when there is a
-/// match. [`matched`](Captures::matched) tells the three apart: an answer
-/// given up, which [`Regex::find_batch`](crate::Regex::find_batch) writes
-/// for a string it leaves to PostgreSQL, holds no answer of the crate.
+/// A value that owns no memory, of some 530 bytes, in the slots of its
+/// caller: [`Regex::find_batch`](crate::Regex::find_batch) writes them,
+/// and [`Replacement::length`](crate::Replacement::length) and
+/// [`Replacement::write`](crate::Replacement::write) read them. It is
+/// `Copy`, so that a caller can move the answers it keeps to the front of
+/// its slots. [`captures`](Answer::captures) tells the three states apart.
+///
+/// # Examples
+///
+/// ```
+/// use pg_regex::{Answer, CallError, Regex};
+///
+/// // The slots of a batch. One no call has answered reads as an error,
+/// // never as no match.
+/// let mut answers = [Answer::default(); 3];
+/// assert_eq!(answers[0].captures(), Err(CallError::GaveUp));
+///
+/// let word = Regex::new("[a-z]+")?;
+/// let strings: [&[u8]; 2] = [b"1 one", b"2"];
+/// word.find_batch(&strings, &mut [0], &mut answers, &mut { u64::MAX })?;
+/// let found = answers[0].captures()?.and_then(|found| found.get(0));
+/// assert_eq!(found, Some(2..5));
+/// assert_eq!(answers[1].captures(), Ok(None));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Answer(pub(crate) Captures);
+
+/// An answer given up: what a slot holds that its caller made and no call
+/// has answered, as the string is then left to another way too.
+impl Default for Answer {
+    fn default() -> Answer {
+        let mut answer = Captures::none();
+        answer.spans[0] = GIVEN_UP;
+        Answer(answer)
+    }
+}
+
+/// The answer of a string whose match a caller found itself, as by
+/// [`Regex::matches`](crate::Regex::matches), or found to have none, for a
+/// call that reads answers.
+impl From<Option<Captures>> for Answer {
+    fn from(found: Option<Captures>) -> Answer {
+        Answer(found.unwrap_or_else(Captures::none))
+    }
+}
+
+impl Answer {
+    /// The match with its groups, or `None` where the string has none.
+    ///
+    /// # Errors
+    ///
+    /// [`CallError::GaveUp`] for the answer of a string given up (see "The
+    /// strings given up" at [`Regex::find_batch`](crate::Regex::find_batch)),
+    /// which the crate did not answer, and for a slot no call answered: the
+    /// caller leaves the string to another way, such as PostgreSQL's own
+    /// function.
+    pub const fn captures(&self) -> Result<Option<&Captures>, CallError> {
+        if self.0.len > 0 {
+            return Ok(Some(&self.0));
+        }
+        if self.0.spans[0].0 == GIVEN_UP.0 {
+            return Err(CallError::GaveUp);
+        }
+        Ok(None)
+    }
+}
+
+/// A match of a string: its piece and the piece of each of its groups, in
+/// bytes of the string.
+///
+/// A value that owns no memory, of some 530 bytes. Index 0 is the match, 1
+/// and on the groups that capture by their numbers, up to the 32 a pattern
+/// may have. Every value a caller holds is a match: a string without one
+/// has no `Captures`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Captures {
-    /// The pieces; without a match, the first is [`GIVEN_UP`] for an
-    /// answer given up and `(0, 0)` otherwise.
+    /// The pieces; within an [`Answer`] without a match, the first is
+    /// [`GIVEN_UP`] for an answer given up and `(0, 0)` otherwise.
     spans: [(usize, usize); MAX_GROUPS as usize + 1],
-    /// 0 without a match, else one more than the pattern's groups.
+    /// One more than the pattern's groups; 0 within an [`Answer`] without
+    /// a match.
     len: u8,
 }
 
@@ -39,49 +108,19 @@ pub struct Captures {
 /// has: a field more would add a byte to every answer a search clears.
 const GIVEN_UP: (usize, usize) = (usize::MAX, usize::MAX);
 
-/// No match.
-impl Default for Captures {
-    fn default() -> Captures {
+impl Captures {
+    /// No match, which only an [`Answer`] holds.
+    pub(crate) const fn none() -> Captures {
         Captures {
             spans: [(0, 0); MAX_GROUPS as usize + 1],
             len: 0,
         }
     }
-}
 
-impl Captures {
-    /// The answer of a string given up.
-    pub(crate) fn given_up() -> Captures {
-        let mut answer = Captures::default();
-        answer.spans[0] = GIVEN_UP;
-        answer
-    }
-
-    /// Whether the string matched.
-    ///
-    /// # Errors
-    ///
-    /// [`CallError::GaveUp`] for the answer of a string given up, which
-    /// the crate did not answer: the caller leaves the string to another
-    /// way, such as PostgreSQL's own function.
-    pub const fn matched(&self) -> Result<bool, CallError> {
-        if self.len > 0 {
-            return Ok(true);
-        }
-        if self.spans[0].0 == GIVEN_UP.0 {
-            return Err(CallError::GaveUp);
-        }
-        Ok(false)
-    }
-
-    /// The piece of the match, index 0, or of a group, 1 and on: none
-    /// without a match, or for a group the pattern does not have. Read
-    /// only after [`matched`](Captures::matched) gave `Ok(true)`: the
-    /// answer of a string given up gives none, as one without a match,
-    /// and fails a debug assertion.
+    /// The piece of the match, index 0, or of a group, 1 and on: none for a
+    /// group the pattern does not have.
     #[must_use]
     pub fn get(&self, index: usize) -> Option<Range<usize>> {
-        debug_assert!(self.matched().is_ok(), "the piece of an answer given up");
         if index >= usize::from(self.len) {
             return None;
         }
@@ -114,17 +153,20 @@ pub enum CallError {
     /// steps (see "The budget of a call" at
     /// [`Regex::find_batch`](crate::Regex::find_batch)).
     BudgetSpent,
-    /// The string was given up: it passed its own budget of work, which
-    /// its length and the pattern fix, and the replacement for
+    /// The string was given up: it passed its own budget of work, which its
+    /// length and the pattern fix, and the replacement for
     /// [`Replacement::replace_every`](crate::Replacement::replace_every)
     /// (see "The budgets of a string" there and at
     /// [`Regex::matches`](crate::Regex::matches)); or, for a pattern whose
     /// bounds of a word read an `alnum` that holds characters past ASCII or
     /// is given over ASCII alone, it holds a byte past ASCII and its search
-    /// would walk it (see "The
-    /// strings given up" at [`Regex::find_batch`](crate::Regex::find_batch)).
-    /// No budget of a call changes either, so the caller leaves the string
-    /// to another way, such as PostgreSQL's own function.
+    /// would walk it (see "The strings given up" at
+    /// [`Regex::find_batch`](crate::Regex::find_batch)). No budget of a
+    /// call changes either, so the caller leaves the string to another way,
+    /// such as PostgreSQL's own function. [`Answer::captures`] gives this
+    /// error too for a slot no call has answered, and for that of the
+    /// string a call's budget ended in, which a call with budget enough
+    /// answers.
     GaveUp,
 }
 
@@ -805,7 +847,7 @@ impl Engine {
         );
         let length = hay.len();
         let Some(at) = place.of(self, hay, budget)? else {
-            *answer = Captures::default();
+            *answer = Captures::none();
             return Ok(None);
         };
         let from: usize = at.into();
@@ -816,7 +858,7 @@ impl Engine {
             let begins = hay.starts_with(&self.prefix);
             budget.charge(self.prefix.len().min(length) + 1);
             if !begins {
-                *answer = Captures::default();
+                *answer = Captures::none();
                 return Ok(None);
             }
         }
@@ -825,7 +867,7 @@ impl Engine {
             let found = literal.find(hay, Span::from(from..length));
             budget.charge(found.map_or(length, |span| span.start) - from + 1);
             if found.is_none() {
-                *answer = Captures::default();
+                *answer = Captures::none();
                 return Ok(Some(true));
             }
             Some(false)
@@ -847,7 +889,7 @@ impl Engine {
         answer: &mut Captures,
         budget: &mut impl Budget,
     ) -> Result<(), CallError> {
-        *answer = Captures::default();
+        *answer = Captures::none();
         let length = hay.len();
         let Some((start, known)) = self.start::<LOOKS>(hay, from, budget)? else {
             return Ok(());
@@ -880,7 +922,7 @@ impl Engine {
         answer.len = self.reported;
         answer.set(0, start, end);
         if !divide::<LOOKS>(&self.root, hay, start, end, bits, answer, budget)? {
-            *answer = Captures::default();
+            *answer = Captures::none();
         }
         Ok(())
     }
@@ -898,7 +940,7 @@ impl Engine {
         searching: &mut Searching,
         bits: &mut [u64],
         budget: &mut u64,
-        first: impl FnOnce(&[u8], &mut [u64], &mut u64) -> Result<Captures, CallError>,
+        first: impl FnOnce(&[u8], &mut [u64], &mut u64) -> Result<Option<Captures>, CallError>,
     ) -> Result<Option<Captures>, CallError> {
         let found = self.next_of::<LOOKS>(hay, searching, bits, budget, first);
         match found {
@@ -916,7 +958,7 @@ impl Engine {
         searching: &mut Searching,
         bits: &mut [u64],
         budget: &mut u64,
-        first: impl FnOnce(&[u8], &mut [u64], &mut u64) -> Result<Captures, CallError>,
+        first: impl FnOnce(&[u8], &mut [u64], &mut u64) -> Result<Option<Captures>, CallError>,
     ) -> Result<Option<Captures>, CallError> {
         debug_assert!(
             LOOKS || !self.looks,
@@ -942,16 +984,16 @@ impl Engine {
                 place
             }
         };
-        let mut answer = Captures::default();
+        let mut answer = Captures::none();
         if self.start {
             // `^` ties every match to the string's start: one at most.
             if place > 0 {
                 return Ok(None);
             }
-            answer = first(hay, bits, budget)?;
-            if !answer.matched()? {
+            let Some(found) = first(hay, bits, budget)? else {
                 return Ok(None);
-            }
+            };
+            answer = found;
         } else {
             let Some((start, end)) =
                 self.bounds_from::<LOOKS>(hay, place, searching, bits, budget)?
@@ -1590,6 +1632,7 @@ fn above(
 mod tests {
     use super::*;
     use crate::parse::parse;
+    use crate::properties::group;
     use crate::tree::tree;
 
     /// The bound of a covered batch in `u64`, past what 32 bits hold:
@@ -1711,7 +1754,7 @@ mod tests {
         regex
             .find(hay.as_bytes(), &mut scratch, &mut { u64::MAX })
             .unwrap()
-            .get(0)
+            .and_then(|found| found.get(0))
     }
 
     /// A walk to the end stops only where every rest of valid UTF-8
@@ -1772,33 +1815,33 @@ mod tests {
         ] {
             let regex = crate::Regex::new(pattern).unwrap();
             let mut scratch = vec![u64::MAX; 1];
-            let mut answers = [Captures::default(); 2];
+            let mut answers = [Answer::default(); 2];
             let first: [&[u8]; 2] = [matched.as_bytes(), matched.as_bytes()];
             regex
                 .find_batch(&first, &mut scratch, &mut answers, &mut { u64::MAX })
                 .unwrap();
-            assert_eq!(answers[1].matched(), Ok(true), "{pattern:?}");
+            assert!(matches!(answers[1].captures(), Ok(Some(_))), "{pattern:?}");
             let second: [&[u8]; 2] = [matched.as_bytes(), refused.as_bytes()];
             regex
                 .find_batch(&second, &mut scratch, &mut answers, &mut { u64::MAX })
                 .unwrap();
-            let alone = regex
-                .find(refused.as_bytes(), &mut scratch, &mut { u64::MAX })
-                .unwrap();
-            assert_eq!(answers[1], alone, "{pattern:?} on {refused:?}");
-            assert_eq!(alone, Captures::default(), "{pattern:?} on {refused:?}");
+            let alone = regex.find(refused.as_bytes(), &mut scratch, &mut { u64::MAX });
+            assert_eq!(alone, Ok(None), "{pattern:?} on {refused:?}");
+            assert_eq!(answers[1], Answer::from(None), "{pattern:?} on {refused:?}");
         }
     }
 
     /// A call gives the slots of the strings it answered, the first of its
     /// caller's, each with the string's answer, whatever the slots held:
     /// over slots of an earlier batch, more than the strings, a whole
-    /// batch, one whose budget ends after its first string, and one over
-    /// no string; from the first character and from the second.
+    /// batch, one whose budget ends after its first string, whose second
+    /// slot then reads as given up, and one over no string; from the first
+    /// character and from the second.
     #[test]
     fn the_slots_answered() {
         let regex = crate::Regex::new("(a)(b*)").unwrap();
         let earlier = regex.find(b"xxab", &mut [0], &mut { u64::MAX }).unwrap();
+        let earlier = Answer::from(earlier);
         let haystacks: [&[u8]; 3] = [b"cabb", b"xa", b"c"];
         for start in [0, 1] {
             let found = |haystacks: &[&[u8]], budget: &mut u64| {
@@ -1807,7 +1850,10 @@ mod tests {
                 let found = regex.find_batch_from(haystacks, start, &mut [0], &mut answers, budget);
                 let found = found.unwrap();
                 assert_eq!(found.as_ptr(), place);
-                let found: Vec<_> = found.iter().map(|answer| answer.get(0)).collect();
+                let found: Vec<_> = found.iter().map(|answer| group(answer, 0)).collect();
+                if found.len() < haystacks.len() {
+                    assert_eq!(answers[found.len()].captures(), Err(CallError::GaveUp));
+                }
                 assert_eq!(
                     answers[haystacks.len()..],
                     vec![earlier; 5 - haystacks.len()]
@@ -1835,15 +1881,15 @@ mod tests {
         let mut haystacks: Vec<&[u8]> = vec![b"x google y"; 16];
         haystacks.extend([&b"no literal"[..], b"goo gle", b"googoogle"]);
         let mut scratch = vec![u64::MAX; 1];
-        let mut answers = vec![Captures::default(); haystacks.len()];
+        let mut answers = vec![Answer::default(); haystacks.len()];
         regex
             .find_batch(&haystacks, &mut scratch, &mut answers, &mut { u64::MAX })
             .unwrap();
         for (hay, answer) in haystacks.iter().zip(&answers) {
             let alone = regex.find(hay, &mut scratch, &mut { u64::MAX }).unwrap();
-            assert_eq!(*answer, alone, "{hay:?}");
+            assert_eq!(*answer, Answer::from(alone), "{hay:?}");
         }
-        assert_eq!(answers[18].get(0), Some(2..9));
+        assert_eq!(group(&answers[18], 0), Some(2..9));
     }
 
     /// A piece that begins past 0 looks for its candidates backwards:
@@ -1858,6 +1904,7 @@ mod tests {
             let mut scratch = vec![u64::MAX; crate::Regex::scratch_words(hay.len())];
             let answer = regex
                 .find(hay.as_bytes(), &mut scratch, &mut { u64::MAX })
+                .unwrap()
                 .unwrap();
             let y = before + 1;
             assert_eq!(
@@ -1916,7 +1963,6 @@ mod tests {
         let mut matches = regex.matches(hay, start, &mut scratch, &mut budget);
         let mut found = Vec::new();
         while let Some(answer) = matches.next_match().unwrap() {
-            assert_eq!(answer.matched(), Ok(true), "a match given is a match");
             found.push(answer.get(0).unwrap());
         }
         assert_eq!(matches.next_match(), Ok(None), "{pattern:?}");
@@ -1958,21 +2004,21 @@ mod tests {
         let regex = crate::Regex::with_options(r"\Y", options).unwrap();
         let haystacks: [&[u8]; 3] = ["aé".as_bytes(), "a€".as_bytes(), b"ab"];
         let mut scratch = [u64::MAX; 1];
-        let mut answers = [crate::Captures::default(); 3];
+        let mut answers = [Answer::default(); 3];
         let found =
             regex.find_batch_from(&haystacks, 1, &mut scratch, &mut answers, &mut { u64::MAX });
         assert_eq!(found.map(<[_]>::len), Ok(3));
         assert_eq!(
-            answers.map(|answer| answer.get(0)),
+            answers.each_ref().map(|answer| group(answer, 0)),
             [Some(3..3), Some(4..4), Some(1..1)]
         );
-        let mut answers = [crate::Captures::default(); 1];
+        let mut answers = [Answer::default(); 1];
         regex
             .find_batch(&["€".as_bytes()], &mut scratch, &mut answers, &mut {
                 u64::MAX
             })
             .unwrap();
-        assert_eq!(answers[0].get(0), Some(0..0));
+        assert_eq!(group(&answers[0], 0), Some(0..0));
     }
 
     /// A start counts characters: on characters of two to four bytes,
@@ -2058,7 +2104,7 @@ mod tests {
         let regex = crate::Regex::new(pattern).unwrap();
         let longest = haystacks.iter().map(|hay| hay.len()).max().unwrap_or(0);
         let mut scratch = vec![u64::MAX; crate::Regex::scratch_words(longest)];
-        let mut answers = vec![Captures::default(); haystacks.len()];
+        let mut answers = vec![Answer::default(); haystacks.len()];
         let found = regex.find_batch_from(haystacks, start, &mut scratch, &mut answers, &mut {
             u64::MAX
         });
@@ -2066,10 +2112,10 @@ mod tests {
         for (hay, answer) in haystacks.iter().zip(&answers) {
             let mut budget = u64::MAX;
             let mut matches = regex.matches(hay, start, &mut scratch, &mut budget);
-            let first = matches.next_match().unwrap().unwrap_or_default();
+            let first = Answer::from(matches.next_match().unwrap());
             assert_eq!(*answer, first, "{pattern:?} on {hay:?} from {start}");
         }
-        answers.iter().map(|answer| answer.get(0)).collect()
+        answers.iter().map(|answer| group(answer, 0)).collect()
     }
 
     /// The first match from a start, by a batch: from 0, as `find_batch`;
@@ -2136,13 +2182,13 @@ mod tests {
         let regex = crate::Regex::new("([a-c])(b*)").unwrap();
         let hay: &[u8] = b"cabbab";
         let mut scratch = [0; 1];
-        let mut answers = [Captures::default()];
+        let mut answers = [Answer::default()];
         regex
             .find_batch_from(&[hay], 2, &mut scratch, &mut answers, &mut { u64::MAX })
             .unwrap();
         assert_eq!(
             (0..=2)
-                .map(|group| answers[0].get(group))
+                .map(|index| group(&answers[0], index))
                 .collect::<Vec<_>>(),
             [Some(2..4), Some(2..3), Some(3..4)]
         );
@@ -2157,6 +2203,7 @@ mod tests {
     fn the_room_of_a_call_from_a_start() {
         let regex = crate::Regex::new("(a*)").unwrap();
         let marked = regex.find(b"aa", &mut [0], &mut { u64::MAX }).unwrap();
+        let marked = Answer::from(marked);
         let long = [b'a'; 64];
         let mut answers = [marked; 2];
         let (mut scratch, mut budget) = ([u64::MAX; 1], u64::MAX);

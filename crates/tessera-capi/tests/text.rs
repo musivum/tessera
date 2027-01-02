@@ -20,7 +20,7 @@ use std::alloc::{Layout, alloc, dealloc};
 use std::ptr::{self, NonNull};
 
 use edgecases::{property, words};
-use pg_regex::{CallError, Captures, Cases, Class, Classes, Options, Regex, Replacement};
+use pg_regex::{Answer, CallError, Cases, Class, Classes, Options, Regex, Replacement};
 use proptest::prelude::*;
 use tessera_capi::c::{
     BytesColumn, Code, DatumColumn, Mask, REGEX_CASE_INSENSITIVE, REGEX_CASES_MAX,
@@ -1078,7 +1078,7 @@ impl Drop for Compiled {
 /// The bytes a compiled value holds beside the crate's pattern and
 /// replacement: the value and its room of 64 answers, on the heap.
 fn value_size() -> usize {
-    size_of::<TessRegex>() + 64 * size_of::<Captures>()
+    size_of::<TessRegex>() + 64 * size_of::<Answer>()
 }
 
 /// `tess_regex_compile` of a pattern and a replacement: the value and the
@@ -1402,7 +1402,7 @@ fn first_steps(
     start: usize,
 ) -> (u64, u64) {
     let mut scratch = vec![0; Regex::scratch_words(string.len())];
-    let mut answer = [Captures::default()];
+    let mut answer = [Answer::default()];
     let mut budget = u64::MAX;
     let found = regex.find_batch_from(&[string], start, &mut scratch, &mut answer, &mut budget);
     assert_eq!(found.unwrap().len(), 1);
@@ -1432,7 +1432,7 @@ fn replaced_from(
     if n == 1 {
         let (searched, sized) = first_steps(regex, replacement, string, start);
         let mut matches = regex.matches(string, start, &mut scratch, &mut budget);
-        let answer = [matches.next_match().unwrap().unwrap_or_default()];
+        let answer = [Answer::from(matches.next_match().unwrap())];
         let (length, _) = replacement
             .length(&[string], &answer, &mut { u64::MAX })
             .unwrap();
@@ -1454,17 +1454,14 @@ fn replaced_from(
         return Some((out, u64::MAX - budget));
     }
     let mut matches = regex.matches(string, start, &mut scratch, &mut budget);
-    let mut answer = Captures::default();
+    let mut found = None;
     for _ in 0..n {
         match matches.next_match() {
-            Ok(Some(found)) => answer = found,
-            Ok(None) => {
-                answer = Captures::default();
-                break;
-            }
+            Ok(next) => found = next,
             Err(error) => return given_up(error),
         }
     }
+    let answer = Answer::from(found);
     let (length, _) = replacement
         .length(&[string], &[answer], &mut budget)
         .unwrap();
@@ -1481,7 +1478,8 @@ fn replaced_from(
 /// directly, a string at a time.
 fn replaced(regex: &Regex, replacement: &Replacement, string: &[u8]) -> Vec<u8> {
     let mut scratch = vec![0; Regex::scratch_words(string.len())];
-    let answer = [regex.find(string, &mut scratch, &mut { u64::MAX }).unwrap()];
+    let found = regex.find(string, &mut scratch, &mut { u64::MAX }).unwrap();
+    let answer = [Answer::from(found)];
     let (length, _) = replacement
         .length(&[string], &answer, &mut { u64::MAX })
         .unwrap();
@@ -1972,12 +1970,12 @@ fn pieces_of(regex: &Regex, samples: &[&[u8]]) -> Vec<Option<Vec<(usize, usize)>
     samples
         .iter()
         .map(|string| {
-            let answer = regex.find(string, &mut scratch, &mut { u64::MAX }).unwrap();
-            answer.matched().unwrap().then(|| {
+            let found = regex.find(string, &mut scratch, &mut { u64::MAX }).unwrap();
+            found.map(|found| {
                 let first = usize::from(regex.groups() > 0);
                 (first..=regex.groups())
                     .map(|index| {
-                        let range = answer.get(index).unwrap();
+                        let range = found.get(index).unwrap();
                         (range.start, range.end)
                     })
                     .collect()
@@ -3024,12 +3022,12 @@ fn steps_of(
         .iter()
         .map(|&string| {
             let mut budget = u64::MAX;
-            let answer = regex.find(string, &mut scratch, &mut budget).unwrap();
+            let found = regex.find(string, &mut scratch, &mut budget).unwrap();
             let search = u64::MAX - budget;
             let mut budget = u64::MAX;
             if let Some(replacement) = replacement {
                 replacement
-                    .length(&[string], &[answer], &mut budget)
+                    .length(&[string], &[found.into()], &mut budget)
                     .unwrap();
             }
             (search, u64::MAX - budget)
@@ -3286,7 +3284,7 @@ fn work_of(regex: &Regex, replacement: &Replacement, string: &[u8], from: (usize
             return (u64::MAX - budget, replaced.ok().map(|()| (0, out)));
         }
         1 => {
-            let mut answer = [Captures::default()];
+            let mut answer = [Answer::default()];
             let found =
                 regex.find_batch_from(&[string], start, &mut scratch, &mut answer, &mut budget);
             assert_eq!(found.unwrap().len(), 1);
@@ -3294,25 +3292,21 @@ fn work_of(regex: &Regex, replacement: &Replacement, string: &[u8], from: (usize
         }
         _ => {
             let mut matches = regex.matches(string, start, &mut scratch, &mut budget);
-            let mut answer = Captures::default();
+            let mut found = None;
             for _ in 0..n {
                 match matches.next_match() {
-                    Ok(Some(found)) => answer = found,
-                    Ok(None) => {
-                        answer = Captures::default();
-                        break;
-                    }
+                    Ok(next) => found = next,
                     Err(error) => {
                         assert_eq!(error, CallError::GaveUp);
                         return (u64::MAX - budget, None);
                     }
                 }
             }
-            answer
+            found.into()
         }
     };
     let searched = u64::MAX - budget;
-    if answer.matched().is_err() {
+    if answer.captures().is_err() {
         return (searched, None);
     }
     let mut sizing = u64::MAX;
@@ -3503,13 +3497,13 @@ fn photos_filtered_and_matched(photos: &Photos) {
                         assert_eq!(error, CallError::GaveUp);
                         given_up |= 1 << row;
                     }
-                    Ok(answer) if answer.matched().unwrap() => {
+                    Ok(Some(found)) => {
                         matched |= 1 << row;
-                        let piece = answer.get(regex.groups()).unwrap();
+                        let piece = found.get(regex.groups()).unwrap();
                         bounds[2 * row] = piece.start;
                         bounds[2 * row + 1] = piece.end;
                     }
-                    Ok(_) => {}
+                    Ok(None) => {}
                 }
             }
             assert!(
@@ -3659,12 +3653,10 @@ fn a_word_of_64_with_rows_given_up_late() {
         let work = work_of(&photos.regex, &photos.replacement, string, (0, 1));
         assert_eq!(work.1.is_none(), given_up >> row & 1 == 1, "row {row}");
         results.push(work.1.map(|(_, out)| out));
-        let Ok(answer) = photos.regex.find(string, &mut scratch, &mut { u64::MAX }) else {
-            continue;
-        };
-        if answer.matched().unwrap() {
+        let found = photos.regex.find(string, &mut scratch, &mut { u64::MAX });
+        if let Ok(Some(found)) = found {
             matched |= 1 << row;
-            let piece = answer.get(photos.regex.groups()).unwrap();
+            let piece = found.get(photos.regex.groups()).unwrap();
             bounds[2 * row] = piece.start;
             bounds[2 * row + 1] = piece.end;
         }

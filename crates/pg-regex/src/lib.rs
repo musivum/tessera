@@ -25,7 +25,7 @@ mod corpus_reader;
 
 pub use error::{Refusal, RefusalKind};
 pub use replace::Replacement;
-pub use search::{CallError, Captures};
+pub use search::{Answer, CallError, Captures};
 
 use parse::Parsed;
 use search::{Budget, Character, Covered, Engine, First, Place, Searching};
@@ -123,7 +123,7 @@ impl Cases<'static> {
     /// let letters = Regex::with_options("[a-zé]+", c)?;
     /// // `É` is no case of `é` under `C`.
     /// let found = letters.find("ABéÉ".as_bytes(), &mut scratch, &mut { u64::MAX })?;
-    /// assert_eq!(found.get(0), Some(0..4));
+    /// assert_eq!(found.and_then(|found| found.get(0)), Some(0..4));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]
@@ -276,7 +276,7 @@ impl Classes<'static> {
     /// let word = Regex::with_options(r"\m\w+\M", c)?;
     /// // `é` is no letter under `C`.
     /// let found = word.find("é ab1".as_bytes(), &mut scratch, &mut { u64::MAX })?;
-    /// assert_eq!(found.get(0), Some(3..6));
+    /// assert_eq!(found.and_then(|found| found.get(0)), Some(3..6));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]
@@ -343,7 +343,7 @@ impl<'a> Classes<'a> {
     /// let photo = Regex::with_options(r"\yphoto\y", Options::new().classes(words))?;
     /// let mut scratch = [0; Regex::scratch_words(16)];
     /// let found = photo.find(b"a photo", &mut scratch, &mut { u64::MAX })?;
-    /// assert_eq!(found.get(0), Some(2..7));
+    /// assert_eq!(found.and_then(|found| found.get(0)), Some(2..7));
     /// let given_up = photo.find("é photo".as_bytes(), &mut scratch, &mut { u64::MAX });
     /// assert_eq!(given_up, Err(CallError::GaveUp));
     ///
@@ -468,6 +468,7 @@ impl<'a> Options<'a> {
     /// let mut scratch = [0; Regex::scratch_words(24)];
     /// let mut budget = u64::MAX;
     /// let found = site.find(b"http://www.example.com/a", &mut scratch, &mut budget)?;
+    /// let found = found.ok_or("no match")?;
     /// assert_eq!((found.get(0), found.get(1)), (Some(0..23), None));
     ///
     /// // Back references are PostgreSQL's alone, either way.
@@ -760,14 +761,14 @@ impl Regex {
     /// // PostgreSQL reads this as `^a` or `b`, `^` the string's start.
     /// let branch = Regex::new("^a|b")?;
     /// let found = |hay: &[u8]| branch.find(hay, &mut [0; 1], &mut { u64::MAX });
-    /// assert_eq!(found(b"ab")?.get(0), Some(0..1));
-    /// assert_eq!(found(b"/b")?.get(0), Some(1..2));
-    /// assert!(!found(b"/a")?.matched()?);
+    /// assert_eq!(found(b"ab")?.and_then(|found| found.get(0)), Some(0..1));
+    /// assert_eq!(found(b"/b")?.and_then(|found| found.get(0)), Some(1..2));
+    /// assert_eq!(found(b"/a")?, None);
     ///
     /// // What is not ASCII, by the codes of a range.
     /// let beyond = Regex::new(r"[^\x00-\x7F]+")?;
     /// let found = beyond.find("a é".as_bytes(), &mut [0; 1], &mut { u64::MAX })?;
-    /// assert_eq!(found.get(0), Some(2..4));
+    /// assert_eq!(found.and_then(|found| found.get(0)), Some(2..4));
     ///
     /// // A quantifier right after an anchor, PostgreSQL's error: refused
     /// // at the quantifier.
@@ -972,14 +973,16 @@ impl Regex {
     /// let mut scratch = [0; Regex::scratch_words(24)];
     /// let mut answers = [Default::default(); 2];
     /// domain.find_batch(&addresses, &mut scratch, &mut answers, &mut { u64::MAX })?;
-    /// assert_eq!(answers.map(|answer| answer.get(1)), [Some(11..22), Some(7..18)]);
+    /// for (answer, host) in answers.iter().zip([11..22, 7..18]) {
+    ///     assert_eq!(answer.captures()?.and_then(|found| found.get(1)), Some(host));
+    /// }
     ///
     /// // A Turkish `i`: its upper case is `İ`, and `I` is that of `ı`.
     /// let turkish = [('I', 'ı', 'I'), ('i', 'i', 'İ')];
     /// let turkish = Options::new().case_insensitive(Cases::new(&turkish).ok_or("out of order")?);
     /// let i = Regex::with_options("i", turkish)?;
-    /// assert!(i.find("İ".as_bytes(), &mut scratch, &mut { u64::MAX })?.matched()?);
-    /// assert!(!i.find(b"I", &mut scratch, &mut { u64::MAX })?.matched()?);
+    /// assert!(i.find("İ".as_bytes(), &mut scratch, &mut { u64::MAX })?.is_some());
+    /// assert!(i.find(b"I", &mut scratch, &mut { u64::MAX })?.is_none());
     ///
     /// // A range beyond ASCII, by a row for each of its characters.
     /// let rows: Vec<_> = ('а'..='я')
@@ -988,7 +991,7 @@ impl Regex {
     /// let cyrillic = Options::new().case_insensitive(Cases::new(&rows).ok_or("out of order")?);
     /// let word = Regex::with_options("[а-я]+", cyrillic)?;
     /// let found = word.find("- СЛОВО -".as_bytes(), &mut scratch, &mut { u64::MAX })?;
-    /// assert_eq!(found.get(0), Some(2..12));
+    /// assert_eq!(found.and_then(|found| found.get(0)), Some(2..12));
     ///
     /// // `s` has no row among those: refused until it is given.
     /// let refusal = Regex::with_options("s[а-я]+", cyrillic).unwrap_err();
@@ -1000,7 +1003,7 @@ impl Regex {
     /// let classes = Classes::new().with(Class::Alnum, &alnum).ok_or("out of order")?;
     /// let word = Regex::with_options(r"\w+", Options::new().classes(classes))?;
     /// let found = word.find("-café-".as_bytes(), &mut scratch, &mut { u64::MAX })?;
-    /// assert_eq!(found.get(0), Some(1..6));
+    /// assert_eq!(found.and_then(|found| found.get(0)), Some(1..6));
     ///
     /// // `\d` reads `digit`, which these classes do not give: refused.
     /// let refusal = Regex::with_options(r"\w\d", Options::new().classes(classes)).unwrap_err();
@@ -1013,13 +1016,13 @@ impl Regex {
     /// let words = Classes::new().with(Class::Alnum, &ascii).ok_or("out of order")?;
     /// let photo = Regex::with_options(r"\yphoto\y", Options::new().classes(words))?;
     /// let found = photo.find(b"photos, a photo.", &mut scratch, &mut { u64::MAX })?;
-    /// assert_eq!(found.get(0), Some(10..15));
+    /// assert_eq!(found.and_then(|found| found.get(0)), Some(10..15));
     ///
     /// // By the `alnum` above, which holds `é`: exact over ASCII, and a
     /// // string with a byte past ASCII that its search walks given up.
     /// let photo = Regex::with_options(r"\yphoto\y", Options::new().classes(classes))?;
     /// let found = photo.find(b"a photo", &mut scratch, &mut { u64::MAX })?;
-    /// assert_eq!(found.get(0), Some(2..7));
+    /// assert_eq!(found.and_then(|found| found.get(0)), Some(2..7));
     /// let given_up = photo.find("é photo".as_bytes(), &mut scratch, &mut { u64::MAX });
     /// assert_eq!(given_up, Err(CallError::GaveUp));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -1079,9 +1082,9 @@ impl Regex {
         longest / 64 + 1
     }
 
-    /// PostgreSQL's answer for one string: see
-    /// [`find_batch`](Regex::find_batch), of which this is a batch of
-    /// one, within `budget` steps, which it lessens.
+    /// PostgreSQL's answer for one string, its match with its groups or
+    /// none: see [`find_batch`](Regex::find_batch), of which this is a
+    /// batch of one, within `budget` steps, which it lessens.
     ///
     /// # Errors
     ///
@@ -1098,13 +1101,12 @@ impl Regex {
         haystack: &[u8],
         scratch: &mut [u64],
         budget: &mut u64,
-    ) -> Result<Captures, CallError> {
-        let mut answer = [Captures::default()];
+    ) -> Result<Option<Captures>, CallError> {
+        let mut answer = [Answer::default()];
         let [answer] = self.find_batch(&[haystack], scratch, &mut answer, budget)? else {
             return Err(CallError::BudgetSpent);
         };
-        answer.matched()?;
-        Ok(*answer)
+        Ok(answer.captures()?.copied())
     }
 
     /// PostgreSQL's answer for each string of a batch, in the slot of the
@@ -1155,7 +1157,7 @@ impl Regex {
     /// byte past ASCII. So the search checks a string's bytes for one just
     /// before its first walk of an automaton, the first step that can read
     /// a bound, and gives the string up where it holds one: its slot gets
-    /// an answer given up, which [`Captures::matched`] gives as
+    /// an answer given up, which [`Answer::captures`] gives as
     /// [`CallError::GaveUp`], and the call goes on to the next string. The
     /// steps before the check read no bound, and each answers no match
     /// exactly, as each looks for a literal every match holds: the count of
@@ -1214,8 +1216,11 @@ impl Regex {
     /// check before each unit.
     ///
     /// Where the budget runs out, the strings answered keep the answers
-    /// they have alone, and the slots from their count on hold nothing of
-    /// meaning. The work done on the string the call did not finish is
+    /// they have alone; the slot of the string the call did not finish
+    /// reads as given up, and the slots after it hold what they held. So a
+    /// slot its caller made for the call, by [`Answer::default`], reads as
+    /// given up until a call answers its string, and a slot used before
+    /// holds the answer of another string. The work done on the string the call did not finish is
     /// lost: a call over the rest with a new budget takes that string again
     /// from its start, and finishes it only under a budget of at least that
     /// string's own steps. So a caller that calls again and again with the
@@ -1242,8 +1247,9 @@ impl Regex {
     /// let mut budget = u64::MAX;
     /// let answered = domain.find_batch(&addresses, &mut scratch, &mut answers, &mut budget)?;
     /// assert_eq!(answered.len(), 2);
-    /// assert_eq!(answered[0].get(1), Some(11..22));
-    /// assert!(!answered[1].matched()?);
+    /// let host = answered[0].captures()?.and_then(|found| found.get(1));
+    /// assert_eq!(host, Some(11..22));
+    /// assert_eq!(answered[1].captures(), Ok(None));
     ///
     /// // A budget of the steps of the first address alone answers it, and
     /// // a call with a new budget answers the rest.
@@ -1261,11 +1267,11 @@ impl Regex {
         &self,
         haystacks: &[&[u8]],
         scratch: &mut [u64],
-        answers: &'a mut [Captures],
+        answers: &'a mut [Answer],
         budget: &mut u64,
-    ) -> Result<&'a [Captures], CallError> {
-        let answered = self.find_batch_at(haystacks, First, scratch, answers, budget)?;
-        Ok(&answers[..answered])
+    ) -> Result<&'a [Answer], CallError> {
+        let count = self.find_batch_at(haystacks, First, scratch, answers, budget)?;
+        Ok(answered(answers, haystacks.len(), count))
     }
 
     /// The search of [`find_batch`](Regex::find_batch) and of
@@ -1282,7 +1288,7 @@ impl Regex {
         haystacks: &[&[u8]],
         place: impl Place,
         scratch: &mut [u64],
-        answers: &mut [Captures],
+        answers: &mut [Answer],
         budget: &mut u64,
     ) -> Result<usize, CallError> {
         if self.engine.looks() {
@@ -1300,7 +1306,7 @@ impl Regex {
         haystacks: &[&[u8]],
         place: impl Place,
         scratch: &mut [u64],
-        answers: &mut [Captures],
+        answers: &mut [Answer],
         budget: &mut u64,
     ) -> Result<usize, CallError> {
         self.search_batch::<true>(haystacks, place, scratch, answers, budget)
@@ -1314,7 +1320,7 @@ impl Regex {
         haystacks: &[&[u8]],
         place: impl Place,
         scratch: &mut [u64],
-        answers: &mut [Captures],
+        answers: &mut [Answer],
         budget: &mut u64,
     ) -> Result<usize, CallError> {
         // The bytes in `u64`; a sum that would pass it stays at its
@@ -1352,7 +1358,7 @@ impl Regex {
         haystacks: &[&[u8]],
         place: impl Place,
         scratch: &mut [u64],
-        answers: &mut [Captures],
+        answers: &mut [Answer],
         budget: &mut impl Budget,
     ) -> usize {
         // The check of the literal every match holds costs a scan of each
@@ -1364,15 +1370,19 @@ impl Regex {
         let mut checked = 0;
         let mut refused = false;
         for (answered, (hay, answer)) in haystacks.iter().zip(answers).enumerate() {
-            let found = match self
-                .engine
-                .find_each::<LOOKS, _, _>(hay, place, scratch, held, answer, budget)
-            {
+            let found = match self.engine.find_each::<LOOKS, _, _>(
+                hay,
+                place,
+                scratch,
+                held,
+                &mut answer.0,
+                budget,
+            ) {
                 Ok(found) => found,
                 // Only a pattern with a bound, which looks, gives a string
                 // up, and the batch goes on.
                 Err(CallError::GaveUp) if LOOKS => {
-                    *answer = Captures::given_up();
+                    *answer = Answer::default();
                     continue;
                 }
                 // The only other error of a string is the budget's.
@@ -1396,7 +1406,7 @@ impl Regex {
         haystacks: &[&[u8]],
         place: impl Place,
         scratch: &mut [u64],
-        answers: &mut [Captures],
+        answers: &mut [Answer],
         budget: &mut u64,
     ) -> usize {
         let mut covered = Covered(*budget);
@@ -1460,7 +1470,7 @@ impl Regex {
     /// # Examples
     ///
     /// ```
-    /// use pg_regex::Regex;
+    /// use pg_regex::{Answer, Regex};
     ///
     /// let word = Regex::new("[a-z]+")?;
     /// let strings: [&[u8]; 3] = [b"http://www.example.com/a", b"ftp://x/", "\u{e9}t\u{e9}x".as_bytes()];
@@ -1472,17 +1482,18 @@ impl Regex {
     /// // second string has 8 characters, and the third fewer.
     /// let found = word.find_batch_from(&strings, 8, &mut scratch, &mut answers, &mut budget)?;
     /// assert_eq!(found.len(), 3);
-    /// assert_eq!(found[0].get(0), Some(8..10));
-    /// assert!(!found[1].matched()? && !found[2].matched()?);
+    /// let bounds = |answer: &Answer| answer.captures().map(|found| found.and_then(|found| found.get(0)));
+    /// assert_eq!(bounds(&found[0]), Ok(Some(8..10)));
+    /// assert_eq!((bounds(&found[1]), bounds(&found[2])), (Ok(None), Ok(None)));
     ///
     /// // From the character 1, the byte 2 of the third string, past `é`.
     /// word.find_batch_from(&strings, 1, &mut scratch, &mut answers, &mut budget)?;
-    /// assert_eq!(answers.map(|answer| answer.get(0)), [Some(1..4), Some(1..3), Some(2..3)]);
+    /// assert_eq!(answers.each_ref().map(bounds), [Ok(Some(1..4)), Ok(Some(1..3)), Ok(Some(2..3))]);
     ///
     /// // `^` matches at the start alone.
     /// let scheme = Regex::new("^[a-z]+")?;
     /// scheme.find_batch_from(&strings, 1, &mut scratch, &mut answers, &mut budget)?;
-    /// assert!(answers.iter().all(|answer| answer.matched() == Ok(false)));
+    /// assert!(answers.iter().all(|answer| answer.captures() == Ok(None)));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn find_batch_from<'a>(
@@ -1490,14 +1501,14 @@ impl Regex {
         haystacks: &[&[u8]],
         start: usize,
         scratch: &mut [u64],
-        answers: &'a mut [Captures],
+        answers: &'a mut [Answer],
         budget: &mut u64,
-    ) -> Result<&'a [Captures], CallError> {
+    ) -> Result<&'a [Answer], CallError> {
         if start == 0 {
             return self.find_batch(haystacks, scratch, answers, budget);
         }
-        let answered = self.find_batch_at(haystacks, Character(start), scratch, answers, budget)?;
-        Ok(&answers[..answered])
+        let count = self.find_batch_at(haystacks, Character(start), scratch, answers, budget)?;
+        Ok(answered(answers, haystacks.len(), count))
     }
 
     /// PostgreSQL's matches of `haystack` one after another, from its
@@ -1621,8 +1632,8 @@ impl Regex {
     /// let mut budget = u64::MAX;
     /// let mut matches = digits.matches(b"a1b22c333", 0, &mut scratch, &mut budget);
     /// let mut found = Vec::new();
-    /// while let Some(answer) = matches.next_match()? {
-    ///     found.push(answer.get(0));
+    /// while let Some(captures) = matches.next_match()? {
+    ///     found.push(captures.get(0));
     /// }
     /// assert_eq!(found, [Some(1..2), Some(3..5), Some(6..9)]);
     ///
@@ -1630,7 +1641,7 @@ impl Regex {
     /// // character.
     /// let none = Regex::new("x*")?;
     /// let mut matches = none.matches("aéb".as_bytes(), 1, &mut scratch, &mut budget);
-    /// let mut next = || matches.next_match().map(|found| found.and_then(|answer| answer.get(0)));
+    /// let mut next = || matches.next_match().map(|found| found.and_then(|found| found.get(0)));
     /// assert_eq!((next()?, next()?, next()?), (Some(1..1), Some(3..3), Some(4..4)));
     /// assert_eq!(next()?, None);
     ///
@@ -1676,6 +1687,21 @@ pub struct Matches<'a> {
     scratch: &'a mut [u64],
     budget: &'a mut u64,
     searching: Searching,
+}
+
+/// The slots of the `count` strings a call over `strings` strings
+/// answered, the first of `answers`. Where the call's budget ended within
+/// the string after them, its slot may hold a part of an answer: it is made
+/// an answer given up, once a call and out of the loop over the strings.
+fn answered(answers: &mut [Answer], strings: usize, count: usize) -> &[Answer] {
+    let (answered, rest) = answers.split_at_mut(count);
+    if count < strings {
+        core::hint::cold_path();
+        if let Some(unfinished) = rest.first_mut() {
+            *unfinished = Answer::default();
+        }
+    }
+    answered
 }
 
 impl Matches<'_> {

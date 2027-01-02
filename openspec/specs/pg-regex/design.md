@@ -1635,26 +1635,31 @@ holds the literals is given up too, as `фото photo` is for
 the crate searches, as `\y[0-9]+\y`; and the check of each string's
 bytes, a unit of the budget of a call (see "The budget of a call").
 
-**An answer given up.** A string given up is a state of its answer,
-not a mask of the call: its slot holds an answer given up, which
-[`Captures::matched`](../../../crates/pg-regex/src/search.rs) gives as
-the error `CallError::GaveUp`, not as a `bool`, so that no caller can
-read it as no match. The calls of every match give the same error, as
-for a string past its own budget: a caller does the same for both
-reasons and leaves the string to PostgreSQL, so one error serves both.
-An answer given up is told by its first span, so `Captures` keeps its
-size. `matched`,
-[`Captures::get`](../../../crates/pg-regex/src/search.rs),
+**An answer given up.** A string given up is a state of its answer, not
+a mask of the call. An
+[`Answer`](../../../crates/pg-regex/src/search.rs) is a match, no match
+or a string given up, and has one way to be read: `Answer::captures`
+gives the match or none, and the error `CallError::GaveUp` for a string
+given up, so that no caller can read it as no match. A match is a value
+of a type of its own, `Captures`, whose groups are read without a check,
+as no other state reaches it. A slot no call has answered reads as given
+up too, as its caller must do the same with its string. The calls of
+every match give the same error, as for a string past its own budget: a
+caller does the same for both reasons and leaves the string to
+PostgreSQL, so one error serves both. An answer given up is told by its
+first span, so an answer is no larger than a match.
 [`Replacement::length`](../../../crates/pg-regex/src/replace.rs) and
 [`Replacement::write`](../../../crates/pg-regex/src/replace.rs) state
-what each does with such an answer.
+what each does with such an answer. Refused: the standard library's
+`Result<Option<Captures>, CallError>` as the slot, whose tags lie
+outside of the spans, so that each slot grows and the search writes it
+another way; and a `Captures::get` that gives the error, which each read
+of a group would check again.
 
 **The rule "PostgreSQL's answer or a refusal"** keeps its words: no
 pattern the crate takes has a match or a group other than PostgreSQL's,
-as an answer given up is an error to every caller of `matched`, which
-must handle it as it handles a string past its own budget. A caller
-that reads `Captures::get` alone, against its documentation, meets the
-debug assertion in its tests.
+as an answer given up is an error to every caller that reads it, which
+must handle it as it handles a string past its own budget.
 
 **What a compiled pattern keeps.** The automata of a bound read
 ASCII's bytes of a word. Of `alnum`, a compiled pattern keeps one bit,
@@ -2711,7 +2716,8 @@ first byte past ASCII, charged some 1.5 steps. Compiling took at most
   pattern that holds a constraint, the starts of no bound at bounds of
   characters, the check of a string's bytes and the answer given up, the
   budgets of a call and of a string's walks, the covered and the checked
-  searches, the walkers of the tree in boxes, Captures and CallError.
+  searches, the walkers of the tree in boxes, Answer, Captures and
+  CallError.
 - **`crates/pg-regex/src/replace.rs`**: Replacement, the replacement of
   every match and its budget.
 - **`crates/pg-regex/src/error.rs`**: Refusal.

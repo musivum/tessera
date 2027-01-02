@@ -5,7 +5,7 @@ use proptest::prelude::*;
 
 use crate::model::{Model, folded};
 use crate::parse::parse_with;
-use crate::{CallError, Captures, Cases, Class, Classes, Options, RefusalKind, Regex};
+use crate::{Answer, CallError, Captures, Cases, Class, Classes, Options, RefusalKind, Regex};
 
 /// The atoms of the patterns drawn: characters of one to four bytes,
 /// some by their codes, and bracket expressions, with ranges past ASCII
@@ -459,7 +459,7 @@ fn replacement() -> impl Strategy<Value = String> {
 fn replaced(regex: &Regex, replacement: &crate::Replacement, text: &str) -> String {
     let haystacks = [text.as_bytes()];
     let mut scratch = vec![0; Regex::scratch_words(text.len())];
-    let mut answers = [crate::Captures::default()];
+    let mut answers = [Answer::default()];
     regex
         .find_batch(&haystacks, &mut scratch, &mut answers, &mut { u64::MAX })
         .expect("a scratch area of the string's size");
@@ -475,16 +475,23 @@ fn replaced(regex: &Regex, replacement: &crate::Replacement, text: &str) -> Stri
     String::from_utf8(buffer).expect("UTF-8 from UTF-8")
 }
 
+/// The piece of the group `index`, 0 the match, in an answer that is not
+/// given up; none without a match.
+pub(crate) fn group(answer: &Answer, index: usize) -> Option<core::ops::Range<usize>> {
+    let found = answer.captures().expect("a string not given up");
+    found.and_then(|found| found.get(index))
+}
+
 /// An answer as the model gives one: the match, then each group; none
 /// without a match.
-type Answer = Option<Vec<Option<(usize, usize)>>>;
+type Found = Option<Vec<Option<(usize, usize)>>>;
 
 /// The crate's answer as the model gives one, or the error of a string
 /// given up.
-fn answer(regex: &Regex, text: &str) -> Result<Answer, CallError> {
+fn answer(regex: &Regex, text: &str) -> Result<Found, CallError> {
     let mut scratch = vec![0; Regex::scratch_words(text.len())];
-    let captures = regex.find(text.as_bytes(), &mut scratch, &mut { u64::MAX })?;
-    Ok(captures.matched()?.then(|| pieces(regex, &captures)))
+    let found = regex.find(text.as_bytes(), &mut scratch, &mut { u64::MAX })?;
+    Ok(found.map(|found| pieces(regex, &found)))
 }
 
 /// A match as the model gives one: the match, then each group.
@@ -510,10 +517,7 @@ fn every(
     let mut found = Vec::new();
     loop {
         match matches.next_match() {
-            Ok(Some(answer)) => {
-                assert_eq!(answer.matched(), Ok(true), "a match given is a match");
-                found.push(pieces(regex, &answer));
-            }
+            Ok(Some(answer)) => found.push(pieces(regex, &answer)),
             Ok(None) => return (found, None),
             Err(error) => return (found, Some(error)),
         }
@@ -750,7 +754,7 @@ proptest! {
         ]
         .concat();
         let mut bits = vec![0; Regex::scratch_words(passing.len())];
-        let mut passed = crate::Captures::default();
+        let mut passed = Captures::none();
         let checked = if regex.engine.looks() {
             regex.engine.find::<true>(&passing, crate::search::First, &mut bits, true, &mut passed, &mut { u64::MAX })
         } else {
@@ -762,14 +766,14 @@ proptest! {
         let haystacks: Vec<&[u8]> = texts.iter().map(Vec::as_slice).collect();
         let longest = texts.iter().map(Vec::len).max().unwrap_or(0);
         let mut scratch = vec![u64::MAX; Regex::scratch_words(longest)];
-        let mut answers = vec![crate::Captures::default(); texts.len()];
+        let mut answers = vec![Answer::default(); texts.len()];
         let (done, count) = crate::count::counted(|| regex.find_batch(&haystacks, &mut scratch, &mut answers, &mut { u64::MAX }));
         prop_assert_eq!(done.map(<[_]>::len), Ok(texts.len()));
         let most = crate::count::bound(&regex, &haystacks);
         prop_assert!(count.steps <= most.steps && count.words <= most.words, "{:?} past {:?}", count, most);
         for (text, batched) in texts.iter().zip(&answers) {
             let mut alone = vec![0; Regex::scratch_words(text.len())];
-            prop_assert_eq!(regex.find(text, &mut alone, &mut { u64::MAX }).expect("room enough"), *batched);
+            prop_assert_eq!(regex.find(text, &mut alone, &mut { u64::MAX }).expect("room enough"), batched.captures().expect("not given up").copied());
         }
     }
 }
@@ -799,11 +803,11 @@ proptest! {
         let strings = haystacks.len();
         let longest = drawn.iter().map(String::len).max().unwrap_or(0);
         let mut scratch = vec![u64::MAX; Regex::scratch_words(longest)];
-        let alone: Vec<crate::Captures> = haystacks
+        let alone: Vec<Answer> = haystacks
             .iter()
-            .map(|hay| regex.find(hay, &mut scratch, &mut { u64::MAX }).expect("room enough"))
+            .map(|hay| regex.find(hay, &mut scratch, &mut { u64::MAX }).expect("room enough").into())
             .collect();
-        let mut answers = vec![crate::Captures::default(); strings];
+        let mut answers = vec![Answer::default(); strings];
         let mut left = u64::MAX;
         regex.find_batch(&haystacks, &mut scratch, &mut answers, &mut left).expect("room enough");
         let work = u64::MAX - left;
@@ -976,7 +980,7 @@ fn first_from_as_the_model(
     let bytes: usize = drawn.iter().map(String::len).sum();
     for regex in regexes {
         let mut scratch = vec![u64::MAX; Regex::scratch_words(longest)];
-        let mut answers = vec![Captures::default(); strings];
+        let mut answers = vec![Answer::default(); strings];
         let mut left = u64::MAX;
         let checks = crate::search::checks();
         let (done, count) = crate::count::counted(|| {
@@ -1001,8 +1005,8 @@ fn first_from_as_the_model(
             let expected = model.matches(text, start).into_iter().next();
             prop_assert_eq!(
                 answer
-                    .matched()
-                    .map(|matched| matched.then(|| pieces(regex, answer))),
+                    .captures()
+                    .map(|found| found.map(|found| pieces(regex, found))),
                 Ok(expected),
                 "{:?} on {:?} from {}",
                 pattern,
@@ -1011,10 +1015,10 @@ fn first_from_as_the_model(
             );
             let (mut alone, mut budget) = (vec![0; Regex::scratch_words(text.len())], u64::MAX);
             let mut matches = regex.matches(text.as_bytes(), start, &mut alone, &mut budget);
-            let first = matches.next_match().map(Option::unwrap_or_default);
+            let first = matches.next_match();
             prop_assert_eq!(
                 first,
-                Ok(*answer),
+                answer.captures().map(Option::<&Captures>::copied),
                 "{:?} on {:?} from {}",
                 pattern,
                 text,
@@ -1025,7 +1029,7 @@ fn first_from_as_the_model(
         let budgets = [0, 1, work.saturating_sub(1), work]
             .into_iter()
             .chain(cuts.iter().map(|cut| cut % (work + 1)));
-        let mut within = vec![Captures::default(); strings];
+        let mut within = vec![Answer::default(); strings];
         for budget in budgets {
             let mut left = budget;
             let (done, count) = crate::count::counted(|| {
@@ -1365,7 +1369,7 @@ fn past_ascii_as_the_model(
     let haystacks: Vec<&[u8]> = texts.iter().map(|(text, _)| text.as_bytes()).collect();
     let longest = haystacks.iter().map(|hay| hay.len()).max().unwrap_or(0);
     let mut scratch = vec![u64::MAX; Regex::scratch_words(longest)];
-    let mut answers = vec![Captures::default(); texts.len()];
+    let mut answers = vec![Answer::default(); texts.len()];
     let answered = regex.find_batch_from(&haystacks, start, &mut scratch, &mut answers, &mut {
         u64::MAX
     });
@@ -1373,8 +1377,8 @@ fn past_ascii_as_the_model(
     for ((text, _), answer) in texts.iter().zip(&answers) {
         let at = format!("{pattern:?} on {text:?} from {start}");
         let found = answer
-            .matched()
-            .map(|matched| matched.then(|| pieces(&regex, answer)));
+            .captures()
+            .map(|found| found.map(|found| pieces(&regex, found)));
         if exact(text) {
             let expected = model.matches(text, start).into_iter().next();
             prop_assert_eq!(found, Ok(expected), "{}", at);
@@ -1516,7 +1520,8 @@ fn shared_and_small() {
     shared::<Regex>();
     shared::<crate::Replacement>();
     small::<crate::Refusal>();
-    small::<crate::Captures>();
+    small::<Captures>();
+    small::<Answer>();
 }
 
 /// A call refused for its room writes nothing.
@@ -1525,10 +1530,9 @@ fn room_too_small() {
     let regex = Regex::new("(a*)").expect("a pattern of the forms");
     let long = [b'a'; 64];
     // A slot that holds an earlier match, unlike any answer to `long`.
-    let marked = regex
-        .find(b"aa", &mut [0; 1], &mut { u64::MAX })
-        .expect("room enough");
-    assert_ne!(marked, crate::Captures::default());
+    let marked = regex.find(b"aa", &mut [0; 1], &mut { u64::MAX });
+    let marked = Answer::from(marked.expect("room enough"));
+    assert_ne!(marked, Answer::default());
     let mut answers = [marked; 1];
     let mut scratch = [u64::MAX; 1];
     let mut budget = u64::MAX;
@@ -1540,7 +1544,7 @@ fn room_too_small() {
         (answers[0], scratch[0], budget),
         (marked, u64::MAX, u64::MAX)
     );
-    let mut none: [crate::Captures; 0] = [];
+    let mut none: [Answer; 0] = [];
     let mut scratch = [0; 2];
     assert_eq!(
         regex.find_batch(&[b"a"], &mut scratch, &mut none, &mut budget),
