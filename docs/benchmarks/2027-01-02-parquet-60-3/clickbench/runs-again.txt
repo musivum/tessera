@@ -1,0 +1,49 @@
+Now drawing from 'AC Power'
+base 1 on 2,7,8,31,32,41 5885c741 clickbench-mqgakV rc=0
+end 1 on 2,7,8,31,32,41 56773728 clickbench-EQztm6 rc=0
+round 1 on done
+Now drawing from 'AC Power'
+end 2 on 2,7,8,31,32,41 56773728 clickbench-mikSHK rc=0
+base 2 on 2,7,8,31,32,41 5885c741 clickbench-qpkYd1 rc=0
+round 2 on done
+Now drawing from 'AC Power'
+base 3 on 2,7,8,31,32,41 5885c741 clickbench-cVVdfi rc=0
+end 3 on 2,7,8,31,32,41 56773728 clickbench-2CStxO rc=0
+round 3 on done
+Now drawing from 'AC Power'
+end 4 on 2,7,8,31,32,41 56773728 clickbench-4GbFpp rc=0
+base 4 on 2,7,8,31,32,41 5885c741 clickbench-45XUf7 rc=0
+round 4 on done
+Now drawing from 'AC Power'
+base 5 on 2,7,8,31,32,41 5885c741 clickbench-yUP16V rc=0
+end 5 on 2,7,8,31,32,41 56773728 clickbench-CE3932 rc=0
+round 5 on done
+Now drawing from 'AC Power'
+end 6 on 2,7,8,31,32,41 56773728 clickbench-4KuH69 rc=0
+base 6 on 2,7,8,31,32,41 5885c741 clickbench-C3ufzg rc=0
+round 6 on done
+Now drawing from 'AC Power'
+base 7 on 2,7,8,31,32,41 5885c741 clickbench-KzBcHk rc=0
+end 7 on 2,7,8,31,32,41 56773728 clickbench-noaFZ8 rc=0
+round 7 on done
+Now drawing from 'AC Power'
+end 8 on 2,7,8,31,32,41 56773728 clickbench-r6AoC7 rc=0
+base 8 on 2,7,8,31,32,41 5885c741 clickbench-xqOfZD rc=0
+round 8 on done
+Now drawing from 'AC Power'
+base 9 on 2,7,8,31,32,41 5885c741 clickbench-zybKD6 rc=0
+end 9 on 2,7,8,31,32,41 56773728 clickbench-PsZMsB rc=0
+round 9 on done
+Now drawing from 'AC Power'
+end 10 on 2,7,8,31,32,41 56773728 clickbench-un1Ikr rc=0
+base 10 on 2,7,8,31,32,41 5885c741 clickbench-UrAn6P rc=0
+round 10 on done
+Now drawing from 'AC Power'
+base 11 on 2,7,8,31,32,41 5885c741 clickbench-WLeY5p rc=0
+end 11 on 2,7,8,31,32,41 56773728 clickbench-xgK062 rc=0
+round 11 on done
+Now drawing from 'AC Power'
+end 12 on 2,7,8,31,32,41 56773728 clickbench-QzK04D rc=0
+base 12 on 2,7,8,31,32,41 5885c741 clickbench-O6eZnO rc=0
+round 12 on done
+chain again done

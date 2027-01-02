@@ -4999,11 +4999,10 @@ databases.
   - The decoder alone takes 0.45 to 0.59 of `snap`'s cycles on the pages
     of strings (`docs/benchmarks/2026-11-25-parquet-snappy`), so one
     count with it would not tell the reader's gain from the decoder's.
-  - In `parquet` 58.4, the version Tessera takes, the plain reader runs
-    its filter over all its groups before it gives a row, and does not
-    use the cache; the push decoder uses it, and needs no asynchronous
-    runtime. Newer major versions are out, and the plan says which is
-    counted.
+  - In `parquet` 60.3, the version Tessera takes and the plan counts,
+    the plain reader runs its filter over all its groups before it gives
+    a row, and does not use the cache; the push decoder uses it, and
+    needs no asynchronous runtime.
   - A count on Apple silicon does not speak for Linux x86-64, the
     target; that count goes with the one of `snappy-on-x86`.
 - **Depends on:** nothing. The pass over the clauses is in the reader's
@@ -5074,6 +5073,18 @@ Remarks of finished plan items that the plan neither closes nor
 schedules, and findings of closed changes without a decision. Each
 becomes an entry, joins one, or is dropped.
 
+- **Groups of a file written in parallel are not skipped by their
+  dictionaries** (the move to `parquet` 60.3). To skip a group by a
+  column's dictionary, the reader must know that no page of the column
+  is stored without it, which the footer's statistics of encodings say.
+  A parallel `COPY TO` joins the footers of its parts
+  (`write/merge.rs`), and there the crate reads these statistics in a
+  short form that it does not write back. So the whole file has none,
+  and a clause such as `LIKE` reads groups it could skip; the rows are
+  right. A `COPY` by one process keeps them. It was so on 58.4 too.
+  Suggested: read the parts' footers in the full form, which is one
+  option of the crate, `with_encoding_stats_as_mask(false)`, with a test
+  that a group of such a file is skipped; a pull request of its own.
 - **A segment of wide rows counts for less in `ANALYZE`** (the sample by
   bytes of `parquet-wide-values`). On Greengage each segment samples the
   files of its own of a table read on every segment, and the core puts

@@ -283,6 +283,9 @@ counts the groups a portion would make before it writes the portion.
   both versions and read by ten clauses. No answer got worse. DuckDB
   2.0.0 now finds the `NaN` beside numbers, which it misses in the file
   of 58.4, and 1.4.3 misses them in both. Spark is not tried.
+- [The footer's older pair of bounds, `min` and `max`, stays empty for a
+  column of floats] → A reader that knows only these skips less; the
+  newer pair is written as before.
 - [Old results of ClickBench no longer hold on the new version] → Task
   1.3 counts every query against the base.
 

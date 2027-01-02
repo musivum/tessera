@@ -1,0 +1,95 @@
+The share of the backend's samples in each function itself, per cent of
+the base's cycles of the query: base, end, difference (profile.sh). The
+names are cut and the crates' hashes taken out. The last line of a query
+is the share inside the crate's iterator over batches, with all that it
+calls (inside.py).
+
+Q2, samples 14850 14700
+   3.74    0.07   -3.67  mach_absolute_time
+   0.00    1.64   +1.64  _RNvNtNt15tessera_parquet5group4pass11window_step
+   4.58    6.21   +1.63  _xzm_free
+   3.25    4.69   +1.44  <deduplicated_symbol>
+   0.00    1.10   +1.10  _RNvNtNt7parquet5arrow12arrow_reader20consume_record_batch
+   1.39    0.49   -0.90  _RNvMNtNt15tessera_parquet5group4passNt11GroupReader6select
+   0.00    0.70   +0.70  _RNvMs7_NtNt7parquet4util8bit_utilNt9BitReader11get_vlq_int
+   0.20    0.81   +0.61  __bzero
+   5.25    5.85   +0.60  _RINvMs_NtNt7parquet9encodings3rleNt10RleDecoder19get_batch_with_dictlE
+   0.20    0.79   +0.59  _RINvNt4core3ptr9drop_glueNtNt12arrow_schema8datatype8DataTypeE7parquet
+   0.57    0.00   -0.57  _RNvMs8_NtNt7parquet4util8bit_utilNt9BitReader11get_vlq_int
+   0.00    0.49   +0.49  _RINvMs7_NtNt7parquet4util8bit_utilNt9BitReader11get_alignedyE
+   0.48    0.00   -0.48  _RNvXs9_NtNt7parquet5arrow12arrow_readerNt24ParquetRecordBatchReaderNtNtNtNt4core4iter6traits8iterator8Iterator4next
+   0.43    0.00   -0.43  _RINvMs8_NtNt7parquet4util8bit_utilNt9BitReader11get_alignedyE
+   0.00    0.42   +0.42  _RINvMs_NtNt7parquet6column6readerINt19GenericColumnReaderNtNt7decoder26RepetitionLevelDecoderImplNtNtNtNt5arrow13record
+inside the crate's iterator: 26.31 29.66 +3.35, of +6.0 in all
+
+Q8, samples 14971 14707
+  35.78   34.26   -1.52  _RINvNt11datum_arrow6bounds4foldsNCNvMs_Nt4Test5applys1_0E
+   0.00    1.28   +1.28  _RNvNtNt15tessera_parquet5group4pass11window_step
+   0.00    1.18   +1.18  _RNvMs7_NtNt7parquet4util8bit_utilNt9BitReader11get_vlq_int
+   4.60    5.72   +1.11  <deduplicated_symbol>
+   1.01    0.00   -1.01  _RNvMs8_NtNt7parquet4util8bit_utilNt9BitReader11get_vlq_int
+   1.05    0.21   -0.84  _RNvMNtNt15tessera_parquet5group4passNt11GroupReader6select
+   0.00    0.84   +0.84  _RINvMs_NtNt7parquet6column6readerINt19GenericColumnReaderNtNt7decoder26RepetitionLevelDecoderImplNtNtNtNt5arrow13record
+   0.83    0.00   -0.83  _RNvXs1_NtNtNt7parquet5arrow12arrow_reader9selectionNt12RowSelectionINtNt4core7convert4FromINtNt5alloc3vec3VecNt11RowSel
+   0.00    0.82   +0.82  _RNvXsd_NtNt7parquet5arrow12arrow_readerNt24ParquetRecordBatchReaderNtNtNtNt4core4iter6traits8iterator8Iterator4next
+   0.80    0.00   -0.80  _RNvXs9_NtNt7parquet5arrow12arrow_readerNt24ParquetRecordBatchReaderNtNtNtNt4core4iter6traits8iterator8Iterator4next
+   0.75    0.00   -0.75  _RNvMs_NtNt7parquet6column6readerINt19GenericColumnReaderNtNt7decoder26RepetitionLevelDecoderImplNtNtNtNt5arrow13record_
+   0.00    0.75   +0.75  _RNvXs3_NtNtNt7parquet5arrow12arrow_reader9selectionNt12RowSelectionINtNt4core7convert4FromINtNt5alloc3vec3VecNtNt8selec
+   4.52    5.26   +0.75  _xzm_free
+   1.07    1.81   +0.74  mach_absolute_time
+   0.00    0.63   +0.63  _RINvMs7_NtNt7parquet4util8bit_utilNt9BitReader11get_alignedyE
+inside the crate's iterator: 29.26 31.48 +2.22, of +4.3 in all
+
+Q31, samples 18723 18751
+   2.87    0.00   -2.87  _RNvXs1_NtNtNt7parquet5arrow12arrow_reader9selectionNt12RowSelectionINtNt4core7convert4FromINtNt5alloc3vec3VecNt11RowSel
+   0.00    2.68   +2.68  _RNvXs3_NtNtNt7parquet5arrow12arrow_reader9selectionNt12RowSelectionINtNt4core7convert4FromINtNt5alloc3vec3VecNtNt8selec
+   0.00    2.53   +2.53  _RINvMs_NtNt7parquet6column6readerINt19GenericColumnReaderNtNt7decoder26RepetitionLevelDecoderImplNtNtNtNt5arrow13record
+   1.69    0.00   -1.69  _RNvXs9_NtNt7parquet5arrow12arrow_readerNt24ParquetRecordBatchReaderNtNtNtNt4core4iter6traits8iterator8Iterator4next
+   7.15    8.72   +1.57  <deduplicated_symbol>
+   1.53    0.00   -1.53  _RNvMs_NtNt7parquet6column6readerINt19GenericColumnReaderNtNt7decoder26RepetitionLevelDecoderImplNtNtNtNt5arrow13record_
+   0.00    1.48   +1.48  _RNvXsd_NtNt7parquet5arrow12arrow_readerNt24ParquetRecordBatchReaderNtNtNtNt4core4iter6traits8iterator8Iterator4next
+   0.91    0.00   -0.91  _RNvXs1_NtNtNt7parquet5arrow12array_reader15primitive_arrayINt20PrimitiveArrayReaderNtNt9data_type9Int32TypeENt11ArrayRe
+   0.00    0.69   +0.69  _RNvMs7_NtNt7parquet4util8bit_utilNt9BitReader11get_vlq_int
+  10.58    9.92   -0.66  _RNvNt15tessera_parquet6snappy10decompress
+   0.52    0.00   -0.52  _RNvMs8_NtNt7parquet4util8bit_utilNt9BitReader11get_vlq_int
+   2.18    2.66   +0.48  _RINvNt15tessera_parquet5group4markNCNvMs0_Nt11GroupReader3asks4_0E
+   1.81    2.20   +0.39  _RNvMNtNt7parquet5arrow13record_readerINt19GenericRecordReaderINtNt5alloc3vec3VeclEINtNtNtNt6column6reader7decoder22Colu
+   5.75    6.07   +0.33  _RNvNt15tessera_parquet6reader9selectors
+   1.11    0.79   -0.32  _RINvNtNt7parquet5arrow12array_reader12skip_recordsINtNt5alloc3vec3VeclEINtNtNtNt6column6reader7decoder22ColumnValueDeco
+inside the crate's iterator: 44.30 45.56 +1.26, of +2.5 in all
+
+Q32, samples 18743 18739
+   2.42    0.00   -2.42  _RNvXs1_NtNtNt7parquet5arrow12arrow_reader9selectionNt12RowSelectionINtNt4core7convert4FromINtNt5alloc3vec3VecNt11RowSel
+   0.00    2.26   +2.26  _RNvXs3_NtNtNt7parquet5arrow12arrow_reader9selectionNt12RowSelectionINtNt4core7convert4FromINtNt5alloc3vec3VecNtNt8selec
+   0.00    1.59   +1.59  _RINvMs_NtNt7parquet6column6readerINt19GenericColumnReaderNtNt7decoder26RepetitionLevelDecoderImplNtNtNtNt5arrow13record
+   1.48    0.00   -1.48  _RNvXs9_NtNt7parquet5arrow12arrow_readerNt24ParquetRecordBatchReaderNtNtNtNt4core4iter6traits8iterator8Iterator4next
+   0.00    1.37   +1.37  _RNvXsd_NtNt7parquet5arrow12arrow_readerNt24ParquetRecordBatchReaderNtNtNtNt4core4iter6traits8iterator8Iterator4next
+   5.29    6.51   +1.22  <deduplicated_symbol>
+   1.09    0.00   -1.09  _RNvMs_NtNt7parquet6column6readerINt19GenericColumnReaderNtNt7decoder26RepetitionLevelDecoderImplNtNtNtNt5arrow13record_
+   0.00    0.58   +0.58  _RINvMs_NtNt7parquet6column6readerINt19GenericColumnReaderNtNt7decoder26RepetitionLevelDecoderImplNtNtNtNt5arrow13record
+   1.03    1.56   +0.53  _RNvMNtNt7parquet5arrow13record_readerINt19GenericRecordReaderINtNt5alloc3vec3VeclEINtNtNtNt6column6reader7decoder22Colu
+   0.49    0.00   -0.49  _RNvXs1_NtNtNt7parquet5arrow12array_reader15primitive_arrayINt20PrimitiveArrayReaderNtNt9data_type9Int32TypeENt11ArrayRe
+   0.00    0.46   +0.46  _RNvMs7_NtNt7parquet4util8bit_utilNt9BitReader11get_vlq_int
+   1.19    1.62   +0.43  numeric_div_safe
+   2.05    1.63   -0.42  div_var_int
+   0.41    0.00   -0.41  _RNvMs_NtNt7parquet6column6readerINt19GenericColumnReaderNtNt7decoder26RepetitionLevelDecoderImplNtNtNtNt5arrow13record_
+   0.41    0.00   -0.41  _RNvMs8_NtNt7parquet4util8bit_utilNt9BitReader11get_vlq_int
+inside the crate's iterator: 37.24 38.82 +1.58, of +2.2 in all
+
+Q41, samples 15054 15027
+   1.59    0.00   -1.59  _RNvXs1_NtNtNt7parquet5arrow12arrow_reader9selectionNt12RowSelectionINtNt4core7convert4FromINtNt5alloc3vec3VecNt11RowSel
+   0.00    1.53   +1.53  _RNvXs3_NtNtNt7parquet5arrow12arrow_reader9selectionNt12RowSelectionINtNt4core7convert4FromINtNt5alloc3vec3VecNtNt8selec
+   0.00    1.49   +1.49  _RNvXsd_NtNt7parquet5arrow12arrow_readerNt24ParquetRecordBatchReaderNtNtNtNt4core4iter6traits8iterator8Iterator4next
+   1.45    0.00   -1.45  _RNvXs9_NtNt7parquet5arrow12arrow_readerNt24ParquetRecordBatchReaderNtNtNtNt4core4iter6traits8iterator8Iterator4next
+   0.00    1.31   +1.31  _RINvMs_NtNt7parquet6column6readerINt19GenericColumnReaderNtNt7decoder26RepetitionLevelDecoderImplNtNtNtNt5arrow13record
+   4.30    5.46   +1.16  <deduplicated_symbol>
+   7.19    6.13   -1.06  _RINvNt11datum_arrow6bounds4foldtNCNvMs_Nt4Test5applys5_0E
+   3.43    4.47   +1.04  _RINvNt11datum_arrow6bounds4foldlNCNvMs_Nt4Test5applys2_0E
+   0.00    1.03   +1.03  _RINvMs_NtNt7parquet6column6readerINt19GenericColumnReaderNtNt7decoder26RepetitionLevelDecoderImplNtNtNtNt5arrow13record
+   6.64    7.32   +0.68  _RNvNt15tessera_parquet6snappy10decompress
+   0.57    0.00   -0.57  _RNvMs_NtNt7parquet6column6readerINt19GenericColumnReaderNtNt7decoder26RepetitionLevelDecoderImplNtNtNtNt5arrow13record_
+   0.56    0.00   -0.56  _RNvMs_NtNt7parquet6column6readerINt19GenericColumnReaderNtNt7decoder26RepetitionLevelDecoderImplNtNtNtNt5arrow13record_
+   4.78    4.25   -0.52  radix_sort_recursive
+   0.62    0.11   -0.52  _RNvMNtNt15tessera_parquet5group4passNt11GroupReader6select
+   0.93    1.44   +0.51  kevent
+inside the crate's iterator: 32.82 36.21 +3.39, of +2.3 in all
