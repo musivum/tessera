@@ -524,10 +524,7 @@ fn every_type_through_its_plan() {
     use parquet::basic::{ConvertedType, TimeUnit as PUnit};
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("all.parquet");
-    let ts = |unit| LogicalType::Timestamp {
-        is_adjusted_to_u_t_c: false,
-        unit,
-    };
+    let ts = |unit| LogicalType::timestamp(false, unit);
     let columns = vec![
         Column::new(
             "b",
@@ -843,7 +840,12 @@ fn a_failed_forward_read_leaves_no_reader_behind() {
         .with_page_index_policy(PageIndexPolicy::Required)
         .parse_and_finish(&std::fs::File::open(&path).unwrap())
         .unwrap();
-    let second = pages.offset_index().unwrap()[0][0].page_locations()[1].offset as usize;
+    let second = pages
+        .page_index_for_row_group(0)
+        .offset_index(0)
+        .unwrap()
+        .page_locations()[1]
+        .offset as usize;
     let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
     let mut bytes = std::fs::read(&path).unwrap();
     for byte in &mut bytes[second..second + 6] {

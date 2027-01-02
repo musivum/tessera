@@ -1413,7 +1413,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("large.parquet");
         let referer: ArrayRef = Arc::new(LargeStringArray::from(vec!["http://x/", "a\u{0}b"]));
-        let fixed: ArrayRef = Arc::new(FixedSizeBinaryArray::from(vec![&b"ab"[..], b"cd"]));
+        let fixed: ArrayRef =
+            Arc::new(FixedSizeBinaryArray::try_from(vec![&b"ab"[..], b"cd"]).unwrap());
         let batch =
             RecordBatch::try_from_iter([("Referer", referer), ("Fixed.url", fixed)]).unwrap();
         let mut writer =

@@ -265,11 +265,10 @@ statement:
 - after a portion, when the larger of the writer's two estimates for
   the group in progress reaches 64 MiB, a flush that closes the group;
   `ArrowWriter` closes one at 1,048,576 rows by itself. The memory of
-  the encoders, `ArrowWriter::memory_size`, counts the bytes encoded and
-  the encoders' buffers, but not the pages a column keeps back while its
-  dictionary lasts, which it must write after the dictionary's page; the
-  encoded bytes, `ArrowWriter::in_progress_size`, count those pages but
-  not the encoders' buffers;
+  the encoders, `ArrowWriter::memory_size`, counts their buffers and the
+  pages they keep, those a column holds back while its dictionary lasts
+  among them, since it must write them after the dictionary's page; the
+  encoded bytes are `ArrowWriter::in_progress_size`;
 - at the end, `ArrowWriter::finish`, the last group and the footer.
 
 `ArrowWriter` writes into a buffer of the writer's own, never into a
@@ -278,31 +277,31 @@ writes them; the next call clears the buffer. The crate counts the
 file's offsets apart from the buffer, so clearing it changes no offset.
 The crate keeps some bytes in a buffer of its own; the writer passes
 them on by `ArrowWriter::sync` at the end of each call, so a call gives
-every byte it made. A portion goes to `ArrowWriter` in slices no longer
-than a group: its `write` splits a batch at each group it crosses by
-calling itself, and a slice crosses one at most. So the Rust side does
-no input or output: the module creates, writes, syncs, renames and
-removes the files with PostgreSQL's own functions, whose errors are
-PostgreSQL's errors of files, with their SQLSTATEs, and whose
-descriptors PostgreSQL counts and closes after an error.
+every byte it made. So the Rust side does no input or output: the module
+creates, writes, syncs, renames and removes the files with PostgreSQL's
+own functions, whose errors are PostgreSQL's errors of files, with their
+SQLSTATEs, and whose descriptors PostgreSQL counts and closes after an
+error.
 
 The writer's properties: the compression of the option; statistics of
 pages and chunks, the crate's default, for the columns of fixed width,
-and of chunks only for strings and `bytea`, as DuckDB writes them;
-a dictionary for a column whose first rows repeat, with the crate's
+and of chunks only for strings and `bytea`, as DuckDB writes them; a
+dictionary for a column whose first rows repeat, with the crate's
 fallback to plain pages, and none for a column whose first rows are
 nearly all distinct, as the next section says; version 1 pages, which
-every reader reads; the schema of Arrow kept in
-the footer. The crate cuts the least and greatest values of strings and
-bytes to 64 bytes, as bounds that still hold. A greatest value whose
-first 64 bytes cannot be raised to a greater bound of that length, bytes
-all `0xFF` or characters whose next one takes more bytes, it keeps
-whole, so a column of strings keeps at most one such value a chunk; the
-wrapper uses a string's bounds only to decide emptiness. The crate
-refuses a file's group past the 32,768th, and the writer raises it as
-`54000`: at 1,048,576 rows or 64 MiB a group, that is past 34 billion
-rows or about 2 TiB, and `docs/parquet.md` says that the error comes
-after the rows are written.
+every reader reads; the schema of Arrow kept in the footer. The crate
+cuts the least and greatest values of strings and bytes to 64 bytes, as
+bounds that still hold. A greatest value whose first 64 bytes cannot be
+raised to a greater bound of that length, bytes all `0xFF` or characters
+whose next one takes more bytes, it keeps whole, so a column of strings
+keeps at most one such value a chunk; the wrapper uses a string's bounds
+only to decide emptiness. The writer counts the groups a portion would
+make before it writes the portion, since the crate has no bound on their
+number, and refuses the group past the 32,768th with `54000`. The bound
+is a choice: the number the format lets a group carry has 16 bits, and a
+reader may count on no more groups. At 1,048,576 rows or 64 MiB a group,
+that is past 34 billion rows or about 2 TiB, and `docs/parquet.md` says
+that the error comes after the rows are written.
 
 The strings of a `text` or `varchar` column become an Arrow `Utf8`
 array by its checked constructor, which checks that the bytes are
@@ -318,16 +317,15 @@ back. The cost of both checks is counted.
 
 Refused: the crate's property of a group's bytes,
 `set_max_row_group_bytes`, which `ArrowWriter` enforces by itself. It
-watches the encoded bytes the crate estimates, not the memory the
-writer holds, which also holds the dictionaries' values; the flush on
-the larger estimate bounds what the goal bounds. Refused too: a flush
-on the sum of the two estimates, which would keep the group within the
-64 MiB but count the bytes encoded twice, and so close a group of
-columns without dictionaries at half the size. Refused too: the crate's
-lower writer of columns, which the tests' writer uses. It takes bytes
-as they are and needs no Arrow arrays, but the schema, the marks of the
-types and the statistics would be written by hand, a second copy of
-the mapping that `ArrowWriter` and `datum-arrow` already keep.
+watches the encoded bytes the crate estimates, not the memory the writer
+holds, which also holds the dictionaries' values; the flush on the
+larger estimate bounds what the goal bounds. Refused too: a flush on the
+sum of the two estimates, which would count the bytes encoded twice, and
+so close a group at half the size. Refused too: the crate's lower writer
+of columns, which the tests' writer uses. It takes bytes as they are and
+needs no Arrow arrays, but the schema, the marks of the types and the
+statistics would be written by hand, a second copy of the mapping that
+`ArrowWriter` and `datum-arrow` already keep.
 
 ## A dictionary where the first rows repeat
 
@@ -823,11 +821,11 @@ Every error is raised by the C side after the Rust call has returned: a
 refused type or name at `new`, before any file is made; a value out of
 range, an infinite date or time or a time past what a 64-bit count since
 1970 holds (`22008`), bytes not UTF-8 or a zero byte in a string
-(`22021`), or a group past the 32,768th (`54000`) at `append` or
-`finish`; a failure of the file system at the C side's own calls. A
-failure gives the column's index and, where it has one, the row's place
-in the portion; the message, in UTF-8, is converted back to the
-database's encoding, as the reader's are.
+(`22021`), or a group past the 32,768th (`54000`) at `append`; a failure
+of the file system at the C side's own calls. A failure gives the
+column's index and, where it has one, the row's place in the portion;
+the message, in UTF-8, is converted back to the database's encoding, as
+the reader's are.
 
 ## Memory
 
@@ -842,9 +840,8 @@ What the writer holds at most, for a table of any size:
   the arena, and the writer makes a slice a value for `WriteInput`;
 - the group in progress, up to the 64 MiB the flush watches, plus one
   portion's encoding. The flush watches the larger of the crate's two
-  estimates, the memory of the encoders and the encoded bytes of the
-  group; the group holds both, so it reaches twice the 64 MiB at most,
-  when the two are equal, as in a table of many columns of dictionaries;
+  estimates, the memory of the encoders with the pages they keep and the
+  encoded bytes of the group;
 - the bytes of the groups one call closed, until the C side has
   written them. A call closes two at most: the one `ArrowWriter` closes
   at 1,048,576 rows in the middle of a portion, and the one the flush

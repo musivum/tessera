@@ -206,7 +206,7 @@ fn fragments_of_several_writers_make_one_file() {
     for (group, fragment) in placed.iter().enumerate() {
         let own = metadata_of(fragment.bytes());
         let moved_by = (base - START) as i64;
-        assert_eq!(whole.row_group(group).ordinal(), Some(group as i16));
+        assert_eq!(whole.row_group(group).ordinal(), Some(group as i32));
         assert_eq!(whole.row_group(group).file_offset(), Some(base as i64));
         for column in 0..2 {
             let ours = whole.row_group(group).column(column);
@@ -220,7 +220,9 @@ fn fragments_of_several_writers_make_one_file() {
                 theirs.dictionary_page_offset().map(|o| o + moved_by)
             );
             let pages = |m: &ParquetMetaData, g: usize| -> Vec<(i64, i32, i64)> {
-                m.offset_index().unwrap()[g][column]
+                m.page_index_for_row_group(g)
+                    .offset_index(column)
+                    .unwrap()
                     .page_locations()
                     .iter()
                     .map(|p| (p.offset, p.compressed_page_size, p.first_row_index))
@@ -232,11 +234,38 @@ fn fragments_of_several_writers_make_one_file() {
                 .collect();
             assert_eq!(pages(&whole, group), expected);
             assert_eq!(
-                whole.column_index().unwrap()[group][column],
-                own.column_index().unwrap()[0][column]
+                whole.page_index_for_row_group(group).column_index(column),
+                own.page_index_for_row_group(0).column_index(column)
             );
         }
         base += fragment.body().len() as u64;
+    }
+}
+
+/// A table of strings alone has no column index, and keeps the places of
+/// its pages.
+#[test]
+fn a_file_without_a_column_index_keeps_its_offsets() {
+    let fields = [fields()[1]];
+    let mut writer = FragmentWriter::new(&fields, Compression::Snappy, true).unwrap();
+    let column = PortionColumn::Bytes {
+        arena: b"abc",
+        offsets: &[0, 1, 3],
+        nulls: &[0],
+    };
+    let mut made = writer.append(&[column], 2).unwrap().to_vec();
+    made.extend_from_slice(writer.finish().unwrap());
+    let mut merger = Merger::new(&fields, true).unwrap();
+    let (file, _) = merged(&mut merger, &[(0, made.clone()), (1, made)]).unwrap();
+    let whole = metadata_of(&file);
+    for group in 0..2 {
+        let indexes = whole.page_index_for_row_group(group);
+        assert!(indexes.column_index(0).is_none());
+        let chunk = whole.row_group(group).column(0);
+        assert!(chunk.column_index_offset().is_none());
+        let pages = indexes.offset_index(0).unwrap().page_locations();
+        assert_eq!(pages.len(), 1);
+        assert_eq!(pages[0].offset, chunk.data_page_offset());
     }
 }
 
@@ -275,15 +304,25 @@ fn a_group_past_4_gib() {
     );
     assert!(group.metadata.column(0).data_page_offset() > i64::from(u32::MAX));
     let page = &group.offset_index[0].page_locations()[0];
-    let theirs = &own.offset_index().unwrap()[0][0].page_locations()[0];
+    let theirs = &own
+        .page_index_for_row_group(0)
+        .offset_index(0)
+        .unwrap()
+        .page_locations()[0]
+        .clone();
     assert_eq!(page.offset, theirs.offset + moved_by);
     // Its footer written at the end of its range: the places of the page
     // indexes it gives are those of the file, which a reader told the
     // file's length follows.
     let metadata = ParquetMetaDataBuilder::new(merger.empty.file_metadata().clone())
         .set_row_groups(vec![group.metadata.clone()])
-        .set_column_index(Some(vec![group.column_index.clone()]))
-        .set_offset_index(Some(vec![group.offset_index.clone()]))
+        .set_page_index(Some(
+            page_index_of(vec![(
+                group.column_index.clone(),
+                group.offset_index.clone(),
+            )])
+            .unwrap(),
+        ))
         .build();
     let end = base + body_len;
     let bytes = footer_at(&metadata, end).unwrap();
@@ -297,7 +336,12 @@ fn a_group_past_4_gib() {
         chunk.data_page_offset(),
         group.metadata.column(0).data_page_offset()
     );
-    assert_eq!(&whole.offset_index().unwrap()[0], &group.offset_index);
+    for (column, index) in group.offset_index.iter().enumerate() {
+        assert_eq!(
+            whole.page_index_for_row_group(0).offset_index(column),
+            Some(index)
+        );
+    }
 }
 
 #[test]

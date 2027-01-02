@@ -3,7 +3,10 @@ use std::path::{Path, PathBuf};
 use arrow_array::Array;
 use datum_arrow::{ReadOutput, oid};
 use parquet::basic::Type as Physical;
-use parquet::basic::{Compression as Codec, LogicalType, Repetition, TimeUnit as PUnit};
+use parquet::basic::{
+    ColumnOrder, Compression as Codec, LogicalType, Repetition, TimeUnit as PUnit,
+};
+use parquet::file::statistics::Statistics;
 use proptest::prelude::*;
 
 use super::*;
@@ -348,20 +351,10 @@ fn the_footer_gives_each_column_its_type_and_mark() {
     let (bytes, _) = write_all(&mut writer, &[(kept, 6)]).unwrap();
     let file = ParquetFile::open(&save(dir.path(), &bytes)).unwrap();
     let schema = file.metadata().file_metadata().schema_descr();
-    let time = |utc| LogicalType::Timestamp {
-        is_adjusted_to_u_t_c: utc,
-        unit: PUnit::MICROS,
-    };
+    let time = |utc| LogicalType::timestamp(utc, PUnit::MICROS);
     let expected = [
         ("b", Physical::BOOLEAN, None),
-        (
-            "i2",
-            Physical::INT32,
-            Some(LogicalType::Integer {
-                bit_width: 16,
-                is_signed: true,
-            }),
-        ),
+        ("i2", Physical::INT32, Some(LogicalType::integer(16, true))),
         ("i4", Physical::INT32, None),
         ("i8", Physical::INT64, None),
         ("f4", Physical::FLOAT, None),
@@ -499,8 +492,8 @@ fn groups_close_by_the_pages_a_dictionary_keeps() {
     let fields = [field("i", oid::INT4)];
     let mut writer = Writer::with_limits(&fields, Compression::Uncompressed, true, limits).unwrap();
     // 256 values: the dictionary stays, and the column keeps each page of
-    // 20,000 rows, a byte a row, in memory until the group closes, which
-    // the memory of its encoder, some 340 KB, does not count.
+    // 20,000 rows, a byte a row, in memory until the group closes, beside
+    // the memory of its encoder, some 340 KB.
     let value = |row: i64| (row * 97) % 256;
     let portions: Vec<(Vec<Kept>, usize)> = (0..100)
         .map(|p| (vec![ints((p * 8192..(p + 1) * 8192).map(value))], 8192))
@@ -547,11 +540,58 @@ fn the_group_past_the_last_a_file_holds_is_refused() {
     let fields = [field("i", oid::INT4)];
     let mut writer =
         Writer::with_limits(&fields, Compression::Uncompressed, true, one_row).unwrap();
-    let kept = ints(0..(MAX_GROUPS as i64 + 1));
-    let error = writer.append(&[kept.column()], MAX_GROUPS + 1).unwrap_err();
+    let kept = ints(0..MAX_GROUPS as i64);
+    writer.append(&[kept.column()], MAX_GROUPS).unwrap();
+    let error = writer.append(&[ints(0..1).column()], 1).unwrap_err();
     assert_eq!(error.sqlstate(), "54000");
     assert_eq!(writer.groups(), MAX_GROUPS);
     assert_eq!(writer.finish().unwrap_err().sqlstate(), "XX000");
+}
+
+#[test]
+fn a_group_in_progress_counts_against_the_groups_of_a_file() {
+    let two_rows = || Limits {
+        group_rows: 2,
+        ..Limits::default()
+    };
+    let fields = [field("i", oid::INT4)];
+    assert_eq!(MAX_GROUPS, 32_768);
+    let rows = 2 * MAX_GROUPS - 1;
+    let kept = ints(0..rows as i64);
+    let full = || {
+        let mut writer =
+            Writer::with_limits(&fields, Compression::Uncompressed, true, two_rows()).unwrap();
+        let bytes = writer.append(&[kept.column()], rows).unwrap().to_vec();
+        assert_eq!(writer.groups(), MAX_GROUPS - 1);
+        (writer, bytes)
+    };
+    // The last group closed by the end, short of its rows.
+    let dir = tempfile::tempdir().unwrap();
+    let (mut writer, mut bytes) = full();
+    bytes.extend_from_slice(writer.finish().unwrap());
+    let file = ParquetFile::open(&save(dir.path(), &bytes)).unwrap();
+    assert_eq!(file.metadata().num_row_groups(), MAX_GROUPS);
+    assert_eq!(file.metadata().file_metadata().num_rows(), rows as i64);
+    // Filled by a row, and no row after it.
+    let (mut writer, _) = full();
+    let row = ints(0..1);
+    writer.append(&[row.column()], 1).unwrap();
+    let error = writer.append(&[row.column()], 1).unwrap_err();
+    assert_eq!(error.sqlstate(), "54000");
+    // A portion that fills it and needs one more.
+    let (mut writer, _) = full();
+    let error = writer.append(&[ints(0..2).column()], 2).unwrap_err();
+    assert_eq!(error.sqlstate(), "54000");
+    assert_eq!(writer.groups(), MAX_GROUPS - 1);
+    // The last one closed by its memory before its rows.
+    let mut writer =
+        Writer::with_limits(&fields, Compression::Uncompressed, true, two_rows()).unwrap();
+    writer.append(&[kept.column()], rows - 1).unwrap();
+    writer.group_memory = 1;
+    writer.append(&[row.column()], 1).unwrap();
+    assert_eq!(writer.groups(), MAX_GROUPS);
+    let error = writer.append(&[row.column()], 1).unwrap_err();
+    assert_eq!(error.sqlstate(), "54000");
 }
 
 #[test]
@@ -610,6 +650,7 @@ fn codecs_statistics_and_dictionaries() {
         field("i", oid::INT4),
         field("t", oid::TEXT),
         field("cut", oid::TEXT),
+        field("some nan", oid::FLOAT8),
     ];
     let greatest = vec![0xffu8; 100];
     let (least_long, greatest_long) = (vec![b'a'; 100], vec![b'b'; 100]);
@@ -621,6 +662,7 @@ fn codecs_statistics_and_dictionaries() {
         ints([3, 1, 2]),
         Kept::bytes(&[Some(b"x"), Some(b"y"), Some(b"z")]),
         Kept::bytes(&[Some(greatest_long.clone()), Some(least_long), None]),
+        Kept::words(&[floats(1.5), floats(f64::NAN), floats(-2.0)]),
     ];
     for (compression, codec) in [
         (Compression::Snappy, Codec::SNAPPY),
@@ -639,7 +681,22 @@ fn codecs_statistics_and_dictionaries() {
         assert_eq!(nulls.null_count_opt(), Some(3));
         assert!(nulls.min_bytes_opt().is_none() && nulls.max_bytes_opt().is_none());
         let nan = stats(1);
-        assert!(nan.min_bytes_opt().is_none() && nan.max_bytes_opt().is_none());
+        let Statistics::Double(nan) = nan else {
+            panic!("{nan:?}");
+        };
+        assert!(nan.min_opt().unwrap().is_nan() && nan.max_opt().unwrap().is_nan());
+        assert_eq!(nan.nan_count_opt(), Some(3));
+        for leaf in [1, 7] {
+            assert_eq!(
+                file.metadata().file_metadata().column_order(leaf),
+                ColumnOrder::IEEE_754_TOTAL_ORDER
+            );
+        }
+        let Statistics::Double(some) = stats(7) else {
+            panic!("{:?}", stats(7));
+        };
+        assert_eq!((some.min_opt(), some.max_opt()), (Some(&-2.0), Some(&1.5)));
+        assert_eq!(some.nan_count_opt(), Some(1));
         assert_eq!(group.column(2).dictionary_page_offset(), None);
         assert_eq!(stats(3).max_bytes_opt(), Some(greatest.as_slice()));
         assert_eq!(stats(3).null_count_opt(), Some(1));

@@ -537,10 +537,7 @@ proptest! {
         let path = dir.path().join("groups.parquet");
         let mut column = Column::new("a", Written::Int32(values.clone()));
         if unsigned {
-            column = column.logical(parquet::basic::LogicalType::Integer {
-                bit_width: 32,
-                is_signed: false,
-            });
+            column = column.logical(parquet::basic::LogicalType::integer(32, false));
         }
         let options = Options {
             page_rows: Some(7),

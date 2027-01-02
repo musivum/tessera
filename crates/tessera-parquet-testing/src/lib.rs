@@ -96,14 +96,8 @@ unsafe fn text<'a>(ptr: *const c_char, len: usize) -> Result<&'a str, String> {
 }
 
 fn logical(name: &str) -> Result<LogicalType, String> {
-    let int = |bit_width, is_signed| LogicalType::Integer {
-        bit_width,
-        is_signed,
-    };
-    let time = |unit, utc| LogicalType::Timestamp {
-        is_adjusted_to_u_t_c: utc,
-        unit,
-    };
+    let int = |bit_width, is_signed| LogicalType::integer(bit_width, is_signed);
+    let time = |unit, utc| LogicalType::timestamp(utc, unit);
     Ok(match name {
         "string" => LogicalType::String,
         "date" => LogicalType::Date,
@@ -120,21 +114,18 @@ fn logical(name: &str) -> Result<LogicalType, String> {
         "timestamp_ns" => time(TimeUnit::NANOS, false),
         "timestamp_ms_utc" => time(TimeUnit::MILLIS, true),
         "timestamp_us_utc" => time(TimeUnit::MICROS, true),
-        "time_us" => LogicalType::Time {
-            is_adjusted_to_u_t_c: false,
-            unit: TimeUnit::MICROS,
-        },
+        "time_us" => LogicalType::time(false, TimeUnit::MICROS),
         "json" => LogicalType::Json,
         "uuid" => LogicalType::Uuid,
         other => {
             let parts: Vec<&str> = other.split(':').collect();
             match parts.as_slice() {
-                ["decimal", precision, scale] => LogicalType::Decimal {
-                    precision: precision
+                ["decimal", precision, scale] => LogicalType::decimal(
+                    scale.parse().map_err(|_| format!("a scale {scale}"))?,
+                    precision
                         .parse()
                         .map_err(|_| format!("a precision {precision}"))?,
-                    scale: scale.parse().map_err(|_| format!("a scale {scale}"))?,
-                },
+                ),
                 _ => return Err(format!("an unknown logical type {other}")),
             }
         }

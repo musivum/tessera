@@ -9,7 +9,7 @@ use parquet::arrow::arrow_reader::{
     ArrowReaderOptions, ParquetRecordBatchReaderBuilder, RowSelectionPolicy, RowSelector,
 };
 use parquet::arrow::arrow_writer::ArrowWriterOptions;
-use parquet::file::metadata::{PageIndexPolicy, ParquetMetaDataReader};
+use parquet::file::metadata::{PageIndexPolicy, ParquetMetaData, ParquetMetaDataReader};
 use parquet::file::properties::{EnabledStatistics, WriterProperties, WriterVersion};
 
 use super::*;
@@ -440,7 +440,7 @@ fn a_damaged_stream_is_an_error() {
 fn a_selection_of_short_runs_skips_the_pages_of_its_long_skip() {
     // Short runs over the first 600 rows of a group of 2 500, which the
     // crate's default policy alone would read by a mask, then a skip of
-    // the five whole pages of rows 600 to 2 100, then the rest.
+    // the whole pages of rows 600 to 2 100, then the rest.
     let dir = tempfile::tempdir().unwrap();
     let path = file(dir.path(), Compression::SNAPPY, WriterVersion::PARQUET_1_0);
     let file = ParquetFile::open(&path).unwrap();
@@ -463,10 +463,25 @@ fn a_selection_of_short_runs_skips_the_pages_of_its_long_skip() {
     let (all_rows, all) = count(RowSelection::from(vec![RowSelector::select(2_500)]));
     let (rows, some) = count(RowSelection::from(runs));
     assert_eq!((all_rows, rows), (2_500, 700));
-    // Five pages skipped in each of the two flat columns; the column of
-    // lists has no count of rows a page in the format's first version, so
-    // its pages are decompressed to count them.
-    assert!(some <= all - 2 * 5, "{some} of {all} streams decompressed");
+    // The pages of the two flat columns that lie in the skip; the column
+    // of lists has no count of rows a page in the format's first version,
+    // so its pages are decompressed to count them.
+    let indexed = with_offset_index(&path);
+    let indexes = indexed.page_index_for_row_group(0);
+    let skipped: usize = (0..2)
+        .map(|column| {
+            let pages = indexes.offset_index(column).unwrap().page_locations();
+            pages
+                .windows(2)
+                .filter(|p| p[0].first_row_index >= 600 && p[1].first_row_index <= 2_100)
+                .count()
+        })
+        .sum();
+    assert!(skipped >= 8, "{skipped} whole pages in the skip");
+    assert!(
+        some <= all - skipped,
+        "{some} of {all} streams decompressed"
+    );
 }
 
 /// The file at `path` with the size the header of a data page of its
@@ -631,14 +646,21 @@ fn strings(
     writer.close().unwrap();
 }
 
+/// The footer of the file at `path` with its offset index.
+fn with_offset_index(path: &Path) -> ParquetMetaData {
+    ParquetMetaDataReader::new()
+        .with_offset_index_policy(PageIndexPolicy::Required)
+        .parse_and_finish(&File::open(path).unwrap())
+        .unwrap()
+}
+
 /// The offsets and sizes, headers within, of the pages of the first
 /// chunk of the file at `path`, from its offset index.
 fn locations(path: &Path) -> Vec<(u64, u64)> {
-    let metadata = ParquetMetaDataReader::new()
-        .with_offset_index_policy(PageIndexPolicy::Required)
-        .parse_and_finish(&File::open(path).unwrap())
-        .unwrap();
-    metadata.offset_index().unwrap()[0][0]
+    with_offset_index(path)
+        .page_index_for_row_group(0)
+        .offset_index(0)
+        .unwrap()
         .page_locations()
         .iter()
         .map(|p| {

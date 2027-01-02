@@ -46,12 +46,12 @@ pub const GROUP_ROWS: usize = 1 << 20;
 
 /// The bytes the writer holds for the group in progress, by the larger of
 /// the `parquet` crate's two estimates, past which a portion closes the
-/// group: the memory of its encoders, and the encoded bytes of the group,
-/// which alone counts the pages a column keeps while its dictionary lasts.
+/// group: the memory of its encoders and of the pages they keep, and the
+/// encoded bytes of the group.
 pub const GROUP_MEMORY: usize = 64 << 20;
 
-/// The most groups of rows a file holds: the format numbers them in 16
-/// bits.
+/// The most groups of rows a file holds: the number the format lets a
+/// group carry has 16 bits, and a reader may count on no more.
 pub const MAX_GROUPS: usize = 32_768;
 
 /// The most bytes of a footer, the indexes of its pages counted with it:
@@ -323,8 +323,7 @@ impl Writer {
     ///
     /// # Errors
     ///
-    /// `54000` for a group past [`MAX_GROUPS`] or a footer past
-    /// [`MAX_FOOTER`] bytes; `XX000` for a writer that failed or finished,
+    /// `54000` for a footer past [`MAX_FOOTER`] bytes; `XX000` for a writer that failed or finished,
     /// or a failure of the `parquet` crate.
     pub fn finish(&mut self) -> Result<&[u8]> {
         self.start()?;
@@ -342,7 +341,7 @@ impl Writer {
                 self.finished = true;
                 Ok(())
             }
-            Err(e) => Err(self.failure(&e)),
+            Err(e) => Err(failure(&e)),
         };
         self.end(outcome)
     }
@@ -421,36 +420,27 @@ impl Writer {
             return Ok(());
         };
         let (group_rows, group_memory) = (self.group_rows, self.group_memory);
-        let outcome = self.made(batch.columns()).and_then(|writer| {
-            // `ArrowWriter::write` splits a batch at each group it crosses
-            // by calling itself: no slice longer than a group crosses more
-            // than one, so its depth stays two.
-            let mut start = 0;
-            while start < rows {
-                let len = (rows - start).min(group_rows);
-                writer.write(&batch.slice(start, len))?;
-                start += len;
-            }
-            if writer.memory_size().max(writer.in_progress_size()) >= group_memory {
-                writer.flush()?;
-            }
-            Ok(())
-        });
-        outcome.map_err(|e| self.failure(&e))
-    }
-
-    /// The error of a failure of the `parquet` crate: the group past the
-    /// last a file holds, or another.
-    fn failure(&self, error: &ParquetError) -> Error {
-        if self.groups() >= MAX_GROUPS {
-            Error::new(
+        let writer = self.made(batch.columns()).map_err(|e| failure(&e))?;
+        // The crate closes a group at its count of rows and has no bound
+        // on their number.
+        let groups = (writer.in_progress_rows() + rows).div_ceil(group_rows);
+        if writer.flushed_row_groups().len() + groups > MAX_GROUPS {
+            return Err(Error::new(
                 PROGRAM_LIMIT_EXCEEDED,
                 format!("a Parquet file holds at most {MAX_GROUPS} groups of rows"),
-            )
-        } else {
-            broken_by("could not write a Parquet file", error)
+            ));
         }
+        writer.write(&batch).map_err(|e| failure(&e))?;
+        if writer.memory_size().max(writer.in_progress_size()) >= group_memory {
+            writer.flush().map_err(|e| failure(&e))?;
+        }
+        Ok(())
     }
+}
+
+/// The error of a failure of the `parquet` crate.
+fn failure(error: &ParquetError) -> Error {
+    broken_by("could not write a Parquet file", error)
 }
 
 /// The array of a portion's column through its plan.
