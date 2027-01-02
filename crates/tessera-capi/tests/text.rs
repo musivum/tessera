@@ -2014,7 +2014,7 @@ fn a_word_filtered_and_matched() {
     for pattern in [q29(), r"^https?://(www\.)?[a-z]+"] {
         let (compiled, memory) = compile_filter(pattern.as_bytes());
         assert!(!compiled.0.is_null(), "{pattern}");
-        let regex = Regex::new_without_groups(pattern).unwrap();
+        let regex = Regex::with_options(pattern, Options::new().without_groups(true)).unwrap();
         assert_eq!(memory, regex.memory_usage() + empty);
         let answers = pieces_of(&regex, urls.samples);
         let matches: Vec<bool> = answers.iter().map(Option::is_some).collect();
@@ -3075,7 +3075,7 @@ fn regexp_calls_within_a_budget() {
         nrows: 5,
         words: vec![from_third],
     };
-    let filter_regex = Regex::new_without_groups(q29).unwrap();
+    let filter_regex = Regex::with_options(q29, Options::new().without_groups(true)).unwrap();
     let (filter_steps, _) = steps_of(&filter_regex, None, &ADDRESSES);
     let match_regex = Regex::new(q29).unwrap();
     let (match_steps, _) = steps_of(&match_regex, None, &ADDRESSES);
@@ -3236,7 +3236,7 @@ impl Photos {
         let (replacer, _) = compile_as(pattern, Some(br"<\1>"), flags, &raw const collation);
         let mut classes = crate_classes(&ranges);
         if ascii {
-            classes = classes.with_ascii(Class::Alnum, &ranges[0]).unwrap();
+            classes = classes.with_alnum_over_ascii(&ranges[0]).unwrap();
         }
         let options = Options::new().classes(classes);
         let pattern = r"\y(ph)oto\y";

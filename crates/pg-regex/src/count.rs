@@ -120,6 +120,7 @@ pub fn every_replacement_bound(replacement: &Replacement, length: usize) -> u64 
 #[cfg(test)]
 mod tests {
     use super::{Count, bound, counted, every_bound, every_replacement_bound, replacement_bound};
+    use crate::properties::without_groups;
     use crate::{CallError, Captures, Regex, Replacement};
 
     /// The work of one call over `haystacks`, its scratch area left as
@@ -1037,7 +1038,7 @@ mod tests {
     #[test]
     fn a_test_of_a_match() {
         let tested = |pattern: &str, haystacks: &[&[u8]]| {
-            let regex = Regex::new_without_groups(pattern).expect("a pattern of a test");
+            let regex = without_groups(pattern).expect("a pattern of a test");
             bounded(&regex, pattern, haystacks)
         };
         assert_eq!(

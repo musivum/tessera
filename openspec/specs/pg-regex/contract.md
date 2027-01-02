@@ -100,21 +100,21 @@ so that a fault of the tree or the division cannot hide in both.
   regexp-functions makes for its classes and its ranges; not the
   automata, the tree, the division or the public API, as a member is
   only characters.
-- **Constraints that look beside a place**, as the constraints that
-  look ahead and behind, or a bound of a word read exactly beside a
-  character past ASCII. The parser, which reads them as nodes; the
-  automata, where they become assertions, or automata of the crate's
-  own where `regex-automata` has no such assertion; the walkers, which
-  give each walk the neighbours of its piece, its start state by the
-  byte before it and its end by the byte after it, with the settled
-  states and the starts of the walk back that depend on them; and the
-  model and the corpus that check them. Not the tree's rules of
-  division and of preference, as a constraint is a leaf of zero width
-  in a plain part. The public API only for a bound read exactly past
-  ASCII: the second reason of `CallError::GaveUp`, the strings given up
-  past ASCII, and `Classes::with_ascii`, a class known over ASCII
-  alone, which such a reading may no longer take; not for the
-  constraints that look ahead and behind.
+- **Constraints that look beside a place**, as the constraints that look
+  ahead and behind, or a bound of a word read exactly beside a character
+  past ASCII. The parser, which reads them as nodes; the automata, where
+  they become assertions, or automata of the crate's own where
+  `regex-automata` has no such assertion; the walkers, which give each
+  walk the neighbours of its piece, its start state by the byte before
+  it and its end by the byte after it, with the settled states and the
+  starts of the walk back that depend on them; and the model and the
+  corpus that check them. Not the tree's rules of division and of
+  preference, as a constraint is a leaf of zero width in a plain part.
+  The public API only for a bound read exactly past ASCII: the second
+  reason of `CallError::GaveUp`, the strings given up past ASCII, and
+  `Classes::with_alnum_over_ascii`, a class known over ASCII alone,
+  which such a reading may no longer take; not for the constraints that
+  look ahead and behind.
 - **A bound of the work of a new kind of call, or of a string's.** The
   units of the budget of a call for each new walk or pass, checked
   before it or once where the budget covers the work, and a budget of a

@@ -31,11 +31,10 @@ use parse::Parsed;
 use search::{Budget, Character, Covered, Engine, First, Place, Searching};
 
 /// A compiled pattern of PostgreSQL's advanced regular expressions: read
-/// as `regexp_replace` without flags reads it, by [`new`](Regex::new), or
-/// without its groups, as `~` reads it, by
-/// [`new_without_groups`](Regex::new_without_groups); or either way
-/// without regard to case, as with the flag `i`, or by the classes of a
-/// collation, by [`with_options`](Regex::with_options).
+/// as `regexp_replace` without flags reads it, by [`new`](Regex::new); or
+/// as its [`Options`] say, by [`with_options`](Regex::with_options):
+/// without its groups, as `~` reads it, without regard to case, as with
+/// the flag `i`, or by the classes of a collation.
 ///
 /// A compiled pattern is read-only: it serves any number of calls, from
 /// several threads at once, and a call takes no memory (see
@@ -162,9 +161,10 @@ pub enum Class {
 ///
 /// A class given with no range holds no character. A class not given
 /// refuses a pattern that reads it, by [`RefusalKind::MissingClass`], so
-/// that its caller gives it or leaves the pattern to PostgreSQL. A class given over ASCII alone, by
-/// [`with_ascii`](Classes::with_ascii), is read by the bounds of a word
-/// alone. `Classes::new()`, the default, gives none.
+/// that its caller gives it or leaves the pattern to PostgreSQL. An
+/// `alnum` given over ASCII alone, by
+/// [`with_alnum_over_ascii`](Classes::with_alnum_over_ascii), is read by
+/// the bounds of a word alone. `Classes::new()`, the default, gives none.
 ///
 /// # Examples
 ///
@@ -184,8 +184,8 @@ pub enum Class {
 pub struct Classes<'a> {
     /// The ranges of each class given, by its place in [`Class`].
     given: [Option<&'a [(char, char)]>; 9],
-    /// Whether each class is given over ASCII alone, by its place.
-    ascii: [bool; 9],
+    /// Whether `alnum` is given over ASCII alone.
+    over_ascii: bool,
 }
 
 impl<'a> Classes<'a> {
@@ -194,7 +194,7 @@ impl<'a> Classes<'a> {
     pub const fn new() -> Classes<'a> {
         Classes {
             given: [None; 9],
-            ascii: [false; 9],
+            over_ascii: false,
         }
     }
 
@@ -209,38 +209,37 @@ impl<'a> Classes<'a> {
         apart.then(|| {
             let mut classes = self;
             classes.given[class as usize] = Some(ranges);
-            classes.ascii[class as usize] = false;
+            classes.over_ascii &= class != Class::Alnum;
             classes
         })
     }
 
-    /// These classes with `class` given as the characters of `ranges` over
-    /// ASCII alone, U+0000 to U+007F, in place of any given for it before;
-    /// or none where a range passes U+007F, or where
+    /// These classes with [`Class::Alnum`] given as the characters of
+    /// `ranges` over ASCII alone, U+0000 to U+007F, in place of any given
+    /// for it before; or none where a range passes U+007F, or where
     /// [`with`](Classes::with) refuses the ranges.
     ///
-    /// A class given so holds the characters of `ranges` among those of
-    /// ASCII, and says nothing past them: its caller did not read the
-    /// collation's class there, which may hold more. A class given by
-    /// `with` is the collation's whole class, which any form reads. This
-    /// one is read by the bounds of a word alone, `\y`, `\Y`, `\m`, `\M`,
-    /// `[[:<:]]` and `[[:>:]]` for `alnum`, which read it on the bytes of
-    /// the string (see "The bounds of a word" at
-    /// [`Regex::with_options`]): a pattern whose bounds read `alnum` so
-    /// gives up a string with a byte past ASCII where its search would walk
-    /// it, as for an `alnum` that holds characters past ASCII. Every other
-    /// form that reads the class reads it past ASCII, as `\w`, `\W` and
-    /// `[[:alnum:]]` read `alnum`, and refuses the pattern, so that a class
-    /// known over ASCII alone is never read as a whole one.
+    /// The class holds the characters of `ranges` among those of ASCII, and
+    /// says nothing past them: its caller did not read the collation's
+    /// class there, which may hold more. It is read by the bounds of a word
+    /// alone, `\y`, `\Y`, `\m`, `\M`, `[[:<:]]` and `[[:>:]]`, which read
+    /// it on the bytes of the string (see "The bounds of a word" at
+    /// [`Regex::with_options`]): their pattern gives up a string with a
+    /// byte past ASCII where its search would walk it, as for an `alnum`
+    /// that holds characters past ASCII. Every other form that reads
+    /// `alnum`, as `\w`, `\W` and `[[:alnum:]]`, reads it past ASCII and
+    /// refuses the pattern, so that a class known over ASCII alone is never
+    /// read as a whole one. A caller that spares the test of every
+    /// character of Unicode for a bound gives `alnum` so; one that knows
+    /// the whole class gives it by `with`.
     ///
     /// # Examples
     ///
     /// ```
-    /// use pg_regex::{CallError, Class, Classes, Options, Regex};
+    /// use pg_regex::{CallError, Classes, Options, Regex};
     ///
-    /// // `alnum` over ASCII alone, for a bound of a word.
     /// let ascii = [('0', '9'), ('A', 'Z'), ('a', 'z')];
-    /// let words = Classes::new().with_ascii(Class::Alnum, &ascii).ok_or("past ASCII")?;
+    /// let words = Classes::new().with_alnum_over_ascii(&ascii).ok_or("past ASCII")?;
     /// let photo = Regex::with_options(r"\yphoto\y", Options::new().classes(words))?;
     /// let mut scratch = [0; Regex::scratch_words(16)];
     /// let found = photo.find(b"a photo", &mut scratch, &mut { u64::MAX })?;
@@ -252,15 +251,15 @@ impl<'a> Classes<'a> {
     /// assert!(Regex::with_options(r"\y\w+\y", Options::new().classes(words)).is_err());
     ///
     /// // A range past U+007F: none.
-    /// assert!(Classes::new().with_ascii(Class::Alnum, &[('a', 'é')]).is_none());
+    /// assert!(Classes::new().with_alnum_over_ascii(&[('a', 'é')]).is_none());
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]
-    pub fn with_ascii(self, class: Class, ranges: &'a [(char, char)]) -> Option<Classes<'a>> {
+    pub fn with_alnum_over_ascii(self, ranges: &'a [(char, char)]) -> Option<Classes<'a>> {
         // The ranges ascend apart, so the last ends past the others.
         let within = ranges.last().is_none_or(|&(_, last)| last.is_ascii());
-        let mut classes = self.with(class, ranges).filter(|_| within)?;
-        classes.ascii[class as usize] = true;
+        let mut classes = self.with(Class::Alnum, ranges).filter(|_| within)?;
+        classes.over_ascii = true;
         Some(classes)
     }
 
@@ -271,7 +270,7 @@ impl<'a> Classes<'a> {
 
     /// Whether `class` is given over ASCII alone.
     pub(crate) fn over_ascii(self, class: Class) -> bool {
-        self.ascii[class as usize]
+        self.over_ascii && class == Class::Alnum
     }
 }
 
@@ -312,9 +311,70 @@ impl<'a> Options<'a> {
         }
     }
 
-    /// Without the pattern's groups when `yes`, every group read as one
-    /// that does not capture, as [`Regex::new_without_groups`] reads it;
-    /// with them when not, the default.
+    /// Without the pattern's groups when `yes`, for a test of a match;
+    /// with them when not, the default. Every group of the pattern is then
+    /// read as a group that does not capture, as PostgreSQL compiles a
+    /// pattern whose caller asks for no group, such as the pattern of `~`,
+    /// of `regexp_like`, or of `regexp_instr` with the subexpression 0.
+    ///
+    /// # The forms taken
+    ///
+    /// The forms of [`Regex::new`], with every `(` not followed by `?:`
+    /// read as `(?:`. So the forms that are refused only for the groups
+    /// that capture are taken: a quantified group, as `(www\.)?`, and a `|`
+    /// over a group or inside one, as `(a|b)+c` or `(a)|b`. A back
+    /// reference, as `(a)\1`, is refused, as with the groups.
+    ///
+    /// # Limits
+    ///
+    /// The limits of [`Regex::new`] but that of the groups: of its
+    /// characters as written, so `(a)` counts three, and of the depth of
+    /// its parentheses of either kind; and, on the pattern so read, of its
+    /// size and of the memory of its automata and of their building. A
+    /// pattern without groups has no concatenation of PostgreSQL's tree,
+    /// so it needs two automata at most: the one of the whole pattern, and
+    /// the one that finds the leftmost start. So a pattern refused with its
+    /// groups for their memory may be taken, as 22 groups of `(.+.)` joined
+    /// by `/`. The reverse is rare, near the bound of memory: with both
+    /// anchors, the reading with groups may check a match by the sides of
+    /// its tree's first concatenation, where this one needs the automaton
+    /// of the whole pattern. So `^(.*)a(?:a|b){20}$` is taken with its
+    /// group, and refused here as past a limit, as the automaton of the
+    /// whole pattern forward needs some 2^21 states.
+    ///
+    /// # The value
+    ///
+    /// An ordinary [`Regex`] with no group: [`groups`](Regex::groups)
+    /// gives 0. For each string, [`find_batch`](Regex::find_batch) and
+    /// [`find`](Regex::find) give whether it holds a match, and in
+    /// [`Captures::get`] of 0 the bounds of the match: the leftmost start
+    /// and the longest match there, PostgreSQL's for the pattern compiled
+    /// without its groups, on the terms `find_batch` states. `get` of 1
+    /// and on gives none. A [`Replacement`] may read these answers as it
+    /// reads those of any pattern without groups: `\&` copies the match,
+    /// and `\1` to `\9` copy nothing.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use pg_regex::{Options, Regex, RefusalKind};
+    ///
+    /// // A quantified group: refused by `new`, read here as `(?:www\.)?`.
+    /// let site = r"^https?://(www\.)?([^/]+)/";
+    /// assert!(Regex::new(site).is_err());
+    /// let test = Options::new().without_groups(true);
+    /// let site = Regex::with_options(site, test)?;
+    /// assert_eq!(site.groups(), 0);
+    /// let mut scratch = [0; Regex::scratch_words(24)];
+    /// let mut budget = u64::MAX;
+    /// let found = site.find(b"http://www.example.com/a", &mut scratch, &mut budget)?;
+    /// assert_eq!((found.get(0), found.get(1)), (Some(0..23), None));
+    ///
+    /// // Back references are PostgreSQL's alone, either way.
+    /// let refusal = Regex::with_options(r"(a)\1", test).unwrap_err();
+    /// assert_eq!(refusal.kind(), RefusalKind::Form);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub const fn without_groups(self, yes: bool) -> Options<'a> {
         Options {
@@ -619,85 +679,13 @@ impl Regex {
         Regex::compile(parse::parse(pattern)?)
     }
 
-    /// Compiles `pattern` for a test of a match, or refuses it: every
-    /// group in it is read as a group that does not capture, as PostgreSQL
-    /// compiles a pattern whose caller asks for no group, such as the
-    /// pattern of `~`, of `regexp_like`, or of `regexp_instr` with the
-    /// subexpression 0.
-    ///
-    /// # The forms taken
-    ///
-    /// The forms of [`new`](Regex::new), with every `(` not followed by
-    /// `?:` read as `(?:`. So the forms that `new` refuses only for its
-    /// groups that capture are taken: a quantified group, as `(www\.)?`,
-    /// and a `|` over a group or inside one, as `(a|b)+c` or `(a)|b`. A
-    /// back reference, as `(a)\1`, is refused, as by `new`.
-    ///
-    /// # Limits
-    ///
-    /// The limits of [`new`](Regex::new) but that of the groups: of its
-    /// characters as written, so `(a)` counts three, and of the depth of
-    /// its parentheses of either kind; and, on the pattern so read, of its
-    /// size and of the memory of its automata and of their building. A
-    /// pattern without groups has no concatenation of PostgreSQL's tree,
-    /// so it needs two automata at most: the one of the whole pattern, and
-    /// the one that finds the leftmost start. So a pattern that `new`
-    /// refuses for their memory may be taken, as 22 groups of `(.+.)`
-    /// joined by `/`. The reverse is rare, near the bound of memory: with
-    /// both anchors, `new` may check a match by the sides of its tree's
-    /// first concatenation, where this way needs the automaton of the
-    /// whole pattern. So `^(.*)a(?:a|b){20}$` is taken by `new`, and
-    /// refused here as past a limit, as the automaton of the whole pattern
-    /// forward needs some 2^21 states.
-    ///
-    /// # The value
-    ///
-    /// An ordinary [`Regex`] with no group: [`groups`](Regex::groups)
-    /// gives 0. For each string, [`find_batch`](Regex::find_batch) and
-    /// [`find`](Regex::find) give whether it holds a match, and in
-    /// [`Captures::get`] of 0 the bounds of the match: the leftmost start
-    /// and the longest match there, PostgreSQL's for the pattern compiled
-    /// without its groups, on the terms `find_batch` states. `get` of 1
-    /// and on gives none. A [`Replacement`] may read these answers as it
-    /// reads those of any pattern without groups: `\&` copies the match,
-    /// and `\1` to `\9` copy nothing.
-    ///
-    /// # Errors
-    ///
-    /// A [`Refusal`], of the kinds and places [`new`](Regex::new) names,
-    /// none of them for a group that captures.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use pg_regex::{Regex, RefusalKind};
-    ///
-    /// // A quantified group: refused by `new`, read here as `(?:www\.)?`.
-    /// let site = r"^https?://(www\.)?([^/]+)/";
-    /// assert!(Regex::new(site).is_err());
-    /// let site = Regex::new_without_groups(site)?;
-    /// assert_eq!(site.groups(), 0);
-    /// let mut scratch = [0; Regex::scratch_words(24)];
-    /// let mut budget = u64::MAX;
-    /// let found = site.find(b"http://www.example.com/a", &mut scratch, &mut budget)?;
-    /// assert_eq!((found.get(0), found.get(1)), (Some(0..23), None));
-    ///
-    /// // Back references are PostgreSQL's alone, either way.
-    /// let refusal = Regex::new_without_groups(r"(a)\1").unwrap_err();
-    /// assert_eq!(refusal.kind(), RefusalKind::Form);
-    /// # Ok::<(), Box<dyn std::error::Error>>(())
-    /// ```
-    pub fn new_without_groups(pattern: &str) -> Result<Regex, Refusal> {
-        Regex::compile(parse::parse_without_groups(pattern)?)
-    }
-
     /// Compiles `pattern` read as `options` say, or refuses it: with its
-    /// groups, as [`new`](Regex::new) reads it, or without them, as
-    /// [`new_without_groups`](Regex::new_without_groups) reads it; with
-    /// regard to case, as those read it, or without it, as PostgreSQL
-    /// reads a pattern with the flag `i`; and with the classes of
-    /// characters of a collation, as `\d` and `[[:alpha:]]`, by their
-    /// characters its caller gives, or with none, as those read it.
+    /// groups, as [`new`](Regex::new) reads it, or without them
+    /// ([`Options::without_groups`]); with regard to case, as `new` reads
+    /// it, or without it, as PostgreSQL reads a pattern with the flag `i`;
+    /// and with the classes of characters of a collation, as `\d` and
+    /// `[[:alpha:]]`, by their characters its caller gives, or with none,
+    /// as `new` reads it.
     ///
     /// # Without regard to case
     ///
@@ -774,7 +762,7 @@ impl Regex {
     /// A pattern that reads a class its [`Classes`] do not give is
     /// refused, so that its caller leaves it to PostgreSQL, and so is one
     /// that reads by a form above a class given over ASCII alone, by
-    /// [`Classes::with_ascii`], which the bounds of a word alone read, as
+    /// [`Classes::with_alnum_over_ascii`], which the bounds of a word alone read, as
     /// each of these forms reads its class past ASCII too. Refused too,
     /// as by `new`: a class at an end of a range, as `[\w-z]` or `[a-\d]`,
     /// PostgreSQL's error; any other name, as `[[:foo:]]`, and `[:<:]` and
@@ -806,22 +794,23 @@ impl Regex {
     /// `alnum` holds no character past ASCII, as under a collation of the C
     /// character type, every bound is read exactly. Where it holds some, as
     /// under the collations of Unicode's classes, or is given over ASCII
-    /// alone, by [`Classes::with_ascii`], so that the crate does not know it
+    /// alone, by [`Classes::with_alnum_over_ascii`], so that the crate does not know it
     /// past ASCII, a bound is exact over strings of ASCII alone, and a
     /// string with a byte past ASCII is given up where its search would
     /// walk it (see "The strings given up" at
     /// [`find_batch`](Regex::find_batch)). Elsewhere the crate refuses the
     /// bound, so that its caller leaves the pattern to PostgreSQL: where
-    /// `alnum` is not given, as by `new` and `new_without_groups`, and where
-    /// its characters of ASCII are other than the letters and the digits.
+    /// `alnum` is not given, as by `new`, and where its characters of ASCII
+    /// are other than the letters and the digits.
     /// The classes are read only while compiling: no code of the caller
     /// runs then, and the compiled pattern keeps nothing of them but the
     /// characters of the classes it reads, as its bracket expressions.
     ///
     /// # The forms taken and the limits
     ///
-    /// The forms and the limits of `new`, or those of `new_without_groups`
-    /// without the groups, the same with regard to case and without it, and
+    /// The forms and the limits of `new`, or without the groups those of
+    /// [`Options::without_groups`], the same with regard to case and
+    /// without it, and
     /// a pattern refused at the same place for the same reason: a character
     /// read so is one part of size one, as it is written. Only the memory
     /// of the automata may differ, as a pattern read so has other automata,
@@ -857,8 +846,8 @@ impl Regex {
     /// # Errors
     ///
     /// A [`Refusal`], of the kinds and at the places that
-    /// [`new`](Regex::new) names, and without the groups those of
-    /// [`new_without_groups`](Regex::new_without_groups); without regard
+    /// [`new`](Regex::new) names, none of them for a group that captures
+    /// where the pattern is read without its groups; without regard
     /// to case, [`RefusalKind::MissingCases`] at the byte where a character
     /// whose cases the rows lack is read, or its `\` where it is written as
     /// an escape, or where a range that holds one begins; and

@@ -446,9 +446,9 @@ It refuses, so that the caller leaves the pattern to PostgreSQL:
   too, as a bracket expression takes the escapes of a character and of
   a class alone;
 - `\z`, an error to PostgreSQL;
-- a bound of a word compiled with no `alnum` given, as by `Regex::new`
-  and `Regex::new_without_groups`, or with an `alnum` whose characters
-  of ASCII are not the letters and digits.
+- a bound of a word compiled with no `alnum` given, as by `Regex::new`,
+  or with an `alnum` whose characters of ASCII are not the letters and
+  digits.
 
 Each refusal is a form, but for a bound with no `alnum` given, which is
 a class not given; each at the byte of its form: the quantifier for the
@@ -590,16 +590,16 @@ the crate refuses only for that division, a quantified group that
 captures, as `(www\.)?`, and `|` over a group that captures, as
 `(a|b)+c` or `(a)|b`, have an answer the crate can give.
 
-[`Regex::new_without_groups`](../../../crates/pg-regex/src/lib.rs) is
-the crate's second way to compile, and its documentation holds its
-rules. Its parser reads each `(` that does not begin `(?:` as `(?:`, so
-the pattern has no group that captures. Its forms are those of
+[`Options::without_groups`](../../../crates/pg-regex/src/lib.rs) asks
+for the crate's second way to compile, and its documentation holds its
+rules. The parser then reads each `(` that does not begin `(?:` as
+`(?:`, so the pattern has no group that captures. Its forms are those of
 `Regex::new` with every group not capturing; a back reference stays
 refused, as PostgreSQL keeps the group it names. The value is an
 ordinary `Regex`: its `groups` is 0, `get(0)` holds the bounds of the
 match, and a `Replacement` may read it as it reads any pattern without
-groups. Its tree is one plain part, so a call divides nothing: the
-walks of "The match" answer it.
+groups. Its tree is one plain part, so a call divides nothing: the walks
+of "The match" answer it.
 
 PostgreSQL decides to drop the groups when it compiles, and the
 decision changes which forms a pattern may take. So the crate makes it
@@ -1097,22 +1097,21 @@ gives: a row for each character the pattern folds, of the character,
 its lower case and its upper case.
 
 **`Cases` and `Options`.** `Cases` is a view of the caller's rows,
-checked ascending by the character when `Cases::new` makes it, so that
-a lookup is a binary search. `Options` reads a pattern with its groups
-or without them, and with regard to case or without it, by a `Cases`;
+checked ascending by the character when `Cases::new` makes it, so that a
+lookup is a binary search. `Options` reads a pattern with its groups or
+without them, and with regard to case or without it, by a `Cases`;
 `Options::new()` is the reading of `Regex::new`, and
-`Regex::with_options` compiles by them. `Regex::new` and
-`Regex::new_without_groups` stay, the first two readings. The options
-borrow the rows while compiling alone: a compiled pattern keeps nothing
-of them, and its calls over strings are those of any pattern. The
-documentation of `Regex::with_options` and of `Cases` holds the rules of
-the reading, its forms and limits, the refusal of a character whose
-cases the rows lack, and the collation under which its answers are
-PostgreSQL's; this section gives the idea. The rows of the 128 ASCII
-characters and of those written in the pattern hold every character the
-forms fold, but for two kinds that a caller adds where it wants them:
-the characters between the ends of a range beyond ASCII, and a character
-beyond ASCII written by its code.
+`Regex::with_options` compiles by them, the one way to every reading but
+the first. The options borrow the rows while compiling alone: a compiled
+pattern keeps nothing of them, and its calls over strings are those of
+any pattern. The documentation of `Regex::with_options` and of `Cases`
+holds the rules of the reading, its forms and limits, the refusal of a
+character whose cases the rows lack, and the collation under which its
+answers are PostgreSQL's; this section gives the idea. The rows of the
+128 ASCII characters and of those written in the pattern hold every
+character the forms fold, but for two kinds that a caller adds where it
+wants them: the characters between the ends of a range beyond ASCII, and
+a character beyond ASCII written by its code.
 
 **The folding.** The parser folds as `allcases` and `range` fold. A
 plain character and a single member of a bracket expression become the
@@ -1302,15 +1301,15 @@ and builds the four fixed classes and `word` itself.
 
 **`Class`, `Classes` and `Options`.** `Class` names the nine classes.
 `Classes` is a view of the caller's ranges of each class given, checked
-ascending and apart when they are added, so that a class given empty
-and a class not given read apart; it owns no memory. `Options::classes`
-gives them beside `Cases`. `Regex::new` and `Regex::new_without_groups`
-give no class: they take the four fixed classes, which hold the same
-characters under every collation, and refuse `\d` and `[[:alpha:]]`.
-The documentation of `Regex::with_options`, of `Class` and of `Classes`
-holds the rules of the reading, its forms and limits, the refusal of a
-class not given, and the collation under which its answers are
-PostgreSQL's; this section gives the idea.
+ascending and apart when they are added, so that a class given empty and
+a class not given read apart; it owns no memory. `Options::classes`
+gives them beside `Cases`. `Regex::new` gives no class: it takes the
+four fixed classes, which hold the same characters under every
+collation, and refuses `\d` and `[[:alpha:]]`. The documentation of
+`Regex::with_options`, of `Class` and of `Classes` holds the rules of
+the reading, its forms and limits, the refusal of a class not given, and
+the collation under which its answers are PostgreSQL's; this section
+gives the idea.
 
 **The reading.** The parser reads a class into the ranges it holds, a
 bracket expression of the ranges of its members. `\d`, `\s` and `\w`
@@ -1590,18 +1589,18 @@ caller leaves to PostgreSQL.
       ASCII, read exactly
 ```
 
-**The test of `alnum`.** The crate learns `alnum` from the `Classes`
-its caller gives: whole, as for `\w`, or over ASCII alone, by
-[`Classes::with_ascii`](../../../crates/pg-regex/src/lib.rs). It takes
-a bound only where the class agrees on ASCII with PostgreSQL's words,
-and refuses it otherwise, so that the caller leaves the pattern to
-PostgreSQL; every provider's `alnum` agrees with ASCII's on ASCII, so
+**The test of `alnum`.** The crate learns `alnum` from the `Classes` its
+caller gives: whole, as for `\w`, or over ASCII alone, by
+[`Classes::with_alnum_over_ascii`](../../../crates/pg-regex/src/lib.rs).
+It takes a bound only where the class agrees on ASCII with PostgreSQL's
+words, and refuses it otherwise, so that the caller leaves the pattern
+to PostgreSQL; every provider's `alnum` agrees with ASCII's on ASCII, so
 the refusal is for a collation no known core has. A class given over
-ASCII alone serves the bounds alone, and is never read as a whole
-class. [`Regex::with_options`](../../../crates/pg-regex/src/lib.rs)
-states the test and the forms it refuses. A caller that knows `alnum`
-only over ASCII, as one that spares the test of every character of
-Unicode for a bound, gives it so.
+ASCII alone serves the bounds alone, and is never read as a whole class.
+[`Regex::with_options`](../../../crates/pg-regex/src/lib.rs) states the
+test and the forms it refuses. A caller that knows `alnum` only over
+ASCII, as one that spares the test of every character of Unicode for a
+bound, gives it so.
 
 **Which strings are given up.** Where `alnum` holds or may hold
 characters past ASCII, one rule decides: a string that holds a byte
@@ -2540,9 +2539,10 @@ match never passes its string's own budget; by every match, those past
 their own budget or past ASCII together, as the one error tells them no
 further. The first match packs the answers it keeps before it sizes
 them, as a caller may. With `--classes`, a pattern whose bounds alone
-read `alnum` gets that class over ASCII alone, by `Classes::with_ascii`,
-as a caller may give it. `--copy` counts the zeroing of a buffer
-allocated anew and the copy of as many bytes into it, with their times.
+read `alnum` gets that class over ASCII alone, by
+`Classes::with_alnum_over_ascii`, as a caller may give it. `--copy`
+counts the zeroing of a buffer allocated anew and the copy of as many
+bytes into it, with their times.
 
 The tool counted the match and the replacement by `\1` of batches of 64
 strings, over a million values of `Referer` on an Apple M5 Pro, the

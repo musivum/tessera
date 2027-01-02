@@ -243,43 +243,42 @@ flags at every row. It raises an error for a pattern it cannot compile,
 invalid or too complex, at the first row it evaluates, and for a call
 with no collation or with a collation that is not deterministic.
 
-The crate `pg-regex` (spec and design of pg-regex) compiles a pattern
-of the forms it takes and refuses every other. It compiles in two ways:
-`Regex::new`, with the pattern's groups, and
-`Regex::new_without_groups`, which reads every group as one that does
-not capture, as the core compiles a filter's pattern.
-`Regex::with_options` reads a pattern either way, and also without
-regard to case, by `Cases`, rows of a character, its lower case and
-its upper case that its caller gives: it folds the pattern by them as
-`allcases` and `range` fold it, and refuses a pattern with a character
-the rows lack. It reads a pattern with classes by `Classes`, the ranges
-of characters its caller gives for each of the nine classes of the
-collation, builds the four fixed ones itself, and refuses a pattern
-that names a class its caller does not give. Its call over a
-batch gives each string the match and the groups the core gives, for
-valid UTF-8 with no zero byte, and its replacement writes the strings
-`regexp_replace` returns. It also gives the matches of one string one
-after another from a start counted in characters, as `g` reads them,
-the string with every match replaced, a piece at a time, and the first
-match of each string of a batch from a start. Only compiling takes
-memory: the automata within 4 MiB and their building within some 21
-MiB, through Rust's allocator, in a tenth of a second at most, but for
-dozens of ranges or characters scattered past U+FFFF and counted or
-complemented, which take up to a third. A call
-over a batch takes a **scratch area** the caller gives, a bit for each
-byte of the longest string, and a slot of some 530 bytes for each
-string's answer, and nothing else. Every call over strings takes a
-**budget** of the crate's **steps**, a byte a walk reads and the like,
-which it lessens: it does at most its budget and one **unit** of work,
-and says which strings it did not finish. A string whose matches pass
-the string's own budget of work is **given up**: the crate gives no
-answer for it, and its caller leaves it to the core. The crate takes
-the anchors anywhere, and, by the class `alnum` its caller gives, whole
-or over ASCII alone (`Classes::with_ascii`), the bounds of a word,
-which it reads on bytes: for a pattern whose bounds read an `alnum` that
-holds or may hold characters past ASCII, it gives up a string with a
-byte past ASCII where its search would walk it, and its first match
-says so, as `Captures::matched` gives `CallError::GaveUp` there.
+The crate `pg-regex` (spec and design of pg-regex) compiles a pattern of
+the forms it takes and refuses every other. It compiles in two ways:
+`Regex::new`, with the pattern's groups, and `Options::without_groups`,
+which has every group read as one that does not capture, as the core
+compiles a filter's pattern. `Regex::with_options` reads a pattern
+either way, and also without regard to case, by `Cases`, rows of a
+character, its lower case and its upper case that its caller gives: it
+folds the pattern by them as `allcases` and `range` fold it, and refuses
+a pattern with a character the rows lack. It reads a pattern with
+classes by `Classes`, the ranges of characters its caller gives for each
+of the nine classes of the collation, builds the four fixed ones itself,
+and refuses a pattern that names a class its caller does not give. Its
+call over a batch gives each string the match and the groups the core
+gives, for valid UTF-8 with no zero byte, and its replacement writes the
+strings `regexp_replace` returns. It also gives the matches of one
+string one after another from a start counted in characters, as `g`
+reads them, the string with every match replaced, a piece at a time, and
+the first match of each string of a batch from a start. Only compiling
+takes memory: the automata within 4 MiB and their building within some
+21 MiB, through Rust's allocator, in a tenth of a second at most, but
+for dozens of ranges or characters scattered past U+FFFF and counted or
+complemented, which take up to a third. A call over a batch takes a
+**scratch area** the caller gives, a bit for each byte of the longest
+string, and a slot of some 530 bytes for each string's answer, and
+nothing else. Every call over strings takes a **budget** of the crate's
+**steps**, a byte a walk reads and the like, which it lessens: it does
+at most its budget and one **unit** of work, and says which strings it
+did not finish. A string whose matches pass the string's own budget of
+work is **given up**: the crate gives no answer for it, and its caller
+leaves it to the core. The crate takes the anchors anywhere, and, by the
+class `alnum` its caller gives, whole or over ASCII alone
+(`Classes::with_alnum_over_ascii`), the bounds of a word, which it reads
+on bytes: for a pattern whose bounds read an `alnum` that holds or may
+hold characters past ASCII, it gives up a string with a byte past ASCII
+where its search would walk it, and its first match says so, as
+`Captures::matched` gives `CallError::GaveUp` there.
 
 ## The problem
 
@@ -761,11 +760,10 @@ pattern:
 - **a replacement**: every form of `regexp_replace` the step takes,
   with its replacement, compiled by the crate with the groups.
 
-Each use is compiled with regard to case, by `Regex::new` and
-`Regex::new_without_groups`, or without it, by `Regex::with_options`
-and the entry's table of cases; a pattern that names a class of the
-collation by `Regex::with_options` and the characters of its classes
-too (see "The classes of a collation").
+Each use is compiled with regard to case, or without it, by the entry's
+table of cases; a pattern that names a class of the collation by
+`Regex::with_options` and the characters of its classes too (see "The
+classes of a collation").
 
 The use is in the key because the core compiles a pattern with the
 flags of the call, and the crate compiles a filter's otherwise than a
@@ -932,11 +930,11 @@ over a group that captures, as `(a|b)c|d`, can be taken for a filter.
 Such patterns are common in filters, written with groups for grouping
 alone.
 
-The crate's second way to compile, `Regex::new_without_groups`, reads
-`(` as `(?:`, so the pattern has no group that captures; its forms are
-those of `Regex::new` with every group not capturing, and its limits
-those of `Regex::new` but the count of groups (design of pg-regex). The
-value is an ordinary `Regex` with no group. On the C side,
+The crate's second way to compile, `Options::without_groups`, reads `(`
+as `(?:`, so the pattern has no group that captures; its forms are those
+of `Regex::new` with every group not capturing, and its limits those of
+`Regex::new` but the count of groups (design of pg-regex). The value is
+an ordinary `Regex` with no group. On the C side,
 `tess_regex_compile_filter` compiles a pattern this way into a
 `TessRegex` with an empty replacement, the value that
 `tess_text_regexp_filter` reads.
@@ -1590,15 +1588,15 @@ second try gives the classes its pattern names.
 The third bit, `TESS_REGEX_CLASSES_ASCII`, set beside
 `TESS_REGEX_CLASSES`, says that the table gives `alnum` over U+0000 to
 U+007F alone, and the entry points read that class with
-`Classes::with_ascii`. A class over ASCII alone serves `alnum` alone,
-as every form that reads another class reads it past ASCII and is
-refused, so one bit says it all. The description gains no field, and no
-size or padding is read for it: a caller that passes `sizeof`, 48,
-with padding that C does not promise to set, is read as without the
-bit. The bit without `TESS_REGEX_CLASSES`, without `alnum` in `given`,
-or with a row of `alnum` past U+007F fails the call. The step sets it
-where it gives a bound's class over ASCII alone (see "The class of
-words of a bound").
+`Classes::with_alnum_over_ascii`. A class over ASCII alone serves
+`alnum` alone, as every form that reads another class reads it past
+ASCII and is refused, so one bit says it all. The description gains no
+field, and no size or padding is read for it: a caller that passes
+`sizeof`, 48, with padding that C does not promise to set, is read as
+without the bit. The bit without `TESS_REGEX_CLASSES`, without `alnum`
+in `given`, or with a row of `alnum` past U+007F fails the call. The
+step sets it where it gives a bound's class over ASCII alone (see "The
+class of words of a bound").
 
 Each call over a word reads the selected strings of the word in place,
 as the other text kernels do, gathers them in an array of 64 on its
@@ -2700,10 +2698,10 @@ caller that wants PostgreSQL's answers for `\w` under a collation needs,
 for the same reason. For the constraints it changed one item and gained
 one: the first match's answer may be given up, which `Captures::matched`
 gives as `CallError::GaveUp`, as any caller of a bound under a collation
-whose words go past ASCII meets; and `Classes::with_ascii`, a class
-given over ASCII alone, for a caller that knows `alnum` only there.
-Beside them the crate shrinks some backward automata and measures a
-pattern that names a class, within its own bounds, and documents the
+whose words go past ASCII meets; and `Classes::with_alnum_over_ascii`, a
+class given over ASCII alone, for a caller that knows `alnum` only
+there. Beside them the crate shrinks some backward automata and measures
+a pattern that names a class, within its own bounds, and documents the
 stack its calls take, with no item of its API. None names a word of 64
 rows, a mask, a setting or a table of the C API: the setting and its
 thousands, the masks of the rows not finished and given up, the answers

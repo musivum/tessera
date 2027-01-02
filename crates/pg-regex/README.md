@@ -28,8 +28,8 @@ Rust's `regex` among them, follow. This crate gives PostgreSQL's choice.
   string, whatever the place a search begins: from a place past the
   first character, `^` matches nowhere. A quantifier right after one is
   PostgreSQL's error, and refused.
-- **A test of a match.** [`Regex::new_without_groups`] compiles a
-  pattern as PostgreSQL compiles it for `~`, `regexp_like` and the
+- **A test of a match.** [`Options::without_groups`] has a pattern
+  compiled as PostgreSQL compiles it for `~`, `regexp_like` and the
   other calls that ask for no group: every group is read as a group
   that does not capture. So a quantified group, as `(www\.)?`, which
   [`Regex::new`] refuses, is taken. Its answer is whether a string
@@ -111,13 +111,14 @@ let domain = Regex::new(r"^https?://(?:www\.)?([^/]+)/.*$")?;
 assert_eq!(domain.groups(), 1);
 
 // A test of a match: no group captures, so a quantified one is taken.
-let site = Regex::new_without_groups(r"^https?://(www\.)?([^/]+)/")?;
+let test = Options::new().without_groups(true);
+let site = Regex::with_options(r"^https?://(www\.)?([^/]+)/", test)?;
 assert_eq!(site.groups(), 0);
 
 // Back references are PostgreSQL's alone.
 let refusal = Regex::new(r"(a)\1").unwrap_err();
 assert_eq!(refusal.kind(), RefusalKind::Form);
-assert!(Regex::new_without_groups(r"(a)\1").is_err());
+assert!(Regex::with_options(r"(a)\1", test).is_err());
 
 // Every match, as `regexp_replace('a1b22c333', '[0-9]+', '#', 'g')`
 // replaces them: `a#b#c#`.
@@ -137,7 +138,7 @@ let rows: Vec<_> = ('\0'..='\u{7f}')
     .map(|c| (c, c.to_ascii_lowercase(), c.to_ascii_uppercase()))
     .collect();
 let cases = Cases::new(&rows).ok_or("rows out of order")?;
-let options = Options::new().without_groups(true).case_insensitive(cases);
+let options = test.case_insensitive(cases);
 let site = Regex::with_options(r"^HTTPS?://(WWW\.)?([^/]+)/", options)?;
 let found = site.find(b"http://Example.com/", &mut scratch, &mut budget)?;
 assert_eq!(found.get(0), Some(0..19));

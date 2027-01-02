@@ -84,7 +84,7 @@ pub const REGEX_CLASSES: u32 = 0x2;
 /// [`tess_regex_compile_filter`], set beside [`REGEX_CLASSES`], that says
 /// the table gives `alnum` over U+0000 to U+007F alone
 /// (`TESS_REGEX_CLASSES_ASCII`): the class is read by
-/// [`Classes::with_ascii`], for the bounds of a word alone, and a pattern
+/// [`Classes::with_alnum_over_ascii`], for the bounds of a word alone, and a pattern
 /// that reads it past ASCII, as `\w` does, is refused. The bit without
 /// [`REGEX_CLASSES`], without `alnum` in `given`, or with a row of `alnum`
 /// past U+007F fails the call; the description has no field of it.
@@ -355,7 +355,7 @@ fn classes(rows: &ClassRows) -> Result<Classes<'_>> {
             let end = rows.codes.partition_point(|&row| row <= code);
             let ranges = &rows.ranges[first..end];
             if rows.ascii && class == Class::Alnum {
-                classes.with_ascii(class, ranges)
+                classes.with_alnum_over_ascii(ranges)
             } else {
                 classes.with(class, ranges)
             }

@@ -149,10 +149,11 @@
 //! classes of a collation that a run of `classes` wrote to the file,
 //! which is read before any count; where the file's `alnum` holds
 //! characters past ASCII, a pattern whose bounds of a word alone read it
-//! is compiled with `alnum` over ASCII alone, by `Classes::with_ascii`, as
-//! a caller gives it. The count picks it by a try; a caller that picks it
-//! by a scan may give `alnum` whole to a pattern it over-reads, as
-//! `\ya[:alnum:]`, and read a little more of the class.
+//! is compiled with `alnum` over ASCII alone, by
+//! `Classes::with_alnum_over_ascii`, as a caller gives it. The count picks
+//! it by a try; a caller that picks it by a scan may give `alnum` whole to
+//! a pattern it over-reads, as `\ya[:alnum:]`, and read a little more of
+//! the class.
 //! A file in any form but the one
 //! `classes` writes, its nine classes in their order, each ascending and
 //! apart, is refused, and so are `--cases` and `--classes` of two
@@ -554,7 +555,7 @@ fn main() -> Result<()> {
             };
             let ascii = classes
                 .zip(alnum.as_deref())
-                .and_then(|((_, given), alnum)| given.with_ascii(pg_regex::Class::Alnum, alnum));
+                .and_then(|((_, given), alnum)| given.with_alnum_over_ascii(alnum));
             if let (Some((cased, _)), Some((classed, _))) = (cases, classes)
                 && cased != classed
             {

@@ -10,7 +10,7 @@
 use std::collections::{HashMap, HashSet};
 
 use pg_regex::{
-    CallError, Captures, Cases, Class, Classes, Options, RefusalKind, Regex, Replacement,
+    CallError, Captures, Cases, Class, Classes, Options, Refusal, RefusalKind, Regex, Replacement,
 };
 
 #[path = "support/corpus.rs"]
@@ -113,12 +113,17 @@ fn the_match(expected: &str) -> &str {
     expected.split(';').next().unwrap_or_default()
 }
 
+/// `pattern` compiled for a test of a match, or its refusal.
+fn test_of(pattern: &str) -> Result<Regex, Refusal> {
+    Regex::with_options(pattern, Options::new().without_groups(true))
+}
+
 /// `pattern`, taken by `Regex::new`, compiled for a test of a match too:
 /// with no group, or none when refused for a limit alone, as the automata
 /// of the whole pattern may need more than its divided parts (see
-/// `Regex::new_without_groups`).
+/// `Options::without_groups`).
 fn without_groups(pattern: &str) -> Option<Regex> {
-    match Regex::new_without_groups(pattern) {
+    match test_of(pattern) {
         Ok(regex) => {
             assert_eq!(regex.groups(), 0, "{pattern:?}");
             Some(regex)
@@ -130,8 +135,8 @@ fn without_groups(pattern: &str) -> Option<Regex> {
 
 /// `pattern` compiled for a test of a match, which must take it.
 fn tested(pattern: &str) -> Regex {
-    let regex = Regex::new_without_groups(pattern)
-        .unwrap_or_else(|refusal| panic!("{pattern:?} without groups: {refusal}"));
+    let regex =
+        test_of(pattern).unwrap_or_else(|refusal| panic!("{pattern:?} without groups: {refusal}"));
     assert_eq!(regex.groups(), 0, "{pattern:?}");
     regex
 }
@@ -170,11 +175,7 @@ fn world_of_refusals(name: &str, least: [usize; 6]) {
         counts[kind] += 1;
         for (way, compiled, take) in [
             ("", Regex::new(pattern), taken),
-            (
-                " without groups",
-                Regex::new_without_groups(pattern),
-                tested,
-            ),
+            (" without groups", test_of(pattern), tested),
             (
                 " with classes",
                 Regex::with_options(pattern, classes),
@@ -967,7 +968,7 @@ fn the_list_written_by_hand() {
         match kind {
             "refuse" => {
                 assert!(Regex::new(&pattern).is_err(), "{pattern:?} was taken");
-                let test = Regex::new_without_groups(&pattern);
+                let test = test_of(&pattern);
                 assert_eq!(test.is_ok(), tests.contains(&pattern), "{pattern:?}");
             }
             "match" => {
