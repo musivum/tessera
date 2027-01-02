@@ -764,7 +764,7 @@ proptest! {
         let mut scratch = vec![u64::MAX; Regex::scratch_words(longest)];
         let mut answers = vec![crate::Captures::default(); texts.len()];
         let (done, count) = crate::count::counted(|| regex.find_batch(&haystacks, &mut scratch, &mut answers, &mut { u64::MAX }));
-        prop_assert_eq!(done, Ok(texts.len()));
+        prop_assert_eq!(done.map(<[_]>::len), Ok(texts.len()));
         let most = crate::count::bound(&regex, &haystacks);
         prop_assert!(count.steps <= most.steps && count.words <= most.words, "{:?} past {:?}", count, most);
         for (text, batched) in texts.iter().zip(&answers) {
@@ -818,7 +818,7 @@ proptest! {
             let (done, count) = crate::count::counted(|| {
                 regex.find_batch(&haystacks, &mut scratch, &mut answers, &mut left)
             });
-            let answered = done.expect("room enough");
+            let answered = done.expect("room enough").len();
             let spent = count.steps + count.words;
             prop_assert!(spent <= budget + unit, "{} past {} and {}", spent, budget, unit);
             prop_assert_eq!(left, budget.saturating_sub(spent));
@@ -982,7 +982,7 @@ fn first_from_as_the_model(
         let (done, count) = crate::count::counted(|| {
             regex.find_batch_from(&haystacks, start, &mut scratch, &mut answers, &mut left)
         });
-        prop_assert_eq!(done, Ok(strings));
+        prop_assert_eq!(done.map(<[_]>::len), Ok(strings));
         // Strings of 200 characters at most: the bound is covered.
         prop_assert_eq!(crate::search::checks(), checks);
         let work = u64::MAX - left;
@@ -1031,7 +1031,7 @@ fn first_from_as_the_model(
             let (done, count) = crate::count::counted(|| {
                 regex.find_batch_from(&haystacks, start, &mut scratch, &mut within, &mut left)
             });
-            let answered = done.expect("room enough");
+            let answered = done.expect("room enough").len();
             let spent = count.steps + count.words;
             prop_assert!(
                 spent <= budget + unit,
@@ -1369,7 +1369,7 @@ fn past_ascii_as_the_model(
     let answered = regex.find_batch_from(&haystacks, start, &mut scratch, &mut answers, &mut {
         u64::MAX
     });
-    prop_assert_eq!(answered, Ok(texts.len()));
+    prop_assert_eq!(answered.map(<[_]>::len), Ok(texts.len()));
     for ((text, _), answer) in texts.iter().zip(&answers) {
         let at = format!("{pattern:?} on {text:?} from {start}");
         let found = answer

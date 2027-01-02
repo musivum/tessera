@@ -54,7 +54,7 @@ writes the test of a scenario marked `pending` names it there.
       Check: the crate's checks; `cargo run --release --locked -p
       pg-regex-check -- corpus --out target/pg-regex-corpus` and `diff
       -ru`; `compare`
-- [ ] 2.4 `find_batch` and `find_batch_from` return the slots answered.
+- [x] 2.4 `find_batch` and `find_batch_from` return the slots answered.
       In `tessera-capi`, `regex.rs`. Check: the crate's checks, a test
       of the slice itself over reused slots more than the strings;
       `cargo test --locked -p tessera-capi`

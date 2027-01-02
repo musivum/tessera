@@ -1100,11 +1100,11 @@ impl Regex {
         budget: &mut u64,
     ) -> Result<Captures, CallError> {
         let mut answer = [Captures::default()];
-        if self.find_batch(&[haystack], scratch, &mut answer, budget)? == 0 {
+        let [answer] = self.find_batch(&[haystack], scratch, &mut answer, budget)? else {
             return Err(CallError::BudgetSpent);
-        }
-        answer[0].matched()?;
-        Ok(answer[0])
+        };
+        answer.matched()?;
+        Ok(*answer)
     }
 
     /// PostgreSQL's answer for each string of a batch, in the slot of the
@@ -1118,9 +1118,11 @@ impl Regex {
     /// rest, before the parts inside either side are divided, and each
     /// group covering the piece its part was given; or no match. An empty
     /// match is a match, at the leftmost position it can start. The call
-    /// answers the strings in order, within `budget`, and gives the count
-    /// of the strings it answered, from the first: all of them unless the
-    /// budget runs out first, the strings given up among them. The first
+    /// answers the strings in order, within `budget`, and gives the slots
+    /// of the strings it answered, the first of `answers`: as many as the
+    /// strings unless the budget runs out first, the strings given up among
+    /// them. A caller that reads the answers returned, and not its own
+    /// slots, reads no answer the call did not give. The first
     /// match from a character past the first is
     /// [`find_batch_from`](Regex::find_batch_from)'s.
     ///
@@ -1238,34 +1240,37 @@ impl Regex {
     /// let mut scratch = vec![0; Regex::scratch_words(24)];
     /// let mut answers = [Default::default(); 2];
     /// let mut budget = u64::MAX;
-    /// let answered = domain.find_batch(&addresses, &mut scratch, &mut answers, &mut budget);
-    /// assert_eq!(answered, Ok(2));
-    /// assert_eq!(answers[0].get(1), Some(11..22));
-    /// assert!(!answers[1].matched()?);
+    /// let answered = domain.find_batch(&addresses, &mut scratch, &mut answers, &mut budget)?;
+    /// assert_eq!(answered.len(), 2);
+    /// assert_eq!(answered[0].get(1), Some(11..22));
+    /// assert!(!answered[1].matched()?);
     ///
-    /// // The first address takes 53 steps: a budget of 53 answers it
-    /// // alone, and a call with a new budget answers the rest.
-    /// let mut budget = 53;
-    /// let answered = domain.find_batch(&addresses, &mut scratch, &mut answers, &mut budget);
-    /// assert_eq!((answered, budget), (Ok(1), 0));
-    /// let (rest, answers) = (&addresses[1..], &mut answers[1..]);
-    /// let mut budget = 53;
-    /// assert_eq!(domain.find_batch(rest, &mut scratch, answers, &mut budget), Ok(1));
+    /// // A budget of the steps of the first address alone answers it, and
+    /// // a call with a new budget answers the rest.
+    /// let mut left = u64::MAX;
+    /// domain.find(addresses[0], &mut scratch, &mut left)?;
+    /// let mut budget = u64::MAX - left;
+    /// let answered = domain.find_batch(&addresses, &mut scratch, &mut answers, &mut budget)?;
+    /// assert_eq!(answered.len(), 1);
+    /// let (rest, mut budget) = (&addresses[answered.len()..], u64::MAX);
+    /// let answered = domain.find_batch(rest, &mut scratch, &mut answers, &mut budget)?;
+    /// assert_eq!(answered.len(), 1);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
-    pub fn find_batch(
+    pub fn find_batch<'a>(
         &self,
         haystacks: &[&[u8]],
         scratch: &mut [u64],
-        answers: &mut [Captures],
+        answers: &'a mut [Captures],
         budget: &mut u64,
-    ) -> Result<usize, CallError> {
-        self.find_batch_at(haystacks, First, scratch, answers, budget)
+    ) -> Result<&'a [Captures], CallError> {
+        let answered = self.find_batch_at(haystacks, First, scratch, answers, budget)?;
+        Ok(&answers[..answered])
     }
 
     /// The search of [`find_batch`](Regex::find_batch) and of
     /// [`find_batch_from`](Regex::find_batch_from), each string from
-    /// `place`: the search of a pattern that looks
+    /// `place`, and the count of the strings answered: the search of a pattern that looks
     /// ([`Engine::looks`](search::Engine::looks)) or of one that does not,
     /// chosen once a call, before anything else the call does. The search
     /// of a pattern that looks is a call out of line on a path marked cold,
@@ -1431,7 +1436,7 @@ impl Regex {
     /// # The budget of a call
     ///
     /// The call answers the strings in order within `budget`, and gives
-    /// the count of the strings it answered, from the first, as
+    /// the slots of the strings it answered, the first of `answers`, as
     /// `find_batch` does. Its steps, its units, its check before each unit
     /// and what a budget that runs out leaves are those of "The budget of
     /// a call" there, with one more unit a string: the count of the
@@ -1465,10 +1470,10 @@ impl Regex {
     ///
     /// // From the character 8: `regexp_replace` with a start of 9. The
     /// // second string has 8 characters, and the third fewer.
-    /// let answered = word.find_batch_from(&strings, 8, &mut scratch, &mut answers, &mut budget);
-    /// assert_eq!(answered, Ok(3));
-    /// assert_eq!(answers[0].get(0), Some(8..10));
-    /// assert!(!answers[1].matched()? && !answers[2].matched()?);
+    /// let found = word.find_batch_from(&strings, 8, &mut scratch, &mut answers, &mut budget)?;
+    /// assert_eq!(found.len(), 3);
+    /// assert_eq!(found[0].get(0), Some(8..10));
+    /// assert!(!found[1].matched()? && !found[2].matched()?);
     ///
     /// // From the character 1, the byte 2 of the third string, past `é`.
     /// word.find_batch_from(&strings, 1, &mut scratch, &mut answers, &mut budget)?;
@@ -1480,18 +1485,19 @@ impl Regex {
     /// assert!(answers.iter().all(|answer| answer.matched() == Ok(false)));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
-    pub fn find_batch_from(
+    pub fn find_batch_from<'a>(
         &self,
         haystacks: &[&[u8]],
         start: usize,
         scratch: &mut [u64],
-        answers: &mut [Captures],
+        answers: &'a mut [Captures],
         budget: &mut u64,
-    ) -> Result<usize, CallError> {
+    ) -> Result<&'a [Captures], CallError> {
         if start == 0 {
             return self.find_batch(haystacks, scratch, answers, budget);
         }
-        self.find_batch_at(haystacks, Character(start), scratch, answers, budget)
+        let answered = self.find_batch_at(haystacks, Character(start), scratch, answers, budget)?;
+        Ok(&answers[..answered])
     }
 
     /// PostgreSQL's matches of `haystack` one after another, from its

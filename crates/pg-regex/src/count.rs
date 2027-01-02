@@ -139,7 +139,11 @@ mod tests {
         let mut budget = u64::MAX;
         let (done, count) =
             counted(|| regex.find_batch(haystacks, &mut scratch, &mut answers, &mut budget));
-        assert_eq!(done, Ok(haystacks.len()), "{pattern:?}: room enough");
+        assert_eq!(
+            done.map(<[_]>::len),
+            Ok(haystacks.len()),
+            "{pattern:?}: room enough"
+        );
         // The budget is charged the steps and the words the tests count.
         assert_eq!(u64::MAX - budget, count.steps + count.words, "{pattern:?}");
         let most = bound(regex, haystacks);
@@ -634,7 +638,7 @@ mod tests {
         let mut left = budget;
         let (done, count) =
             counted(|| regex.find_batch(haystacks, &mut scratch, &mut answers, &mut left));
-        let answered = done.expect("room enough");
+        let answered = done.expect("room enough").len();
         let work = count.steps + count.words;
         assert_eq!(left, budget.saturating_sub(work), "{pattern:?} at {budget}");
         (answered, work)
@@ -808,7 +812,8 @@ mod tests {
         let before = crate::search::checks();
         let answered = regex
             .find_batch(haystacks, &mut scratch, &mut answers, &mut { budget })
-            .expect("room enough");
+            .expect("room enough")
+            .len();
         (crate::search::checks() - before, answered)
     }
 
@@ -866,7 +871,7 @@ mod tests {
         let (done, count) = counted(|| {
             regex.find_batch_from(haystacks, start, &mut scratch, &mut answers, &mut left)
         });
-        let answered = done.expect("room enough");
+        let answered = done.expect("room enough").len();
         let work = count.steps + count.words;
         assert_eq!(left, budget.saturating_sub(work), "{pattern:?} at {budget}");
         (crate::search::checks() - before, answered, work)
@@ -1000,12 +1005,12 @@ mod tests {
                 counted(|| past.find_batch(haystacks, &mut scratch, &mut answers, &mut left));
             let answered = done.expect("room enough");
             assert_eq!(left, budget.saturating_sub(count.steps + count.words));
-            let given_up = answers[..answered]
+            let given_up = answered
                 .iter()
                 .filter(|answer| answer.matched().is_err())
                 .count();
             let checked = crate::search::checks() - checks;
-            (answered, given_up, count.steps + count.words, checked)
+            (answered.len(), given_up, count.steps + count.words, checked)
         };
         let hay: &[u8] = "x photo \u{e9}".as_bytes();
         assert_eq!(run(&[hay], 2), (0, 0, 2, 2));

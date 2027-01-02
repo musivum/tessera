@@ -2003,20 +2003,20 @@ too, a step a byte up to the first byte past ASCII, made once a string
 before its first walk: at most one more step than the string has
 bytes, as for any unit.
 
-The call checks the budget before each unit and charges the unit's
-steps after it, what the unit did, not what it might have done: `^ab`
-over `axxx` costs the two steps of its walk. So a call does at most its
-budget and one unit, a unit at most the larger of one more step than
-its string has bytes and the replacement's longest literal piece. No
-check comes after a call's last step: a unit that may end a string's
-work without a step is not checked, so a budget of exactly a call's
-work answers all its strings. Where it runs out, `find_batch`,
-`find_batch_from` and `length` give the count of the strings they
-answered, from the first; `find`, `write`, the matches and
-`replace_every` give `CallError::BudgetSpent`; and the work on the
-string not finished is lost: a new budget takes it again from its
-start. `BudgetSpent` is apart from `GaveUp`, as a new budget may finish
-a string, and no budget finishes one past its own.
+The call checks the budget before each unit and charges the unit's steps
+after it, what the unit did, not what it might have done: `^ab` over
+`axxx` costs the two steps of its walk. So a call does at most its
+budget and one unit, a unit at most the larger of one more step than its
+string has bytes and the replacement's longest literal piece. No check
+comes after a call's last step: a unit that may end a string's work
+without a step is not checked, so a budget of exactly a call's work
+answers all its strings. Where it runs out, `find_batch` and
+`find_batch_from` give the slots of the strings they answered, the first
+of their caller's, and `length` the count of those it measured; `find`,
+`write`, the matches and `replace_every` give `CallError::BudgetSpent`;
+and the work on the string not finished is lost: a new budget takes it
+again from its start. `BudgetSpent` is apart from `GaveUp`, as a new
+budget may finish a string, and no budget finishes one past its own.
 
 A check before each unit is a load and a branch, and a way out of each
 walk and division; over short strings of many units it cost some 50

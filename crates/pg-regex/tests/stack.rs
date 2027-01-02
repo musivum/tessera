@@ -221,7 +221,7 @@ fn compile_and_call(pattern: &str, options: Options<'_>, hay: Option<&str>) {
         .find_batch(&[hay], &mut scratch, &mut answers, &mut budget)
         .expect("within the budget");
     assert!(
-        answered == 1 && answers[0].matched() == Ok(true),
+        matches!(answered, [answer] if answer.matched() == Ok(true)),
         "{pattern:?}"
     );
     regex

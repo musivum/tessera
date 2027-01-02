@@ -194,7 +194,7 @@ fn a_call_takes_no_memory() {
                 quiet(|| regex.find_batch(&haystacks, &mut scratch, &mut answers, &mut budget));
             let most = if *loose { within } else { 0 };
             assert!(
-                answered.is_ok_and(|count| count as u64 <= most),
+                answered.is_ok_and(|answered| answered.len() as u64 <= most),
                 "{regex:?}"
             );
         }
@@ -517,7 +517,7 @@ fn strings_given_up_take_no_memory() {
             let found = quiet(|| {
                 regex.find_batch(&haystacks, &mut scratch, &mut answers, &mut { u64::MAX })
             });
-            assert_eq!(found, Ok(4));
+            assert_eq!(found.unwrap().len(), 4);
             assert_eq!(answers[1].matched(), Err(CallError::GaveUp), "{pattern:?}");
             let alone = quiet(|| regex.find(haystacks[1], &mut scratch, &mut { u64::MAX }));
             assert_eq!(alone, Err(CallError::GaveUp));
@@ -525,7 +525,7 @@ fn strings_given_up_take_no_memory() {
             let found = quiet(|| {
                 regex.find_batch_from(&haystacks, 1, &mut scratch, &mut from, &mut { u64::MAX })
             });
-            assert_eq!(found, Ok(4));
+            assert_eq!(found.unwrap().len(), 4);
             let errors = every(&regex, &haystacks, 0, &mut { u64::MAX });
             assert!(errors.contains(&CallError::GaveUp), "{pattern:?}");
             let replacement = Replacement::new(r"[\1\&\\x]");

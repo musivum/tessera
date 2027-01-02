@@ -364,7 +364,7 @@ fn check(
     let mut budget = u64::MAX;
     let (done, work) =
         counted(|| regex.find_batch(haystacks, &mut scratch, &mut answers, &mut budget));
-    assert_eq!(done, Ok(haystacks.len()), "room enough");
+    assert_eq!(done.map(<[_]>::len), Ok(haystacks.len()), "room enough");
     assert_eq!(u64::MAX - budget, work.steps + work.words);
     let most = bound(regex, haystacks);
     assert!(
@@ -529,7 +529,7 @@ fn every(
     let mut room = vec![u64::MAX; Regex::scratch_words(hay.len())];
     let (done, alone) =
         counted(|| regex.find_batch_from(&[hay], start, &mut room, &mut first, &mut { u64::MAX }));
-    assert_eq!(done, Ok(1));
+    assert_eq!(done.map(<[_]>::len), Ok(1));
     // A string given up before its first walk: by both, with no match.
     match first[0].matched() {
         Ok(matched) => assert_eq!(matched.then_some(first[0]), found.first().copied()),
