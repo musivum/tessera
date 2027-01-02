@@ -198,8 +198,9 @@ pub fn mixed(
     let of_pilot = load(pilot, "pilot")?.chosen;
     let groups: Vec<usize> = (0..ParquetFile::open(file)?.groups()).collect();
     let mut step = Step::start(root, runs, "mixed", file, groups.clone())?;
-    let mut text =
-        String::from("G cycles and the peak in MB of B, the recipe and D; then ratios of cycles\n");
+    let mut text = String::from(
+        "G cycles and the peak in MiB of B, the recipe and D; then ratios of cycles\n",
+    );
     // D over the recipe, D over B, and the recipe over B.
     const RATIOS: [(&str, usize, usize); 3] =
         [("D/recipe", 2, 1), ("D/B", 2, 0), ("recipe/B", 1, 0)];

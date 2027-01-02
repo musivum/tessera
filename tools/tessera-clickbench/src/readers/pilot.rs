@@ -10,7 +10,7 @@ use tessera_parquet::{ParquetFile, group_stats};
 
 use super::apache::{Kind, ways};
 use super::count::{Job, Process, Reading, Side, median, process};
-use super::{Chosen, Query, Test, ours};
+use super::{Chosen, Query, Test, compare, ours};
 
 /// The queries judged for a gain.
 pub const GAINS: [usize; 3] = [22, 23, 24];
@@ -90,11 +90,22 @@ fn best(process: &Process) -> Vec<&Side> {
     sides.into_iter().map(|(_, side)| side).collect()
 }
 
+/// The sides of a kind counted a second time: the best of its first count,
+/// and of the best one of Apache's what varies.
+pub fn again(first: &Process) -> Vec<Side> {
+    let order = best(first);
+    let mut sides: Vec<Side> = order.iter().take(SECOND).copied().cloned().collect();
+    if let Some(Side::Apache(way)) = order.first() {
+        sides.extend(way.variants().into_iter().map(Side::Apache));
+    }
+    sides
+}
+
 /// Chooses, on the groups `groups`, the finalists of a query: one of each
 /// kind, Tessera's reader first. The ways crossed are counted once each,
-/// then the best three of a kind, and what varies of its best, three times.
-/// Each kind has processes of its own, as only ways of one kind are
-/// compared.
+/// then the best three of a kind, and what varies of its best, three times,
+/// once their rows are found the same as the reference's. Each kind has
+/// processes of its own, as only ways of one kind are compared.
 pub fn choose(
     path: &Path,
     groups: &[usize],
@@ -122,11 +133,8 @@ pub fn choose(
     for of in 0..KINDS {
         let of_kind = crossed.iter().filter(|side| kind(side) == of).cloned();
         let first = count(of_kind.collect(), 1)?;
-        let order = best(&first);
-        let mut second: Vec<Side> = order.iter().take(SECOND).copied().cloned().collect();
-        if let Some(Side::Apache(way)) = order.first() {
-            second.extend(way.variants().into_iter().map(Side::Apache));
-        }
+        let second = again(&first);
+        compare(path, groups, query, &second)?;
         let second = count(second, 3)?;
         sides.extend(best(&second).first().copied().cloned());
         keep(first)?;
@@ -138,6 +146,23 @@ pub fn choose(
     })
 }
 
+/// The sides in the order of the turn `turn`.
+pub fn turned(sides: &[Side], turn: usize) -> Vec<Side> {
+    let count = sides.len();
+    let mut sides = sides.to_vec();
+    sides.rotate_left(turn % count);
+    sides
+}
+
+/// The cycles of each side of a process of the turn `turn`, in the sides'
+/// order before [`turned`].
+pub fn of_turn(process: &Process, turn: usize) -> Vec<f64> {
+    let cycles = process.readings.iter().map(|readings| readings[0].cycles);
+    let mut cycles: Vec<f64> = cycles.map(|cycles| cycles as f64).collect();
+    cycles.rotate_right(turn % process.sides.len());
+    cycles
+}
+
 /// Counts the sides chosen for a query in three processes, each in another
 /// order, and gives the cycles of each process by the sides' places.
 pub fn in_turns(
@@ -146,24 +171,18 @@ pub fn in_turns(
     chosen: &Chosen,
     keep: &mut dyn FnMut(Process) -> Result<()>,
 ) -> Result<Vec<Vec<f64>>> {
-    let count = chosen.sides.len();
     let mut counted = Vec::new();
     for turn in 0..PROCESSES {
-        let mut sides = chosen.sides.clone();
-        sides.rotate_left(turn % count);
         let process = process(
             path,
             &Job {
                 query: chosen.query,
                 groups: groups.to_vec(),
-                sides,
+                sides: turned(&chosen.sides, turn),
                 passes: 1,
             },
         )?;
-        let cycles = process.readings.iter().map(|readings| readings[0].cycles);
-        let mut cycles: Vec<f64> = cycles.map(|cycles| cycles as f64).collect();
-        cycles.rotate_right(turn % count);
-        counted.push(cycles);
+        counted.push(of_turn(&process, turn));
         keep(process)?;
     }
     Ok(counted)

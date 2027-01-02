@@ -312,3 +312,61 @@ fn a_job_counts_each_side_as_often_as_asked() {
     assert!(process.readings.iter().all(|readings| readings.len() == 2));
     assert!(process.peak > 0);
 }
+
+/// A process of `sides`, each read once in the cycles beside it.
+fn counted(sides: Vec<count::Side>, cycles: &[u64]) -> count::Process {
+    let of = |cycles| count::Reading {
+        cycles,
+        instructions: 0,
+        seconds: 0.0,
+        kernel: 0.0,
+        disk: 0,
+        rows: 0,
+        batches: 0,
+    };
+    count::Process {
+        query: 22,
+        sides,
+        readings: cycles.iter().map(|cycles| vec![of(*cycles)]).collect(),
+        peak: 0,
+    }
+}
+
+#[test]
+fn the_second_count_varies_the_best_of_the_first() {
+    let ways = apache::ways(&["URL", "SearchPhrase"]);
+    let plain: Vec<_> = ways
+        .into_iter()
+        .filter(|way| way.kind == apache::Kind::Plain)
+        .take(4)
+        .collect();
+    let side = |k: usize| count::Side::Apache(plain[k].clone());
+    let first = counted((0..4).map(side).collect(), &[9, 8, 3, 5]);
+    let again = pilot::again(&first);
+    assert_eq!(again[..3], [side(2), side(3), side(1)]);
+    let of_best: Vec<_> = plain[2]
+        .variants()
+        .into_iter()
+        .map(count::Side::Apache)
+        .collect();
+    assert!(!of_best.is_empty());
+    assert_eq!(again[3..], of_best);
+}
+
+#[test]
+fn the_readings_of_a_turn_go_back_to_their_sides() {
+    let sides: Vec<_> = ["a", "b", "c"]
+        .map(|name| count::Side::Ours {
+            snap: false,
+            order: vec![name.into()],
+        })
+        .into();
+    let cycles_of = |side: &count::Side| 1 + sides.iter().position(|s| s == side).unwrap() as u64;
+    for turn in 0..4 {
+        let turned = pilot::turned(&sides, turn);
+        assert_eq!(turned[0], sides[turn % 3]);
+        let cycles: Vec<u64> = turned.iter().map(cycles_of).collect();
+        let process = counted(turned, &cycles);
+        assert_eq!(pilot::of_turn(&process, turn), [1.0, 2.0, 3.0]);
+    }
+}

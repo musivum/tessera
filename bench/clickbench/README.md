@@ -315,9 +315,11 @@ cargo clickbench readers --file hits.parquet --mixed <the pilot>
 - `--pilot` takes 24 groups of the file. It chooses for each query the
   order of the clauses for Tessera's reader, and the best way of each
   kind of the crate's side: the plain reader, the push decoder and the
-  recipe.
-- `--finalists` compares those four with the reference over the whole
-  file, counts them there in three processes a query, and names the best
+  recipe. It counts the ways twice: every way once, then the best three
+  of a kind and what varies of its best, compared with the reference
+  first.
+- `--finalists` compares those four, and Tessera's reader with its own
+  decoder, with the reference over the whole file, counts the four there in three processes a query, and names the best
   of the crate's side. It prints C/A, the cycles of Tessera's reader
   decompressing by `snap` over those of the crate's best, for each query
   and as the geometric mean over Q22, Q23 and Q24.
@@ -329,7 +331,9 @@ cargo clickbench readers --file hits.parquet --mixed <the pilot>
   side alone.
 
 A process reads its query once by each side to warm up, then once by
-each in turn. The measure is the cycles of the process, in the program
+each in turn. Over all seven queries the count of `--finalists` takes
+more than five minutes, the most a run may take, so give it `--queries`
+in two parts. The measure is the cycles of the process, in the program
 and in the kernel, which macOS gives without root; other systems are
 refused. The machine has to be idle, as for every count.
 
