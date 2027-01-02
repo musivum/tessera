@@ -1405,7 +1405,7 @@ proptest! {
     }
 
     /// With the bounds of a word by the classes of `C` but an `alnum` of
-    /// the letters and digits given over ASCII alone, as Tessera gives it
+    /// the letters and digits given over ASCII alone, as a caller gives it
     /// for a bound outside the C character type, and no form that reads it
     /// past ASCII, with its groups or without, with regard to case or
     /// without it: the same as by an `alnum` that holds characters past

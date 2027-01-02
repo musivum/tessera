@@ -10,17 +10,17 @@
 use crate::parse::{Constraint, Node, Parsed, join, parse, parse_with, parse_without_groups};
 use crate::{Options, Refusal};
 
-/// The most characters [`folded`] gives: the rows of cases that Tessera's
-/// C API takes, `TESS_REGEX_CASES_MAX`.
+/// The most characters [`folded`] gives: the 128 of ASCII and 4 000 more,
+/// a bound a caller may set on the rows of cases it asks a collation for.
 const FOLDED: usize = 4_128;
 
 /// The characters whose cases a caller gives for `pattern`, ascending, as
-/// Tessera gathers them without parsing it (`regex_cases` of
-/// `kernels/regexp.c`): those of ASCII, the pattern's own, and those from
-/// `x` to `y` wherever it holds `x-y` once the `\` that begins each escape
-/// is left out; the first two alone where all of them pass [`FOLDED`]. So
-/// a pattern lacks the cases of a character beyond ASCII written by its
-/// code alone, and of a range too long.
+/// a caller may gather them without parsing it: those of ASCII, the
+/// pattern's own, and those from `x` to `y` wherever it holds `x-y` once
+/// the `\` that begins each escape is left out; the first two alone where
+/// all of them pass [`FOLDED`]. So a pattern lacks the cases of a
+/// character beyond ASCII written by its code alone, and of a range too
+/// long.
 pub fn folded(pattern: &str) -> Vec<char> {
     let own = unescaped(pattern);
     let mut few: Vec<(char, char)> = own.iter().map(|&c| (c, c)).collect();

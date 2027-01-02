@@ -1237,7 +1237,7 @@ fn strings_given_up_past_ascii() {
 }
 
 /// `\yphoto\y` and `\y[0-9]+\y`, with their groups and without them, by
-/// the classes of `C` but an `alnum` given over ASCII alone, as Tessera
+/// the classes of `C` but an `alnum` given over ASCII alone, as a caller
 /// gives it for a bound outside the C character type: every call gives
 /// each string of ASCII the answer of the classes of `C`; gives up a
 /// string with `é` and `photo`, or `é` and a digit, as each search walks
@@ -3843,7 +3843,7 @@ fn the_classes_of_unicode() {
 /// The patterns of many ranges and of large sets past U+FFFF, the slowest
 /// found to compile: the range of every character and a range of 4 000
 /// written 330 times, the second without regard to case by a table of
-/// 4 128 rows, the most Tessera gives; 330 ranges of characters of four
+/// 4 128 rows, ASCII's and 4 000 more; 330 ranges of characters of four
 /// bytes; 35 wide ranges of them, and 70 characters scattered over their
 /// planes and complemented, under counts; and the small Cyrillic letters
 /// counted 255 times. Each is taken, `T`, or refused by the bounds of the

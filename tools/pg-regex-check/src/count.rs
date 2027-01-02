@@ -1,31 +1,30 @@
-//! The count: the cycles and instructions of the
-//! crate's calls over batches of strings, the match and the replacement
-//! apart, by the counters of `pmu`, over the first values of a column of
-//! a Parquet file that are not empty, as Q29's clause leaves them: by
-//! default those of `Referer` in ClickBench's `hits.parquet`, which the
-//! repository does not keep. With `--lines`, over the first lines of a
-//! file that are not empty instead. With `--filter`, the patterns are
-//! compiled as a filter's, without their groups, and the match is
-//! counted alone. The match is also counted split by its answer: over
-//! the strings it finds a match in, then over the others, each part in
-//! batches of its own. With `--steps`, in a build with the feature
-//! `steps`, it gives the crate's own count of steps instead, which needs
-//! no counters, of a filter's match alone too. With `--cases`, the
-//! patterns are compiled without regard to case by a file of cases that
-//! `cases` wrote, and with `--classes` by a file of classes that
-//! `classes` wrote. With `--every`, every match of each string from a start
-//! is counted instead of the first, by the two passes of
+//! The count: the cycles and instructions of the crate's calls over
+//! batches of strings, the match and the replacement apart, by the
+//! counters of `pmu`, over the first values of a column of a Parquet file
+//! that are not empty, as Q29's clause leaves them: by default those of
+//! `Referer` in ClickBench's `hits.parquet`, which the repository does not
+//! keep. With `--lines`, over the first lines of a file that are not empty
+//! instead. With `--filter`, the patterns are compiled as a filter's,
+//! without their groups, and the match is counted alone. The match is also
+//! counted split by its answer: over the strings it finds a match in, then
+//! over the others, each part in batches of its own. With `--steps`, in a
+//! build with the feature `steps`, it gives the crate's own count of steps
+//! instead, which needs no counters, of a filter's match alone too. With
+//! `--cases`, the patterns are compiled without regard to case by a file
+//! of cases that `cases` wrote, and with `--classes` by a file of classes
+//! that `classes` wrote. With `--every`, every match of each string from a
+//! start is counted instead of the first, by the two passes of
 //! `Replacement::replace_every`, one that sizes and one that writes. With
-//! `--budget`, each call over a batch takes a budget of the crate's
-//! steps, new for each call and for each pass, and calls again as Tessera
-//! does; the count says how many strings were given up and how many calls
-//! a batch took. With `--compile`, the cycles and instructions of
-//! compiling each pattern and the replacement as Tessera compiles them,
-//! or with `--filter` the pattern alone without its groups, which needs
-//! no file, with the memory the compiled pattern holds or the crate's
-//! refusal, and with `--classes` the step's first try before it, with no
-//! class given; with `--copy`, those of zeroing a buffer and of
-//! copying one, which needs none either.
+//! `--budget`, each call over a batch takes a budget of the crate's steps,
+//! new for each call and for each pass, and calls again for the rest; the
+//! count says how many strings were given up and how many calls a batch
+//! took. With `--compile`, the cycles and instructions of compiling each
+//! pattern and the replacement as a caller compiles them, or with
+//! `--filter` the pattern alone without its groups, which needs no file,
+//! with the memory the compiled pattern holds or the crate's refusal, and
+//! with `--classes` a first try before it, with no class given; with
+//! `--copy`, those of zeroing a buffer and of copying one, which needs
+//! none either.
 
 use std::fs::File;
 use std::hint::black_box;
@@ -62,11 +61,10 @@ pub const PATTERNS: &[&str] = &[
     "^(.*)a*ba*$",
     "[./][a-z]+[0-9]",
 ];
-/// The pattern of the family `regexp` of `bench/pg` whose 40 forms take
-/// turns, at its longest number: `--compile` counts it besides the
-/// patterns above, so that every pattern of the family is counted.
+/// A pattern whose 40 forms a caller's cache would take in turns, at its
+/// longest number: `--compile` counts it besides the patterns above.
 pub const TURNS: &str = r"^https?://(?:www\.)?site40([0-9]*)\.ru/";
-/// The strings of a batch, as Tessera's batches hold rows.
+/// The strings of a batch.
 const BATCH: usize = 64;
 /// The readings kept, after one to warm up.
 const READINGS: usize = 5;
@@ -198,7 +196,7 @@ fn lines(path: &Path, rows: usize, started: Instant) -> Result<Strings> {
     Ok(out)
 }
 
-/// How Tessera compiles a pattern for `regexp_replace`, with its groups,
+/// How a caller compiles a pattern for `regexp_replace`, with its groups,
 /// or with `filter` for a filter, `~` or `regexp_like`, without them;
 /// with `cases` without regard to case by them; and with `classes` by
 /// the classes of a collation.
@@ -300,11 +298,10 @@ pub struct Calls<'a> {
     /// with no class given without them.
     pub classes: Option<(&'a str, Classes<'a>)>,
     /// The same classes but `alnum` over ASCII alone, by
-    /// `Classes::with_ascii`, as the step gives it for a bound of a word
-    /// outside the C character type, by which a pattern whose bounds alone
-    /// read `alnum` is compiled; none where the classes' `alnum` holds no
-    /// character past ASCII, as under the C character type, where the
-    /// step gives it whole.
+    /// `Classes::with_ascii`, as a caller may give it for a bound of a
+    /// word outside the C character type, by which a pattern whose bounds
+    /// alone read `alnum` is compiled; none where the classes' `alnum`
+    /// holds no character past ASCII, as under the C character type.
     pub ascii: Option<Classes<'a>>,
 }
 
@@ -349,8 +346,8 @@ impl Calls<'_> {
     /// by the cases and the classes given, `alnum` over ASCII alone where
     /// it is given so and the pattern reads it by no form but its bounds.
     /// A pattern that reads it by another form, as `\w`, is refused so,
-    /// and the step names `alnum` whole for it; the others read it by
-    /// their bounds alone, or not at all, which is the same either way.
+    /// and takes `alnum` whole; the others read it by their bounds alone,
+    /// or not at all, which is the same either way.
     fn options(&self, pattern: &str) -> Options<'_> {
         let options = options(
             self.replacement.is_none(),
@@ -363,14 +360,14 @@ impl Calls<'_> {
             .unwrap_or(options)
     }
 
-    /// The tries of compiling `pattern` as the step makes them, each with
+    /// The tries of compiling `pattern` as a caller may make them, each with
     /// the words that name it: with classes, its first try with no class
     /// given, then the try with them; without, the one try.
     fn tries(&self, pattern: &str) -> Vec<(Options<'_>, &'static str)> {
         let mut tries = vec![(self.options(pattern), "")];
         if self.classes.is_some() {
             let first = options(self.replacement.is_none(), self.cases(), None);
-            tries.insert(0, (first, ", the step's first try, with no class given"));
+            tries.insert(0, (first, ", a first try, with no class given"));
         }
         tries
     }
@@ -507,22 +504,20 @@ impl Meter for Steps {
     }
 }
 
-/// The calls over the batch `strings` as Tessera makes them, each block
-/// counted by `meter`, in the order of `crate_word` of
-/// `kernels/regexp.c`. Each call takes `budget` anew, none without it, for
-/// its search and again for its write, and the next call begins at the
-/// first string it did not finish. A string is given up past its own
-/// budget, past ASCII, or where a whole budget does not finish it alone.
-/// The find of
-/// today, of a filter or of the first match from the first character,
-/// searches a call's strings before it sizes any: once a call of it has
-/// finished none of its strings, every later call of the batch is over
-/// its first string alone, so that no call spends a budget again on
-/// searches it cannot size, and a string such a call does not finish is
-/// given up. Every match, and the first match from a character past the
-/// first, search and size each string in turn, so a call of theirs that
-/// finished none spent a whole budget on its first string alone, which is
-/// given up with no call over it alone.
+/// The calls over the batch `strings` as a caller with a budget makes
+/// them, each block counted by `meter`. Each call takes `budget` anew,
+/// none without it, for its search and again for its write, and the next
+/// call begins at the first string it did not finish. A string is given up
+/// past its own budget, past ASCII, or where a whole budget does not
+/// finish it alone. The find of today, of a filter or of the first match
+/// from the first character, searches a call's strings before it sizes
+/// any: once a call of it has finished none of its strings, every later
+/// call of the batch is over its first string alone, so that no call
+/// spends a budget again on searches it cannot size, and a string such a
+/// call does not finish is given up. Every match, and the first match from
+/// a character past the first, search and size each string in turn, so a
+/// call of theirs that finished none spent a whole budget on its first
+/// string alone, which is given up with no call over it alone.
 fn calls(
     meter: &mut impl Meter,
     form: &Form,
@@ -553,7 +548,7 @@ fn calls(
             tally.past_call += 1;
             from += 1;
         }
-        // Sticky for the rest of the batch, as Tessera's `alone`.
+        // Sticky for the rest of the batch.
         alone = today;
     }
     tally.most = tally.calls;
@@ -642,7 +637,7 @@ fn first(
 }
 
 /// One call of the first match from the form's character past the first
-/// over `call`, as Tessera makes it: the strings in parts of 1, 1, 2, 4
+/// over `call`, as a caller makes it: the strings in parts of 1, 1, 2, 4
 /// and on, each as many as those before it, each searched by
 /// `find_batch_from` after the answers kept of the parts before it, its
 /// answers kept packed, and then sized by `length`, within `budget`,
@@ -1170,7 +1165,7 @@ fn timed<T>(counters: &Counters, mut work: impl FnMut() -> T) -> Result<(Reading
 }
 
 /// Counts the cycles and instructions of zeroing a buffer of `size`
-/// bytes allocated anew, as the step zeroes the buffer of a write, and of
+/// bytes allocated anew, as a caller zeroes the buffer of a write, and of
 /// copying as many bytes into it, with no file: the medians of
 /// `READINGS` readings after one, with their times, which hold what the
 /// counters leave out, the kernel's work on the new pages.
@@ -1223,7 +1218,7 @@ type Compiling = (Reading, Option<usize>);
 
 /// One compiling of `pattern` read as `options` say, by
 /// `Regex::with_options`, and of `replacement`, none for a filter, by
-/// `Replacement::new` where the pattern is taken, as Tessera compiles
+/// `Replacement::new` where the pattern is taken, as a caller compiles
 /// them, read until its block of
 /// counts reads something, and the core it began on; `retries` counts the
 /// tries that read zero.
@@ -1327,12 +1322,12 @@ fn compiled(
 }
 
 /// Counts the cycles and instructions of compiling each pattern with the
-/// replacement of `calls` as Tessera compiles them, or without one as a
+/// replacement of `calls` as a caller compiles them, or without one as a
 /// filter's, without its groups, by the cases and the classes of `calls`,
 /// with no file; each says the memory the compiled pattern holds or the
-/// crate's refusal. With classes, the step's first try comes first, with
-/// no class given, which takes a pattern that names none of the
-/// collation's classes and refuses one that does.
+/// crate's refusal. With classes, a first try comes before, with no class
+/// given, which takes a pattern that names none of the collation's classes
+/// and refuses one that does.
 pub fn compile(patterns: &[String], calls: &Calls) -> Result<()> {
     let started = Instant::now();
     // The crate's count of steps rides in this build's code.
@@ -1347,7 +1342,7 @@ pub fn compile(patterns: &[String], calls: &Calls) -> Result<()> {
         "Regex::with_options without the groups"
     };
     println!(
-        "{how} as Tessera compiles them{}; the medians of {COMPILINGS} readings after one",
+        "{how}{}; the medians of {COMPILINGS} readings after one",
         calls.reading()
     );
     let by = replacement.map_or("as a filter".into(), |replacement| {
@@ -1467,7 +1462,7 @@ mod tests {
         assert!(lines(&dir.path().join("missing.txt"), 10, Instant::now()).is_err());
     }
 
-    /// The patterns of the family's filters compile as a filter's; the one
+    /// The patterns of filters compile as a filter's; the one
     /// whose quantified group captures is refused as `regexp_replace`'s,
     /// and a back reference either way.
     #[test]
@@ -1773,7 +1768,7 @@ mod tests {
         assert!(cut.calls >= 2, "{cut:?}");
     }
 
-    /// The first match from a start by a budget of a call, as Tessera
+    /// The first match from a start by a budget of a call, as a caller
     /// makes the calls. Without one, or with the steps of the whole batch,
     /// one call. With the steps of one string's search and sizing alone, a
     /// call for each string: the first string, searched and sized before
@@ -2032,7 +2027,7 @@ mod tests {
         }
     }
 
-    /// The tries of `--compile`: by classes, the step's first try with no
+    /// The tries of `--compile`: by classes, a first try with no
     /// class given, which refuses `\w`, then the try with them, which
     /// takes it; with no class, the one try.
     #[test]
@@ -2047,10 +2042,7 @@ mod tests {
             .collect();
         assert_eq!(
             taken,
-            [
-                (false, ", the step's first try, with no class given"),
-                (true, "")
-            ]
+            [(false, ", a first try, with no class given"), (true, "")]
         );
         let without = by_classes(false, None);
         let tries = without.tries("a+");

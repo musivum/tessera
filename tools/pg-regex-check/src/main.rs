@@ -126,19 +126,18 @@
 //!
 //! `cargo pg-regex-check count <hits.parquet>` counts the cycles and
 //! instructions of the crate's calls over values of a column of a Parquet
-//! file, by the processor's counters, with no server, as
-//! docs/measuring.md asks: on an idle machine on mains
-//! power, after the maintainer's word, with no other program counting.
-//! The counters need root on macOS: build the tool with `cargo build
-//! --release -p pg-regex-check`, then run `sudo -n
-//! target/release/pg-regex-check count <file>`. A run stops past five
-//! minutes. `cargo run --release -p pg-regex-check --features steps --
-//! count --steps <file>` gives the crate's own count of steps instead,
-//! with no counters, of a filter's match alone too with `--filter`; a
-//! build with that feature counts no cycles, as the count of steps would
-//! slow its walks. Its steps of a replacement are those of one sizing and
-//! one write, the bytes of the results counted in both: twice what runs
-//! before the crate's budget of a call counted.
+//! file, by the processor's counters, with no server: on an idle machine
+//! on mains power, with no other program counting. The counters need root
+//! on macOS: build the tool with `cargo build --release -p
+//! pg-regex-check`, then run `sudo -n target/release/pg-regex-check count
+//! <file>`. A run stops past five minutes. `cargo run --release -p
+//! pg-regex-check --features steps -- count --steps <file>` gives the
+//! crate's own count of steps instead, with no counters, of a filter's
+//! match alone too with `--filter`; a build with that feature counts no
+//! cycles, as the count of steps would slow its walks. Its steps of a
+//! replacement are those of one sizing and one write, the bytes of the
+//! results counted in both: twice what runs before the crate's budget of a
+//! call counted.
 //!
 //! `count --cases <file>`, beside each mode of `count`, compiles the
 //! patterns without regard to case by `Regex::with_options` and the table
@@ -151,9 +150,9 @@
 //! which is read before any count; where the file's `alnum` holds
 //! characters past ASCII, a pattern whose bounds of a word alone read it
 //! is compiled with `alnum` over ASCII alone, by `Classes::with_ascii`, as
-//! Tessera's step gives it; the count picks it by a try and the step by a
-//! scan, which gives `alnum` whole to a pattern it over-reads, as
-//! `\ya[:alnum:]`, so `--compile` reads a little less of the class there.
+//! a caller gives it. The count picks it by a try; a caller that picks it
+//! by a scan may give `alnum` whole to a pattern it over-reads, as
+//! `\ya[:alnum:]`, and read a little more of the class.
 //! A file in any form but the one
 //! `classes` writes, its nine classes in their order, each ascending and
 //! apart, is refused, and so are `--cases` and `--classes` of two
@@ -164,11 +163,10 @@
 //! `count --lines <file>` reads the strings from a file, one a line,
 //! instead of a Parquet column. A line is its bytes up to `\n`, as they
 //! are, with no unescaping; an empty line is skipped, as an empty value
-//! is, and a line that holds a backslash is refused, as the text format
-//! of `\copy ... TO` writes one only for a byte it escapes. The columns
-//! of the family `regexp` of `bench/pg` hold no such byte, and psql
-//! writes one to a file so: `\copy (SELECT u FROM bench_regexp) TO
-//! 'u.txt'`. `count --filter` compiles the patterns as a filter does,
+//! is, and a line that holds a backslash is refused, as the text format of
+//! `\copy ... TO` writes one only for a byte it escapes. psql writes a
+//! column that holds no such byte to a file so: `\copy (SELECT u FROM t)
+//! TO 'u.txt'`. `count --filter` compiles the patterns as a filter does,
 //! `~`, `!~` or `regexp_like`, without their groups, and counts the match
 //! alone, with no replacement.
 //!
@@ -179,7 +177,7 @@
 //! line `bound` spreads the cycles of the part that matches over all
 //! the strings: a bound from above of what a call that answers only
 //! "matches" could save a string, since it saves nothing on a string
-//! without a match. For the family's filters, `sudo -n
+//! without a match. For a few filters, `sudo -n
 //! target/release/pg-regex-check count --lines --filter --pattern
 //! '/(?:photo|video)/' u.txt`, a `--pattern` for each pattern.
 //!
@@ -191,7 +189,7 @@
 //! gives the start, a character from 1 as `regexp_replace`'s, 1 without
 //! it. Without `--every`, `--start` counts the first match from it, as
 //! `regexp_replace` with a start and without `g` replaces it: the calls
-//! of `Regex::find_batch_from` and `Replacement::length` as Tessera makes
+//! of `Regex::find_batch_from` and `Replacement::length` as a caller makes
 //! them, over the strings of a call in parts of 1, 1, 2, 4 and on, each
 //! searched and then sized, and one `write`. Neither count is split by
 //! the match, as a string's answer depends on its start.
@@ -199,35 +197,34 @@
 //! `count --budget <steps>` gives each call over a batch of 64 strings a
 //! budget of the crate's steps, new for each call and for each of its
 //! passes, the search and its write; without it the calls take no budget.
-//! As Tessera does, a call that runs out is followed by one from the first
-//! string it did not finish; a call of the first match over several
-//! strings that finishes none is followed by one over its first string
-//! alone, as its sizing comes after the batch's searches, but from a
-//! start past the first character, where the first string is searched
-//! and sized alone first; and a string that a whole budget does not
-//! finish alone is given up, as one past its own budget is. Every count
-//! says how many strings were given up and how many calls a batch took;
-//! a count of steps adds the steps and words of the calls in all, which
-//! the budget is charged. The budget is in the tool's unit, a step, where
-//! the setting `tessera.regexp_call_budget` counts thousands of steps: its
-//! default of 125 506 is `--budget 125506000`.
+//! A call that runs out is followed by one from the first string it did
+//! not finish; a call of the first match over several strings that
+//! finishes none is followed by one over its first string alone, as its
+//! sizing comes after the batch's searches, but from a start past the
+//! first character, where the first string is searched and sized alone
+//! first; and a string that a whole budget does not finish alone is given
+//! up, as one past its own budget is. Every count says how many strings
+//! were given up and how many calls a batch took; a count of steps adds
+//! the steps and words of the calls in all, which the budget is charged.
+//! 125 506 000 steps are about half a second of an Apple M5 Pro over the
+//! most cycles a step counted there.
 //!
 //! `count --compile` counts instead the cycles and instructions of
-//! compiling each pattern with the replacement as Tessera compiles them,
+//! compiling each pattern with the replacement as a caller compiles them,
 //! `Regex::with_options` with the groups and `Replacement::new`, or with
 //! `--filter` the pattern alone without its groups, the medians of 21
-//! compilings after one, with no file: the default set, with the pattern
-//! of the family `regexp` of `bench/pg` whose forms take turns, or the
-//! patterns of `--pattern`. Each says what compiling gives: the memory
-//! the compiled pattern holds, by `Regex::memory_usage`, or the crate's
-//! refusal, whose compiling is counted too. With `--classes`, each
-//! pattern's lines come after those of the step's first try before it,
-//! with no class given, which takes a pattern that names no class of the
-//! collation and refuses at once one that does. Run it as the count of
-//! calls, `sudo -n target/release/pg-regex-check count --compile`.
+//! compilings after one, with no file: the default set, with a pattern
+//! whose forms a caller's cache would take in turns, or the patterns of
+//! `--pattern`. Each says what compiling gives: the memory the compiled
+//! pattern holds, by `Regex::memory_usage`, or the crate's refusal, whose
+//! compiling is counted too. With `--classes`, each pattern's lines come
+//! after those of a first try before it, with no class given, which takes
+//! a pattern that names no class of the collation and refuses at once one
+//! that does. Run it as the count of calls, `sudo -n
+//! target/release/pg-regex-check count --compile`.
 //!
 //! `count --copy <bytes>` counts the cycles and instructions of zeroing a
-//! buffer of that many bytes allocated anew, as Tessera zeroes the buffer
+//! buffer of that many bytes allocated anew, as a caller zeroes the buffer
 //! of a write, and of copying as many bytes into it, the medians of five
 //! readings after one, with no file, and gives their times, which hold
 //! the kernel's work on the new pages that the counters leave out: `sudo

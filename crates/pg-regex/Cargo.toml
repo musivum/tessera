@@ -7,7 +7,7 @@ license.workspace = true
 description = "Regular expressions with PostgreSQL's answers: the forms of its advanced syntax whose matches and groups it gives as PostgreSQL does, over batches of strings, without memory taken in a call"
 repository = "https://github.com/musivum/tessera"
 readme = "README.md"
-# A crate meant for use outside Tessera, whose API a spec may name
+# A crate meant for use outside this workspace, whose API a spec may name
 # (CONTRIBUTING.md); it is not published on crates.io for now.
 publish = true
 

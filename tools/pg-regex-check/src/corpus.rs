@@ -1053,14 +1053,14 @@ fn hand_file(client: &mut Client) -> Result<String> {
     Ok(text)
 }
 
-/// The most characters beyond ASCII that Tessera gives the cases of: its
-/// `TESS_REGEX_CASES_MAX` rows but the 128 of ASCII.
+/// The most characters beyond ASCII whose cases the tool gives, a bound
+/// that a caller may set as well: with the 128 of ASCII, 4 128 rows.
 const PAST_ASCII: usize = 4_000;
 
 /// The characters of `pattern` whose cases a compiling without regard to
 /// case may read: its own, and those between the ends of each range, where
-/// the ends are written as themselves. A scan and no parser, as the one of
-/// `kernels/regexp.c`: with the `\` that begins each escape left out, `x-y`
+/// the ends are written as themselves. A scan and no parser, as a caller
+/// may make it: with the `\` that begins each escape left out, `x-y`
 /// with `y` after `x` is a range, wherever it stands. A character it finds
 /// for nothing costs a row, and one it misses, as an end by its code beyond
 /// ASCII, a refusal. As there, the ranges are left out where the characters
