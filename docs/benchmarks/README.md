@@ -7,6 +7,14 @@ of the kernels' benchmarks of
 [`crates/tessera-capi/benches`](../../crates/tessera-capi/benches/README.md),
 with the plans of the cases the README cites, newest first:
 
+- [2027-01-02, a change of the crate's API,
+  `pg-regex-api`](2027-01-02-pg-regex-api/README.md): sixteen cases of
+  the family `regexp`, one or two a path, against their base, cycles and
+  instructions, before and after the repair of an answer cleared for
+  every string, and with the code of both sides aligned; the machine
+  code of the kernels; 0.994 to 1.003 of the base's instructions, and no
+  case over 1 per cent more cycles beyond the control; Apple M5 Pro,
+  PostgreSQL 19.0.
 - [2027-01-02, Tessera on `parquet`
   60.3](2027-01-02-parquet-60-3/README.md): ClickBench's 43 queries over
   the one file of 100 M rows, cycles and instructions, before and after

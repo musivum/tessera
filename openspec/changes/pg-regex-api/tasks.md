@@ -80,14 +80,14 @@ writes the test of a scenario marked `pending` names it there.
 
 ## 3. The outcome
 
-- [ ] 3.1 The measurement plan carried out. Its report is kept as
+- [x] 3.1 The measurement plan carried out. Its report is kept as
       `docs/measuring.md` says if the family `regexp` was counted.
-- [ ] 3.2 What CI runs for the changed parts, beside the crate's checks:
+- [x] 3.2 What CI runs for the changed parts, beside the crate's checks:
       `cargo publish --dry-run --locked -p pg-regex`, the tests of the
       packed crate and its dependencies by the commands of `ci.yml`;
       `make installcheck`; the corpus and `compare` on the last commit;
       the fuzz target for ten minutes; the mutants of the changed lines
-- [ ] 3.3 Reviews by Codex and Fable over the whole branch, their
+- [x] 3.3 Reviews by Codex and Fable over the whole branch, their
       findings fixed; the contract's procedure "A reference apart from
       the engine" followed and reported
 - [ ] 3.4 Maintainer: the outcome approved.

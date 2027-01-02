@@ -1,0 +1,21 @@
+HEAD f7c114885048ce4b81037e3c066561c7aa2c9c6c
+metric cycles
+server PostgreSQL 19.0 on aarch64-apple-darwin25.6.0, compiled by Apple clang version 21.0.0 (clang-2100.4.1.1), 64-bit
+attach no
+pgoptions 
+workers 0
+cases ^regexp_(start|nth|host|q29|g_digits)$
+repetitions 3
+core_format default
+writer default
+preload tessera, tessera_nodes, tessera_kernels, pg_pmu
+scale 1
+shared_buffers 2GB
+status:
+sha256:
+3be88ed5f4d7deec487c338528786be141a7cefa869c9dadd09c8be263e2df53  /Users/darthunix/git/tessera-pg-regex-api/target/pg19/lib/postgresql/tessera.dylib
+1c5f4030008891214a64bd37296799b97284f55aad897b6052e0467de51e1fd2  /Users/darthunix/git/tessera-pg-regex-api/target/pg19/lib/postgresql/tessera_nodes.dylib
+d57635bbfd0a175f5c1a07bfdd13c4c447cd5cf35f7932473101cb0709481a6d  /Users/darthunix/git/tessera-pg-regex-api/target/pg19/lib/postgresql/tessera_kernels.dylib
+692ce6d44c13ab0a9d7321612a22067844b70813daa86681b4261cc1310b2c3b  /Users/darthunix/git/tessera-pg-regex-api/target/pg19/lib/postgresql/tessera_parquet.dylib
+6c768fbf789932f174be49870d8eab8ee721ea96e710d0593237b17ece018549  /Users/darthunix/git/tessera-pg-regex-api/target/pg19/lib/postgresql/libtessera_runtime.a
+eb6861c6610c9bbd087e686a49466f233ea07df6a2ac7d40c33e7704701a843c  /Users/darthunix/git/tessera-pg-regex-api/target/pg19/bin/postgres
