@@ -1,0 +1,27 @@
+# A/B: 3c8381f7b9b27fc79d67bebf0a2829c65536cc0d against 450a04dae122aaf5db217b1139351536011b8faa
+
+PostgreSQL 19 (/Users/darthunix/git/tessera-pg-regex-api/target/pg19/bin/pg_config); instructions counted by pg_pmu; 1 round(s) a side, base and candidate alternating; cases ^regexp_(q29|word|word_absent|host|g_digits|g_path|start|nth|filter_path|match_host|class_digits|turns)$; repetitions 3; workers 0; COPT none; Now drawing from 'AC Power'.
+
+Each ratio is the candidate's count of instructions over the base's; below 1 is less. `min` compares the least count of instructions of any run, `median` the mean of the runs' medians, `control` the medians of mode off, without Tessera, which move with the machine, not with the change. A case is flagged when it moves past 1% by its minimum and by its median beyond the control.
+
+`disk` compares the kB the plan's nodes report written to disk (Disk Usage, which the core's sort and hash join do not print), where either side wrote any, and is flagged past the same threshold where every count of a side wrote the same; with parallel workers it varies and is not judged. A case is counted fairly only where all its counts on both sides ran one plan shape: EXPLAIN ANALYZE counts the rows of a row-wise node one by one and of a batch node batch by batch. A case whose plans differ has no ratio and is marked `plan differs`, and one whose control's plans differ has no control.
+
+## regexp
+
+| case | base, M instructions | candidate, M instructions | min | median | control | |
+|---|---:|---:|---:|---:|---:|---|
+| regexp_class_digits | 295.116 | 297.052 | 1.006 | 1.007 | 1.000 |  |
+| regexp_filter_path | 148.695 | 148.728 | 1.000 | 1.000 | 1.000 |  |
+| regexp_g_digits | 1502.518 | 1514.232 | 1.008 | 1.008 | 1.000 |  |
+| regexp_g_path | 5197.103 | 5238.832 | 1.008 | 1.008 | 1.000 |  |
+| regexp_host | 535.682 | 536.304 | 1.001 | 1.001 | 1.000 |  |
+| regexp_match_host | 969.880 | 969.897 | 1.000 | 1.000 | 1.000 |  |
+| regexp_nth | 859.676 | 858.741 | 0.999 | 0.999 | 1.000 |  |
+| regexp_q29 | 469.434 | 470.025 | 1.001 | 1.001 | 1.000 |  |
+| regexp_start | 537.941 | 538.714 | 1.002 | 1.001 | 1.000 |  |
+| regexp_turns | 116.159 | 116.281 | 1.001 | 1.001 | 1.000 |  |
+| regexp_word | 131.590 | 131.620 | 1.000 | 1.000 | 1.000 |  |
+| regexp_word_absent | 122.879 | 122.894 | 1.000 | 1.000 | 1.000 |  |
+
+Runs: base pg-regexp-9PG237; candidate pg-regexp-xVTvDQ.
+
