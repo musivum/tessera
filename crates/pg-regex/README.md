@@ -104,7 +104,7 @@ to it; the forms the crate takes do not depend on the collation, but
 on the classes given.
 
 ```
-use pg_regex::{Cases, Class, Classes, Options, Regex, RefusalKind, Replacement};
+use pg_regex::{Cases, Class, Classes, Options, RefusalKind, Regex, Replacement};
 
 // The domain of an address, as ClickBench's query 29 takes it.
 let domain = Regex::new(r"^https?://(?:www\.)?([^/]+)/.*$")?;
@@ -131,30 +131,24 @@ Replacement::new("#").replace_every(&digits, b"a1b22c333", 0, &mut scratch, &mut
 })?;
 assert_eq!(replaced, b"a#b#c#");
 
-// Without regard to case, as `~*` reads it under the collation `C`,
-// whose cases are ASCII's: the rows of ASCII hold every character of
-// the pattern.
-let rows: Vec<_> = ('\0'..='\u{7f}')
-    .map(|c| (c, c.to_ascii_lowercase(), c.to_ascii_uppercase()))
-    .collect();
-let cases = Cases::new(&rows).ok_or("rows out of order")?;
-let options = test.case_insensitive(cases);
+// Without regard to case, as `~*` reads it under the collation `C`.
+let options = test.case_insensitive(Cases::c());
 let site = Regex::with_options(r"^HTTPS?://(WWW\.)?([^/]+)/", options)?;
 let found = site.find(b"http://Example.com/", &mut scratch, &mut budget)?;
 assert_eq!(found.and_then(|found| found.get(0)), Some(0..19));
 
-// `\s+` and `\d+` by the spaces and digits of `C`, which a caller reads
-// from its collation; a class not given, as `\w`'s `alnum`, is refused.
-let (spaces, digits) = ([('\t', '\r'), (' ', ' ')], [('0', '9')]);
-let classes = Classes::new()
-    .with(Class::Space, &spaces)
-    .and_then(|classes| classes.with(Class::Digit, &digits))
-    .ok_or("ranges out of order")?;
-let options = Options::new().classes(classes);
+// `\s+` and `\d+` by the classes of `C`.
+let options = Options::new().classes(Classes::c());
 let fields = Regex::with_options(r"^\s*(\d+)\s+(\d+)", options)?;
 let found = fields.find(b" 12\t345", &mut scratch, &mut budget)?.ok_or("no match")?;
 assert_eq!((found.get(1), found.get(2)), (Some(1..3), Some(4..7)));
-assert!(Regex::with_options(r"\w+", options).is_err());
+
+// Of another collation a caller gives the characters it reads there; a
+// class it did not give, as `\w`'s `alnum`, is named by the refusal.
+let digits = [('0', '9'), ('٠', '٩')];
+let given = Classes::new().with(Class::Digit, &digits).ok_or("ranges out of order")?;
+let refusal = Regex::with_options(r"\d+\w+", Options::new().classes(given)).unwrap_err();
+assert_eq!(refusal.kind(), RefusalKind::MissingClass(Class::Alnum));
 
 // The trim, `regexp_replace('  a b\t', '^\s+|\s+$', '', 'g')`: the
 // first search takes the spaces at the start, the second those at the
@@ -167,3 +161,25 @@ Replacement::new("").replace_every(&trim, b"  a b\t", 0, &mut scratch, &mut budg
 assert_eq!(trimmed, b"a b");
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
+
+## What a later version may change
+
+Beside the items the compiler checks, a caller may rely on what each
+item's documentation says, but not on the following, which a later
+version may change without a break of the API.
+
+- **The patterns taken.** A pattern refused today may be taken. One
+  refused still may be refused for another reason, at another place and
+  in other words.
+- **The groups of a match.** Every group of a pattern taken today has a
+  piece in a match. A pattern taken later, as `(a)?`, may have a group
+  that takes no part, and [`Captures::get`] gives none for it.
+- **The steps of a call.** The documentation says what a step and a unit
+  of work are in this version; their number for a pattern and a string
+  may change. What stays: a call does at most its budget and one unit,
+  and a budget of at least the call's steps finishes every string, the
+  strings given up among them. A string past a budget of its own is
+  given up whatever the budget of the call.
+- **The strings given up.** Which strings with a character past ASCII
+  the crate gives up, and which it answers with no match, may change. A
+  string of ASCII alone is never given up for its bytes.

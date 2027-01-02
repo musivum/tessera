@@ -118,7 +118,9 @@ impl Captures {
     }
 
     /// The piece of the match, index 0, or of a group, 1 and on: none for a
-    /// group the pattern does not have.
+    /// group the pattern does not have, or for one that took no part in the
+    /// match. Every group of the patterns this version takes takes part; a
+    /// later version may take others, as `(a)?`.
     #[must_use]
     pub fn get(&self, index: usize) -> Option<Range<usize>> {
         if index >= usize::from(self.len) {
@@ -148,7 +150,7 @@ pub enum CallError {
     BufferTooSmall,
     /// The call's budget of steps ran out before it finished a string. The
     /// work done on that string is lost: a call over it again takes it from
-    /// its start, and finishes it only under a budget of at least its own
+    /// its start, and finishes it where the budget is at least its own
     /// steps (see "The budget of a call" at
     /// [`Regex::find_batch`](crate::Regex::find_batch)).
     BudgetSpent,
