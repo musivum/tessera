@@ -329,15 +329,9 @@ pub(crate) fn parse(pattern: &str) -> Result<Parsed, Refusal> {
     parse_with(pattern, Options::new())
 }
 
-/// Parses `pattern` with every `(` read as `(?:`, as PostgreSQL compiles
-/// a pattern whose caller asks for no group, or refuses it with the first
-/// reason met.
-pub(crate) fn parse_without_groups(pattern: &str) -> Result<Parsed, Refusal> {
-    parse_with(pattern, Options::new().without_groups(true))
-}
-
-/// Parses `pattern` read as `options` say: without its groups as
-/// [`parse_without_groups`] reads it, without regard to case folded by
+/// Parses `pattern` read as `options` say: without its groups with every
+/// `(` read as `(?:`, as PostgreSQL compiles a pattern whose caller asks
+/// for no group, without regard to case folded by
 /// the cases they give, as PostgreSQL's `allcases` and `range` fold a
 /// pattern compiled with `REG_ICASE`, and its classes by the characters
 /// they give. Refuses it with the first reason met, the measure of a

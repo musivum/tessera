@@ -7,7 +7,7 @@
 //! concatenation. It is slow, and needs memory for its tables; it is not
 //! part of the crate's API.
 
-use crate::parse::{Constraint, Node, Parsed, join, parse, parse_with, parse_without_groups};
+use crate::parse::{Constraint, Node, Parsed, join, parse, parse_with};
 use crate::{Options, Refusal};
 
 /// The most characters [`folded`] gives: the 128 of ASCII and 4 000 more,
@@ -400,12 +400,6 @@ impl Model {
         Ok(Model::of(parse(pattern)?))
     }
 
-    /// The model of a pattern the crate takes for a test of a match, its
-    /// groups read as groups that do not capture, or the crate's refusal.
-    pub fn new_without_groups(pattern: &str) -> Result<Model, Refusal> {
-        Ok(Model::of(parse_without_groups(pattern)?))
-    }
-
     /// The model of a pattern the crate takes read as `options` say, or
     /// the crate's refusal.
     pub fn with_options(pattern: &str, options: Options<'_>) -> Result<Model, Refusal> {
@@ -610,7 +604,8 @@ mod tests {
     #[test]
     fn a_test_of_a_match() {
         let tested = |pattern: &str| {
-            let model = Model::new_without_groups(pattern).expect("a pattern of the forms");
+            let model = Model::with_options(pattern, Options::new().without_groups(true))
+                .expect("a pattern of the forms");
             assert_eq!(model.groups(), 0, "{pattern:?}");
             model
         };
@@ -724,7 +719,8 @@ mod tests {
                 }
                 ["test", pattern, text, expected] => {
                     let (pattern, text) = (unescape(pattern), unescape(text));
-                    let model = Model::new_without_groups(&pattern).expect("a form of a test");
+                    let model = Model::with_options(&pattern, Options::new().without_groups(true))
+                        .expect("a form of a test");
                     let found = answer(model.find(&text).as_deref());
                     assert_eq!(found, *expected, "{pattern:?} on {text:?}");
                 }

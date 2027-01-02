@@ -41,7 +41,7 @@ writes the test of a scenario marked `pending` names it there.
       `with_options` in the documentation. Check: the crate's checks; a
       new test of the scenario "A fact not given"; `cargo run --release
       --locked -p pg-regex-check -- compare`
-- [ ] 2.2 `Regex::new_without_groups` leaves, its documentation goes to
+- [x] 2.2 `Regex::new_without_groups` leaves, its documentation goes to
       `Options::without_groups`, and `Classes::with_alnum_over_ascii`
       takes the place of `with_ascii`; the model and the tests parse by
       options. In `tessera-capi`, `regex.rs` and `tests/text.rs`. Check:

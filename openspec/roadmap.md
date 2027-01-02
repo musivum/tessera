@@ -702,12 +702,11 @@ The quantifiers that prefer the shortest: `*?`, `+?`, `??`, `{m}?`,
 A quantified group that captures, and `|` over a group that captures,
 in the values of `regexp_replace`, `regexp_match` and `substring`.
 
-- **What:** `Regex::new` takes a group that captures under a
-  quantifier, as `([0-9]{1,3}\.){3}[0-9]{1,3}` or `(ab)+`, and a `|`
-  over branches that hold such groups, as `(a)|(b)` or
-  `(?:([0-9]+)px|([0-9]+)em)`. Filters take them already, as
-  `Regex::new_without_groups` reads every group as one that does not
-  capture.
+- **What:** `Regex::new` takes a group that captures under a quantifier,
+  as `([0-9]{1,3}\.){3}[0-9]{1,3}` or `(ab)+`, and a `|` over branches
+  that hold such groups, as `(a)|(b)` or `(?:([0-9]+)px|([0-9]+)em)`.
+  Filters take them already, as `Options::without_groups` has every
+  group read as one that does not capture.
 - **Why:** Asked by the maintainer on 2026-12-03 with
   `regexp-class-escapes`: a part of an address or of a list taken by
   `substring` or `regexp_match`.
@@ -853,23 +852,22 @@ in batches.
   characters, with the step past an empty match and the budgets of a
   string, and `Regex::find_batch_from` for the first match of a batch
   from a start; and in `tessera-capi` the `N`th match of each string of
-  a word, `tess_text_regexp_find_from`, its answers kept in the
-  compiled value's room. The crate's corpus holds PostgreSQL's matches
-  from every start, asked of `regexp_instr`. `regexp_instr` takes seven
-  arguments, and the compiler of expressions takes six (`MAX_ARGS` in
+  a word, `tess_text_regexp_find_from`, its answers kept in the compiled
+  value's room. The crate's corpus holds PostgreSQL's matches from every
+  start, asked of `regexp_instr`. `regexp_instr` takes seven arguments,
+  and the compiler of expressions takes six (`MAX_ARGS` in
   `runtime/expr.c`), as do the rows of the core of `kernels/regexp.c`
   (`REGEXP_CORE_ARGS`): the change raises both, which the forecast of
-  regexp-functions names. The core compiles the
-  pattern without its groups for `regexp_count`, for `regexp_instr`
-  and `regexp_substr` without a subexpression, and for the two splits,
-  as `Regex::new_without_groups` reads it. The contract's forecast of
+  regexp-functions names. The core compiles the pattern without its
+  groups for `regexp_count`, for `regexp_instr` and `regexp_substr`
+  without a subexpression, and for the two splits, as
+  `Options::without_groups` reads it. The contract's forecast of
   pg-regex names such functions, and a call the crate lacks changes its
   API after the diagnosis of `pg-regex-boundary`, as for
-  `pg-regex-test-call`. `regexp_matches` and
-  `regexp_split_to_table` return sets of rows, which the core's
-  ProjectSet makes above Tessera's nodes; no batch function of Tessera
-  returns a set, so these two need a way of their own or stay with the
-  core.
+  `pg-regex-test-call`. `regexp_matches` and `regexp_split_to_table`
+  return sets of rows, which the core's ProjectSet makes above Tessera's
+  nodes; no batch function of Tessera returns a set, so these two need a
+  way of their own or stay with the core.
 - **Depends on:** nothing.
 - **Capabilities:** pg-regex, regexp-functions
 - **Size:** an OpenSpec change.
@@ -5341,12 +5339,12 @@ becomes an entry, joins one, or is dropped.
   (`regexp-replace-forms`). The core compiles the pattern of
   `regexp_replace` without its groups where the replacement names none,
   so it takes `(ab)+` in `regexp_replace(s, '(ab)+', '', 'g')`, which
-  `Regex::new` refuses and the core's function then computes. Taking
-  it changes the forms every `regexp_replace` takes, `g` or not, and
-  the cache's use of a replacement. The maintainer placed it here on
+  `Regex::new` refuses and the core's function then computes. Taking it
+  changes the forms every `regexp_replace` takes, `g` or not, and the
+  cache's use of a replacement. The maintainer placed it here on
   2026-12-03. Suggested: compile such a pattern with
-  `Regex::new_without_groups` for a replacement that names no group,
-  once a case shows it, with the corpus's answers of such replacements.
+  `Options::without_groups` for a replacement that names no group, once
+  a case shows it, with the corpus's answers of such replacements.
 - **The rows of the core through the step's own call frame, accepted**
   (`regexp-match-batch`). The rows the core's function computes inside
   a step of a regular expression go through a call frame of the step's
@@ -5373,8 +5371,8 @@ becomes an entry, joins one, or is dropped.
   `regexp_match_no_flags` leaves some eight times the string a row.
   The maintainer may still place it.
 - **A filter's pattern refused without its groups near a limit**
-  (`regexp-match-batch`). `Regex::new_without_groups` may refuse for its
-  bound of memory a pattern that `Regex::new` takes, as
+  (`regexp-match-batch`). With `Options::without_groups` the crate may
+  refuse, for its bound of memory, a pattern that `Regex::new` takes, as
   `^(.*)a(?:a|b){20}$`, whose automaton of the whole pattern is far
   larger than the sides of its first division. A filter with such a
   pattern stays with the core's function, though the crate could answer

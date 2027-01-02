@@ -298,10 +298,10 @@ pub struct Calls<'a> {
     /// with no class given without them.
     pub classes: Option<(&'a str, Classes<'a>)>,
     /// The same classes but `alnum` over ASCII alone, by
-    /// `Classes::with_ascii`, as a caller may give it for a bound of a
-    /// word outside the C character type, by which a pattern whose bounds
-    /// alone read `alnum` is compiled; none where the classes' `alnum`
-    /// holds no character past ASCII, as under the C character type.
+    /// `Classes::with_alnum_over_ascii`, as a caller may give it for a
+    /// bound of a word outside the C character type, by which a pattern
+    /// whose bounds alone read `alnum` is compiled; none where the classes'
+    /// `alnum` holds no character past ASCII, as under the C character type.
     pub ascii: Option<Classes<'a>>,
 }
 
@@ -1994,9 +1994,7 @@ mod tests {
         let c = Classes::new()
             .with(pg_regex::Class::Alnum, &letters)
             .unwrap();
-        let ascii = Classes::new()
-            .with_ascii(pg_regex::Class::Alnum, &alnum)
-            .unwrap();
+        let ascii = Classes::new().with_alnum_over_ascii(&alnum).unwrap();
         let mut scratch = vec![0; Regex::scratch_words(16)];
         let hay = "é photo".as_bytes();
         for filter in [false, true] {

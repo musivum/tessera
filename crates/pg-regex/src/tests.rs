@@ -11,9 +11,9 @@ use regex_syntax::utf8::Utf8Sequences;
 use crate::automata::{MEMORY, NOTES, Way, hir, nfa, shrunk};
 use crate::parse::{
     Constraint, MAX_CHARS, MAX_MEASURE, MAX_RANGES, MAX_SIZE, Node, PAST_MEASURE, Parsed, parse,
-    parse_unmeasured, parse_with, parse_without_groups,
+    parse_unmeasured, parse_with,
 };
-use crate::properties::{ascii, c_classes, given, rows, simple, turkish};
+use crate::properties::{ascii, c_classes, given, rows, simple, turkish, without_groups};
 use crate::tree::{Tree, tree};
 use crate::{
     CallError, Captures, Cases, Class, Classes, Options, Refusal, RefusalKind, Regex, Replacement,
@@ -39,7 +39,7 @@ fn refused_with(pattern: &str, options: Options<'_>) -> Refusal {
 }
 
 fn refused_without_groups(pattern: &str) -> Refusal {
-    match Regex::new_without_groups(pattern) {
+    match without_groups(pattern) {
         Ok(_) => panic!("{pattern:?} was taken without groups"),
         Err(refusal) => refusal,
     }
@@ -221,7 +221,7 @@ fn forms_taken_without_groups() {
         "(^)+x",
         forty.as_str(),
     ]) {
-        match Regex::new_without_groups(pattern) {
+        match without_groups(pattern) {
             Ok(regex) => assert_eq!(regex.groups(), 0, "{pattern:?}"),
             Err(refusal) => panic!("{pattern:?} refused: {refusal}"),
         }
@@ -500,7 +500,7 @@ fn nodes() {
         }
     );
     // Without groups, `(` is read as `(?:`, and no group is counted.
-    let parsed = parse_without_groups("^(a)(?:b)(c|d)*$").unwrap();
+    let parsed = parse_with("^(a)(?:b)(c|d)*$", Options::new().without_groups(true)).unwrap();
     assert_eq!(parsed.node, parse("^(?:a)(?:b)(?:c|d)*$").unwrap().node);
     assert_eq!((parsed.groups, parsed.start, parsed.end), (0, true, true));
 }
@@ -668,7 +668,7 @@ fn limits() {
 #[test]
 fn limits_without_groups() {
     let long = "a".repeat(MAX_CHARS);
-    assert!(Regex::new_without_groups(&long).is_ok());
+    assert!(without_groups(&long).is_ok());
     assert_eq!(
         verdict(refused_without_groups(&format!("{long}a"))),
         (RefusalKind::Limit, 1_000, "more than 1 000 characters")
@@ -676,17 +676,14 @@ fn limits_without_groups() {
     // The characters as written: `(a)` counts three, though read as
     // `(?:a)`.
     let groups = format!("{}a", "(a)".repeat(333));
-    assert!(Regex::new_without_groups(&groups).is_ok());
+    assert!(without_groups(&groups).is_ok());
     assert_eq!(
         verdict(refused_without_groups(&format!("{groups}a"))),
         (RefusalKind::Limit, 1_000, "more than 1 000 characters")
     );
     // Groups are parentheses still, nested no more than 16 deep.
     let nested = format!("{}a{}", "(".repeat(16), ")".repeat(16));
-    assert_eq!(
-        Regex::new_without_groups(&nested).map(|regex| regex.groups()),
-        Ok(0)
-    );
+    assert_eq!(without_groups(&nested).map(|regex| regex.groups()), Ok(0));
     let deeper = format!("{}a{}", "(".repeat(17), ")".repeat(17));
     assert_eq!(
         verdict(refused_without_groups(&deeper)),
@@ -696,13 +693,13 @@ fn limits_without_groups() {
     for many in ["(a)".repeat(33), format!("{}(?:b|(c))", "(a)".repeat(32))] {
         assert!(Regex::new(&many).is_err());
         assert_eq!(
-            Regex::new_without_groups(&many).map(|regex| regex.groups()),
+            without_groups(&many).map(|regex| regex.groups()),
             Ok(0),
             "{many:?}"
         );
     }
     // The size of a quantified group, as of one that does not capture.
-    assert!(Regex::new_without_groups("^(a{100}){100}").is_ok());
+    assert!(without_groups("^(a{100}){100}").is_ok());
     for past in ["(a{100}){100}a", "(a{100}){100}|b", "(ab{100}){100}"] {
         assert_eq!(
             verdict(refused_without_groups(past)),
@@ -720,13 +717,13 @@ fn limits_without_groups() {
             "{past:?}"
         );
     }
-    assert!(Regex::new_without_groups("(a|b)*a(a|b){10}").is_ok());
+    assert!(without_groups("(a|b)*a(a|b){10}").is_ok());
     // Two automata at most, each with a larger share of the building:
     // 22 groups of `(.+.)` joined by `/`, which `Regex::new` refuses, are
     // taken.
     let joined = vec!["(.+.)"; 22].join("/");
     assert_eq!(verdict(refused(&joined)).2, PAST_MEMORY);
-    assert!(Regex::new_without_groups(&joined).is_ok());
+    assert!(without_groups(&joined).is_ok());
     // With both anchors, the automaton of the whole pattern checks the
     // match, where `Regex::new` checks it by the sides of the first
     // concatenation: past the bound of memory here, taken there.
@@ -854,10 +851,7 @@ fn quantified_constraints() {
         verdict(refused("(^)+x")),
         (RefusalKind::Form, 3, "a quantified group that captures")
     );
-    assert_eq!(
-        Regex::new_without_groups("(^)+x").map(|regex| regex.groups()),
-        Ok(0)
-    );
+    assert_eq!(without_groups("(^)+x").map(|regex| regex.groups()), Ok(0));
     for (pattern, place) in [("^*", 1), ("x$?", 2), (r"\Z{0}", 2), ("(?:a|^+)", 6)] {
         for refusal in [refused(pattern), refused_without_groups(pattern)] {
             assert_eq!(
@@ -987,7 +981,7 @@ fn bounds_refused_and_taken() {
         }
         let letters = [('0', '9'), ('A', 'Z'), ('a', 'z')];
         let over_ascii = |ranges: &[(char, char)]| {
-            let classes = Classes::new().with_ascii(Class::Alnum, ranges);
+            let classes = Classes::new().with_alnum_over_ascii(ranges);
             Regex::with_options(pattern, Options::new().classes(classes.expect("ASCII")))
         };
         let regex = over_ascii(&letters).expect("taken");
@@ -1097,7 +1091,7 @@ fn strings_given_up_past_ascii() {
     let c = c_classes();
     let alnum = [('0', '9'), ('A', 'Z'), ('a', 'z')];
     let over_ascii = Classes::new()
-        .with_ascii(Class::Alnum, &alnum)
+        .with_alnum_over_ascii(&alnum)
         .expect("within ASCII");
     let wide_classes = [given_of(&unicode), over_ascii];
     let haystacks = [
@@ -1279,7 +1273,7 @@ fn bounds_by_an_alnum_over_ascii() {
     let c = c_classes();
     let alnum = [('0', '9'), ('A', 'Z'), ('a', 'z')];
     let over_ascii = given(&c)
-        .with_ascii(Class::Alnum, &alnum)
+        .with_alnum_over_ascii(&alnum)
         .expect("within ASCII");
     let ascii = [
         "a photo",
@@ -1654,7 +1648,11 @@ fn trees() {
     // Without groups, a pattern is one plain part, which no division
     // walks.
     assert_eq!(
-        tree(&parse_without_groups("x(a)(b|c)*y").unwrap().node),
+        tree(
+            &parse_with("x(a)(b|c)*y", Options::new().without_groups(true))
+                .unwrap()
+                .node
+        ),
         plain("x(?:a)(?:b|c)*y")
     );
 }
@@ -2034,7 +2032,7 @@ fn a_fact_not_given() {
     let c = c_classes();
     let whole = Options::new().classes(given(&c));
     let letters = [('0', '9'), ('A', 'Z'), ('a', 'z')];
-    let over_ascii = Classes::new().with_ascii(Class::Alnum, &letters);
+    let over_ascii = Classes::new().with_alnum_over_ascii(&letters);
     let over_ascii = Options::new().classes(over_ascii.expect("ASCII"));
     let none = Options::new();
     let folds = Cases::new(&more).expect("ascending");
@@ -2132,7 +2130,7 @@ fn limits_without_regard_to_case() {
             );
             assert_eq!(
                 outcome(folded(pattern, case, true)),
-                outcome(Regex::new_without_groups(pattern)),
+                outcome(without_groups(pattern)),
                 "{pattern:?}"
             );
         }
@@ -2203,7 +2201,7 @@ fn classes_ascending_and_apart() {
     assert_eq!(classes.of(Class::Alnum), None);
     let ascii = |ranges: &[(char, char)]| {
         Classes::new()
-            .with_ascii(Class::Alnum, ranges)
+            .with_alnum_over_ascii(ranges)
             .is_some_and(|classes| classes.over_ascii(Class::Alnum))
     };
     assert!(ascii(&[]));
@@ -2215,18 +2213,19 @@ fn classes_ascending_and_apart() {
     // Over ASCII alone, then whole, and the mirror; the others whole.
     let alnum = [('0', '9'), ('A', 'Z'), ('a', 'z')];
     let whole = Classes::new()
-        .with_ascii(Class::Alnum, &alnum)
+        .with_alnum_over_ascii(&alnum)
         .and_then(|classes| classes.with(Class::Alnum, &alnum))
         .and_then(|classes| classes.with(Class::Digit, &digits))
         .expect("ascending and apart");
     assert!(!whole.over_ascii(Class::Alnum) && !whole.over_ascii(Class::Digit));
     assert!(Regex::with_options(r"\w", Options::new().classes(whole)).is_ok());
-    let over_ascii = whole
-        .with_ascii(Class::Alnum, &alnum)
-        .expect("within ASCII");
+    let over_ascii = whole.with_alnum_over_ascii(&alnum).expect("within ASCII");
     assert!(over_ascii.over_ascii(Class::Alnum) && !over_ascii.over_ascii(Class::Digit));
     assert!(Regex::with_options(r"\w", Options::new().classes(over_ascii)).is_err());
     assert!(Regex::with_options(r"\d", Options::new().classes(over_ascii)).is_ok());
+    // Another class given after leaves `alnum` over ASCII alone.
+    let digits_after = over_ascii.with(Class::Digit, &digits).expect("apart");
+    assert!(digits_after.over_ascii(Class::Alnum));
 }
 
 /// `\d`, `\s` and `\w` alone are their classes, `\w` with `_`, and `\D`,
@@ -2383,7 +2382,7 @@ fn class_names() {
 }
 
 /// `ascii`, `blank`, `cntrl` and `xdigit` are PostgreSQL's whatever the
-/// collation: `Regex::new` and `Regex::new_without_groups` take them, and
+/// collation: `Regex::new` takes them, with and without the groups, and
 /// every reading reads them alike, with classes or none and without
 /// regard to case, not folded; a class of the collation, `\d` or
 /// `[[:alpha:]]`, they refuse.
@@ -2395,7 +2394,10 @@ fn the_fixed_classes() {
     for name in ["ascii", "blank", "cntrl", "xdigit"] {
         let pattern = format!("[[:{name}:]]+");
         let plain = parse(&pattern).expect("taken");
-        assert_eq!(parse_without_groups(&pattern), Ok(plain.clone()));
+        assert_eq!(
+            parse_with(&pattern, Options::new().without_groups(true)),
+            Ok(plain.clone())
+        );
         for options in [
             Options::new().classes(given(&c)),
             Options::new().case_insensitive(cases),
@@ -2406,7 +2408,7 @@ fn the_fixed_classes() {
     }
     let blank = Regex::new("[[:blank:]]+").expect("taken");
     assert_eq!(found_in(&blank, "a \t\nb").0, Some(1..3));
-    let digits = Regex::new_without_groups("[[:xdigit:]]{2}").expect("taken");
+    let digits = without_groups("[[:xdigit:]]{2}").expect("taken");
     assert_eq!(found_in(&digits, "xyF0").0, Some(2..4));
     let cntrl = Regex::new("[[:cntrl:]]").expect("taken");
     assert_eq!(found_in(&cntrl, "a\u{85}").0, Some(1..3));
@@ -2414,7 +2416,7 @@ fn the_fixed_classes() {
     let ascii = Regex::new("[^[:ascii:]]").expect("taken");
     assert_eq!(found_in(&ascii, "a\u{7f}é").0, Some(2..4));
     for (pattern, place) in [(r"\d", 0), ("[[:alpha:]]", 1)] {
-        for compiled in [Regex::new(pattern), Regex::new_without_groups(pattern)] {
+        for compiled in [Regex::new(pattern), without_groups(pattern)] {
             let refusal = compiled.expect_err("refused");
             assert_eq!(
                 verdict(refusal),
@@ -2611,7 +2613,7 @@ fn refusals_with_classes() {
     // with regard to case and without it; read by a bound, taken.
     let alnum = [('0', '9'), ('A', 'Z'), ('a', 'z')];
     let over_ascii = given(&c)
-        .with_ascii(Class::Alnum, &alnum)
+        .with_alnum_over_ascii(&alnum)
         .expect("within ASCII");
     let rows = rows("", ascii);
     let plain = Options::new().classes(over_ascii);

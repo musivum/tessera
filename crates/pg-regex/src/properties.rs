@@ -639,6 +639,11 @@ fn every_as_the_model(
     Ok(())
 }
 
+/// `pattern` compiled for a test of a match, without its groups.
+pub(crate) fn without_groups(pattern: &str) -> Result<Regex, crate::Refusal> {
+    Regex::with_options(pattern, Options::new().without_groups(true))
+}
+
 /// The pattern compiled by `compile`, or none when it is past a limit,
 /// rare at these sizes; a refusal of form fails, as the generators make
 /// only patterns of the forms.
@@ -704,11 +709,12 @@ proptest! {
         texts in prop::collection::vec(any_text(), 1..4),
         replacement in replacement(),
     ) {
-        let Some(regex) = compiled(&pattern, Regex::new_without_groups)? else {
+        let Some(regex) = compiled(&pattern, without_groups)? else {
             return Ok(());
         };
         prop_assert_eq!(regex.groups(), 0, "{:?}", pattern);
-        let model = Model::new_without_groups(&pattern).expect("the model takes what the crate takes");
+        let model = Model::with_options(&pattern, Options::new().without_groups(true))
+            .expect("the model takes what the crate takes");
         let replacing = crate::Replacement::new(&replacement);
         for text in &texts {
             let found = model.find(text);
@@ -892,10 +898,11 @@ proptest! {
         texts in prop::collection::vec((any_text(), any::<usize>()), 1..4),
         replacement in replacement(),
     ) {
-        let Some(regex) = compiled(&pattern, Regex::new_without_groups)? else {
+        let Some(regex) = compiled(&pattern, without_groups)? else {
             return Ok(());
         };
-        let model = Model::new_without_groups(&pattern).expect("the model takes what the crate takes");
+        let model = Model::with_options(&pattern, Options::new().without_groups(true))
+            .expect("the model takes what the crate takes");
         every_as_the_model(&[regex], &model, &pattern, &texts, &replacement)?;
     }
 
@@ -1081,10 +1088,11 @@ proptest! {
         start in any::<usize>(),
         cuts in prop::collection::vec(any::<u64>(), 4),
     ) {
-        let Some(regex) = compiled(&pattern, Regex::new_without_groups)? else {
+        let Some(regex) = compiled(&pattern, without_groups)? else {
             return Ok(());
         };
-        let model = Model::new_without_groups(&pattern).expect("the model takes what the crate takes");
+        let model = Model::with_options(&pattern, Options::new().without_groups(true))
+            .expect("the model takes what the crate takes");
         let most = drawn.iter().map(|text| text.chars().count()).max().unwrap_or(0);
         let start = start % (most + 3);
         first_from_as_the_model(&[regex], &model, &pattern, &drawn, start, &cuts)?;
@@ -1422,7 +1430,7 @@ proptest! {
     ) {
         let classes = c_classes();
         let over_ascii = given(&classes)
-            .with_ascii(Class::Alnum, &classes[0].1)
+            .with_alnum_over_ascii(&classes[0].1)
             .expect("within ASCII");
         let rows = case.map(|case| rows(&pattern, case)).unwrap_or_default();
         let mut options = Options::new().without_groups(without_groups).classes(over_ascii);
