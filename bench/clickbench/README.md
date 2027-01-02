@@ -304,14 +304,12 @@ threads. `--queries` names some of the seven.
 
 The count goes by steps. Each keeps every reading in `readers.json` of a
 directory of its own under `target/bench-runs/`, with what it printed in
-`readers.txt`, and takes the directory of the step before it:
+`readers.txt`; the last two take the directory of the pilot:
 
 ```sh
 cargo clickbench readers --file hits.parquet --pilot
 cargo clickbench readers --file hits.parquet --finalists <the pilot>
 cargo clickbench readers --file hits.parquet --mixed <the pilot>
-cargo clickbench readers --file hits.parquet --count <the finalists>
-cargo clickbench readers --verdict <a round> <another round>
 ```
 
 - `--pilot` takes 24 groups of the file. It chooses for each query the
@@ -319,32 +317,21 @@ cargo clickbench readers --verdict <a round> <another round>
   kind of the crate's side: the plain reader, the push decoder and the
   recipe.
 - `--finalists` compares those four with the reference over the whole
-  file, counts them there in three processes a query, and freezes the
-  best of the crate's side. It prints
-  C/A of each query and the gate: with a geometric mean of 1 or more
-  over Q22, Q23 and Q24 the full count is not worth a run.
+  file, counts them there in three processes a query, and names the best
+  of the crate's side. It prints C/A, the cycles of Tessera's reader
+  decompressing by `snap` over those of the crate's best, for each query
+  and as the geometric mean over Q22, Q23 and Q24.
 - `--mixed` counts what the decoder of Snappy gives the recipe. It
   compares with the reference, and counts over the whole file in three
   processes a query, Tessera's reader with its own decoder, B; the
   recipe; and the recipe over the pages of Tessera's reader, D. It prints
   the ratios of each query, their means, and the peak of memory of each
   side alone.
-- `--count` is a round: twelve processes a query, two in each order of
-  the three sides, and then each side alone for its peak of memory. A is
-  the crate's reader, B Tessera's with its own decoder, and C Tessera's
-  with `snap`. C/A is judged, as only the reader differs in it.
-- `--verdict` prints one round or two, and of two the verdict: "yes"
-  where the upper end of C/A is at most 0.90 for the mean over Q22, Q23
-  and Q24 and at most 1.05 for each query, in both rounds; "no" where
-  the lower end is above one of them in both; else undecided. Where Q3,
-  which has no clause, is more than 3 per cent from 1, nothing is judged.
 
 A process reads its query once by each side to warm up, then once by
 each in turn. The measure is the cycles of the process, in the program
 and in the kernel, which macOS gives without root; other systems are
-refused. The intervals come of 10,000 draws of a round's processes with
-repetition, from the 251st to the 9,750th. The machine has to be idle,
-as for every count.
+refused. The machine has to be idle, as for every count.
 
 ## A run's directory
 

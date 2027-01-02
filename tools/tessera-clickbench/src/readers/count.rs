@@ -229,36 +229,6 @@ pub fn median(values: impl IntoIterator<Item = f64>) -> f64 {
     }
 }
 
-/// The three sides of the count: Apache's reader, Tessera's with its own
-/// decoder, and Tessera's with `snap`; and the recipe over Tessera's pages,
-/// which the count does not take.
-pub const A: usize = 0;
-pub const B: usize = 1;
-pub const C: usize = 2;
-pub const D: usize = 3;
-pub const LETTERS: [char; 4] = ['A', 'B', 'C', 'D'];
-
-impl Side {
-    pub fn letter(&self) -> usize {
-        match self {
-            Side::Apache(_) => A,
-            Side::Mixed(_) => D,
-            Side::Ours { snap: false, .. } => B,
-            Side::Ours { snap: true, .. } => C,
-        }
-    }
-}
-
-impl Process {
-    /// The median of a count over the readings of the side `letter`.
-    pub fn of(&self, letter: usize, count: impl Fn(&Reading) -> f64) -> Result<f64> {
-        let side = self.sides.iter().position(|side| side.letter() == letter);
-        let side = side
-            .with_context(|| format!("Q{}: a process without {}", self.query, LETTERS[letter]))?;
-        Ok(median(self.readings[side].iter().map(count)))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

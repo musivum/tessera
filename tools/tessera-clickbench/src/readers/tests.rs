@@ -272,53 +272,6 @@ fn a_digest_tells_a_row_a_null_and_a_place_apart() {
     }
 }
 
-/// A process that counted each side at these cycles.
-fn counted(sides: Vec<count::Side>, cycles: &[u64]) -> count::Process {
-    let reading = |cycles: &u64| count::Reading {
-        cycles: *cycles,
-        instructions: 1,
-        seconds: 1.0,
-        kernel: 0.0,
-        disk: 0,
-        rows: 1,
-        batches: 1,
-    };
-    count::Process {
-        query: 22,
-        readings: cycles.iter().map(|cycles| vec![reading(cycles)]).collect(),
-        sides,
-        peak: 0,
-    }
-}
-
-#[test]
-fn the_ratio_of_a_process_is_of_its_sides_whatever_their_order() {
-    let way = count::Side::Apache(apache::ways(&["URL"]).remove(0));
-    let ours = |snap| count::Side::Ours {
-        snap,
-        order: vec!["URL".into()],
-    };
-    let sides = [way, ours(false), ours(true)];
-    let cycles = [100, 50, 80];
-    let processes: Vec<count::Process> = verdict::ORDERS
-        .iter()
-        .chain(&verdict::ORDERS)
-        .map(|order| {
-            let cycles: Vec<u64> = order.iter().map(|side| cycles[*side]).collect();
-            counted(
-                order.iter().map(|side| sides[*side].clone()).collect(),
-                &cycles,
-            )
-        })
-        .collect();
-    let value = |over| {
-        let of = |reading: &count::Reading| reading.cycles as f64;
-        let ratios = verdict::ratios(&processes, over, count::A, of).unwrap();
-        verdict::judge(&ratios).unwrap().queries[0].1.value
-    };
-    assert_eq!((value(count::C), value(count::B)), (0.8, 0.5));
-}
-
 #[test]
 fn the_sample_of_a_small_file_is_the_whole_of_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -327,18 +280,10 @@ fn the_sample_of_a_small_file_is_the_whole_of_it() {
 }
 
 #[test]
-fn the_gate_takes_the_mean_over_the_queries_that_decide() {
-    let of = |ratios: [f64; 3]| {
-        let queries = verdict::GAINS.iter().zip(ratios);
-        pilot::gate(
-            &queries
-                .map(|(q, r)| (*q, vec![r - 0.1, r, r + 0.5]))
-                .collect::<Vec<_>>(),
-        )
-    };
-    assert!(of([1.2, 0.9, 0.9]).is_some_and(|(_, passed)| passed));
-    assert!(of([1.2, 1.0, 0.9]).is_some_and(|(_, passed)| !passed));
-    assert_eq!(pilot::gate(&[(22, vec![0.5])]), None);
+fn the_mean_is_of_the_medians_of_the_queries_asked() {
+    let of = [(22, vec![9.0, 2.0, 1.0]), (23, vec![8.0]), (3, vec![100.0])];
+    assert_eq!(pilot::mean(&of, &[22, 23]), Some(4.0));
+    assert_eq!(pilot::mean(&of, &pilot::GAINS), None);
 }
 
 #[test]

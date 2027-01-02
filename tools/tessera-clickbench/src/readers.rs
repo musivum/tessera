@@ -16,9 +16,8 @@ mod recipe;
 mod reference;
 mod run;
 mod usage;
-mod verdict;
 
-pub use run::{count, finalists, mixed, pilot, report, work};
+pub use run::{finalists, mixed, pilot, work};
 
 use std::collections::hash_map::DefaultHasher;
 use std::hash::Hasher;

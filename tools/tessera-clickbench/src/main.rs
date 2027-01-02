@@ -75,8 +75,8 @@ enum Command {
 #[derive(Debug, Clone, Args)]
 struct ReadersArgs {
     /// The Parquet file.
-    #[arg(long, value_name = "PATH", required_unless_present = "verdict")]
-    file: Option<PathBuf>,
+    #[arg(long, value_name = "PATH")]
+    file: PathBuf,
     /// The queries compared, as 22 or 22-24,28; by default every one.
     #[arg(long, default_value = "all", value_parser = Selection::parse)]
     queries: Selection,
@@ -98,7 +98,7 @@ struct ReadersStep {
     #[arg(long)]
     pilot: bool,
     /// Count what the pilot in this directory chose over the whole file,
-    /// three processes a query, and freeze the best way.
+    /// three processes a query, and name the crate's best way.
     #[arg(long, value_name = "PILOT")]
     finalists: Option<PathBuf>,
     /// Count over the whole file, by what the pilot in this directory chose,
@@ -106,13 +106,6 @@ struct ReadersStep {
     /// recipe and Tessera's reader with its own decoder.
     #[arg(long, value_name = "PILOT")]
     mixed: Option<PathBuf>,
-    /// Count a round with the ways frozen in this directory: twelve
-    /// processes a query, each in one of the six orders of the sides.
-    #[arg(long, value_name = "FINALISTS")]
-    count: Option<PathBuf>,
-    /// Print the rounds in these directories, and of two the verdict.
-    #[arg(long, value_name = "ROUND", num_args = 1..=2)]
-    verdict: Vec<PathBuf>,
     /// Do the job of one process, read from the standard input.
     #[arg(long, hide = true)]
     one: bool,
@@ -882,9 +875,7 @@ fn main() -> Result<()> {
             print!("{}", decoders::table(&columns, &rows));
         }
         Command::Readers(args) => {
-            let Some(file) = &args.file else {
-                return readers::report(&args.step.verdict);
-            };
+            let file = &args.file;
             let queries = readers::chosen(&args.queries)?;
             let (root, runs, step) = (root(), runs_dir(), args.step);
             if step.one {
@@ -897,10 +888,6 @@ fn main() -> Result<()> {
                 readers::finalists(&root, &runs, file, &queries, pilot)?;
             } else if let Some(pilot) = &step.mixed {
                 readers::mixed(&root, &runs, file, &queries, pilot)?;
-            } else if let Some(frozen) = &step.count {
-                readers::count(&root, &runs, file, &queries, frozen)?;
-            } else {
-                readers::report(&step.verdict)?;
             }
         }
         Command::Stop(args) => {

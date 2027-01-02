@@ -1,20 +1,19 @@
 //! The steps of the comparison after the check, each a run that keeps what
-//! it read in `readers.json` of a directory of its own: the pilot, the
-//! finalists, and a round of the count, which takes what the step before
-//! it chose.
+//! it read in `readers.json` of a directory of its own: the pilot, and the
+//! finalists and the recipe over Tessera's pages, which take what it chose.
 
 use std::fmt::Write as _;
 use std::fs;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use tessera_parquet::ParquetFile;
 use tessera_pgtool::run;
 
-use super::count::{A, B, C, Job, LETTERS, Process, Reading, Side, median, process};
-use super::verdict::{GAINS, OF_ORDER, ORDERS, Ratio, judge, ratios, verdict};
+use super::count::{Job, Process, Side, median, process};
+use super::pilot::GAINS;
 use super::{Chosen, Query, compare, pilot as choice};
 use crate::report::RunDir;
 
@@ -32,11 +31,11 @@ struct Record {
     power: String,
     load: String,
     processes: Vec<Process>,
-    /// In a round, a process for each query and side alone, whose peak is
-    /// the side's own.
+    /// A process for each query and side alone, whose peak is the side's
+    /// own, where the step asks for it.
     #[serde(default)]
     alone: Vec<Process>,
-    /// The finalists of a pilot; of the others, the sides of the count.
+    /// The finalists of a pilot; of the others, the sides counted.
     #[serde(default)]
     chosen: Vec<Chosen>,
 }
@@ -142,8 +141,8 @@ fn of_query(of_pilot: &[Chosen], number: usize) -> Result<&Chosen> {
 }
 
 /// Compares the rows of the finalists of the pilot in the directory `pilot`
-/// with the reference's over the whole file, counts them there, freezes the
-/// way of Apache's reader for each query, and says what the gate says.
+/// with the reference's over the whole file, counts them there, and names
+/// the best way of Apache's reader for each query.
 pub fn finalists(
     root: &Path,
     runs: &Path,
@@ -159,7 +158,7 @@ pub fn finalists(
     for query in queries {
         let number = query.number;
         let finalists = of_query(&of_pilot, number)?;
-        // Tessera's reader with its own decoder is counted in the rounds.
+        // Tessera's reader with its own decoder is counted by `mixed`.
         let mut checked = finalists.sides.clone();
         if let Some(Side::Ours { order, .. }) = finalists.sides.first() {
             checked.push(Side::Ours {
@@ -174,22 +173,14 @@ pub fn finalists(
             text,
             "Q{number}: C/A {:.3}, of {ratios:.3?}; A {}",
             median(ratios.iter().copied()),
-            serde_json::to_string(&chosen.sides[A])?
+            serde_json::to_string(&chosen.sides[0])?
         )?;
         of_queries.push((number, ratios));
         step.record.chosen.push(chosen);
         step.save()?;
     }
-    if let Some((mean, passed)) = choice::gate(&of_queries) {
-        writeln!(
-            text,
-            "the gate: C/A is {mean:.3} over {GAINS:?}: {}",
-            if passed {
-                "the full count is worth a run"
-            } else {
-                "stopped at the pilot"
-            }
-        )?;
+    if let Some(mean) = choice::mean(&of_queries, &GAINS) {
+        writeln!(text, "the mean of C/A over {GAINS:?}: {mean:.3}")?;
     }
     step.say(&text)
 }
@@ -257,139 +248,4 @@ pub fn mixed(
         }
     }
     step.say(&text)
-}
-
-/// A round of the count, with the sides frozen in the directory `frozen`.
-pub fn count(
-    root: &Path,
-    runs: &Path,
-    file: &Path,
-    queries: &[&Query],
-    frozen: &Path,
-) -> Result<()> {
-    let of_finalists = load(frozen, "finalists")?.chosen;
-    let chosen = queries
-        .iter()
-        .map(|query| {
-            let found = of_finalists.iter().find(|c| c.query == query.number);
-            found
-                .cloned()
-                .with_context(|| format!("Q{} has no frozen sides", query.number))
-        })
-        .collect::<Result<Vec<_>>>()?;
-    let groups: Vec<usize> = (0..ParquetFile::open(file)?.groups()).collect();
-    let mut step = Step::start(root, runs, "count", file, groups.clone())?;
-    step.record.chosen.clone_from(&chosen);
-    let job = |of: &Chosen, sides: &[usize], passes| Job {
-        query: of.query,
-        groups: groups.clone(),
-        sides: sides.iter().map(|side| of.sides[*side].clone()).collect(),
-        passes,
-    };
-    // The queries in turns, so that a drift of the machine falls on each.
-    for turn in 0..ORDERS.len() * OF_ORDER {
-        for of in &chosen {
-            step.keep(process(file, &job(of, &ORDERS[turn % ORDERS.len()], 1))?)?;
-        }
-    }
-    for of in &chosen {
-        for side in [A, B, C] {
-            let alone = process(file, &job(of, &[side], 1))?;
-            step.record.alone.push(alone);
-            step.save()?;
-        }
-    }
-    let text = table(&step.record)?;
-    step.say(&text)
-}
-
-/// Prints the rounds in the directories `rounds` again, and the verdict
-/// where they are two.
-pub fn report(rounds: &[PathBuf]) -> Result<()> {
-    let rounds = rounds
-        .iter()
-        .map(|round| load(round, "count"))
-        .collect::<Result<Vec<_>>>()?;
-    for round in &rounds {
-        print!("{}", table(round)?);
-    }
-    let [first, second] = &rounds[..] else {
-        return Ok(());
-    };
-    if serde_json::to_string(&first.chosen)? != serde_json::to_string(&second.chosen)? {
-        bail!("the two rounds count other sides");
-    }
-    let judged = [
-        judge(&ratios(&first.processes, C, A, CYCLES)?)?,
-        judge(&ratios(&second.processes, C, A, CYCLES)?)?,
-    ];
-    println!("the verdict: {:?}", verdict(&judged)?);
-    Ok(())
-}
-
-const CYCLES: fn(&Reading) -> f64 = |reading| reading.cycles as f64;
-const INSTRUCTIONS: fn(&Reading) -> f64 = |reading| reading.instructions as f64;
-
-/// The table of a round: the ratios with their intervals, and beside them
-/// what each side used, by the medians of its processes.
-fn table(round: &Record) -> Result<String> {
-    let mut text = format!(
-        "{} at {}, {}, {}\nratios of cycles, [the interval]; of instructions; then A B C\n",
-        round.started, round.head, round.power, round.load
-    );
-    let of_cycles = judge(&ratios(&round.processes, C, A, CYCLES)?)?;
-    let own = judge(&ratios(&round.processes, B, A, CYCLES)?)?;
-    let work = judge(&ratios(&round.processes, C, A, INSTRUCTIONS)?)?;
-    let ratios = |ca: &Ratio, ba: &Ratio, work: &Ratio| {
-        format!("C/A {ca}  B/A {ba}  instructions C/A {:.3}", work.value)
-    };
-    for (((number, ca), (_, ba)), (_, of_work)) in of_cycles
-        .queries
-        .iter()
-        .zip(&own.queries)
-        .zip(&work.queries)
-    {
-        writeln!(text, "Q{number:<3} {}", ratios(ca, ba, of_work))?;
-        let processes = || round.processes.iter().filter(|p| p.query == *number);
-        let sides = |count: fn(&Reading) -> f64| -> Result<[f64; 3]> {
-            let mut of_sides = [0.0; 3];
-            for (side, of_side) in of_sides.iter_mut().enumerate() {
-                let counts = processes().map(|process| process.of(side, count));
-                *of_side = median(counts.collect::<Result<Vec<_>>>()?);
-            }
-            Ok(of_sides)
-        };
-        let peaks: Vec<u64> = [A, B, C]
-            .iter()
-            .filter_map(|side| {
-                let alone = |p: &&Process| p.query == *number && p.sides[0].letter() == *side;
-                round.alone.iter().find(alone).map(|p| p.peak >> 20)
-            })
-            .collect();
-        let disk = processes().flat_map(|p| p.readings.iter().flatten().map(|r| r.disk));
-        writeln!(
-            text,
-            "     seconds {:.2?}, in the kernel {:.2?}, batches {:.0?}, rows {:.0}, peak MB {peaks:?}, \
-             most read from a disk {} MB",
-            sides(|r| r.seconds)?,
-            sides(|r| r.kernel)?,
-            sides(|r| r.batches as f64)?,
-            sides(|r| r.rows as f64)?[A],
-            disk.max().unwrap_or(0) >> 20
-        )?;
-    }
-    if let (Some(ca), Some(ba), Some(work)) = (of_cycles.gain, own.gain, work.gain) {
-        writeln!(text, "the mean over {GAINS:?}: {}", ratios(&ca, &ba, &work))?;
-    }
-    for chosen in &round.chosen {
-        for (letter, side) in LETTERS.iter().zip(&chosen.sides) {
-            writeln!(
-                text,
-                "Q{} {letter}: {}",
-                chosen.query,
-                serde_json::to_string(side)?
-            )?;
-        }
-    }
-    Ok(text)
 }

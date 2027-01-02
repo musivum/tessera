@@ -1,8 +1,7 @@
 //! The pilot: on a sample of groups it chooses, for each query, the order
 //! of the clauses for Tessera's reader and the best way of each kind of
-//! Apache's. Then the finalists are counted over the whole file, the best
-//! of Apache's three is frozen, and the gate says whether the full count is
-//! worth a run.
+//! Apache's. Then the finalists are counted over the whole file, and the
+//! best of Apache's three is named.
 
 use std::path::Path;
 
@@ -11,9 +10,10 @@ use tessera_parquet::{ParquetFile, group_stats};
 
 use super::apache::{Kind, ways};
 use super::count::{Job, Process, Reading, Side, median, process};
-use super::verdict::GAINS;
 use super::{Chosen, Query, Test, ours};
 
+/// The queries judged for a gain.
+pub const GAINS: [usize; 3] = [22, 23, 24];
 /// The groups of the sample.
 const SAMPLE: usize = 24;
 /// The processes of a query that count the finalists.
@@ -194,15 +194,15 @@ pub fn mixed(finalists: &Chosen) -> Result<Chosen> {
 }
 
 /// Counts the finalists of a query over the whole file, each process in
-/// another order, and freezes Apache's best. Gives the three sides of the
-/// count, and the ratio C/A of each process.
+/// another order. Gives Apache's best, and the ratio of Tessera's reader to
+/// it in each process.
 pub fn freeze(
     path: &Path,
     groups: &[usize],
     finalists: &Chosen,
     keep: &mut dyn FnMut(Process) -> Result<()>,
 ) -> Result<(Chosen, Vec<f64>)> {
-    let Some((Side::Ours { order, .. }, apaches)) = finalists.sides.split_first() else {
+    let Some((Side::Ours { .. }, apaches)) = finalists.sides.split_first() else {
         bail!("Q{}: finalists without Tessera's reader", finalists.query);
     };
     let counted = in_turns(path, groups, finalists, keep)?;
@@ -210,27 +210,16 @@ pub fn freeze(
     let best = (1..=apaches.len())
         .min_by(|a, b| of(*a).total_cmp(&of(*b)))
         .context("finalists without Apache's reader")?;
-    let ours = |snap| Side::Ours {
-        snap,
-        order: order.clone(),
-    };
     Ok((
         Chosen {
             query: finalists.query,
-            sides: vec![finalists.sides[best].clone(), ours(false), ours(true)],
+            sides: vec![finalists.sides[best].clone()],
         },
         counted
             .iter()
             .map(|cycles| cycles[0] / cycles[best])
             .collect(),
     ))
-}
-
-/// What the gate says of the ratios C/A of each query: whether the full
-/// count is worth a run. None where a query that decides is not counted.
-pub fn gate(ratios: &[(usize, Vec<f64>)]) -> Option<(f64, bool)> {
-    let mean = mean(ratios, &GAINS)?;
-    Some((mean, mean < 1.0))
 }
 
 /// The geometric mean over `queries` of the medians of their ratios; none
