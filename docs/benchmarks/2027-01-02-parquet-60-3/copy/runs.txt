@@ -1,0 +1,34 @@
+Now drawing from 'AC Power'
+base 1 cycles w0 450a04da pg-copy-3KF45b rc=0
+base 1 cycles w2 450a04da pg-copy-w2-R13OVl rc=0
+base 1 instructions w0 450a04da pg-copy-78edOB rc=0
+base 1 instructions w2 450a04da pg-copy-w2-Z8SoKA rc=0
+end 1 cycles w0 c4e14998 pg-copy-CYhDIA rc=0
+end 1 cycles w2 c4e14998 pg-copy-w2-0C2viG rc=0
+end 1 instructions w0 c4e14998 pg-copy-ywMIdU rc=0
+end 1 instructions w2 c4e14998 pg-copy-w2-pDXf86 rc=0
+end 2 cycles w0 c4e14998 pg-copy-KzImKP rc=0
+end 2 cycles w2 c4e14998 pg-copy-w2-j9oxcJ rc=0
+end 2 instructions w0 c4e14998 pg-copy-hJR5Yz rc=0
+end 2 instructions w2 c4e14998 pg-copy-w2-KhgPe4 rc=0
+base 2 cycles w0 450a04da pg-copy-OoEzcz rc=0
+base 2 cycles w2 450a04da pg-copy-w2-f9O0Em rc=0
+base 2 instructions w0 450a04da pg-copy-RwDB2B rc=0
+base 2 instructions w2 450a04da pg-copy-w2-bSxRLV rc=0
+base 3 cycles w0 450a04da pg-copy-oF5j2G rc=0
+base 3 cycles w2 450a04da pg-copy-w2-VCah1V rc=0
+base 3 instructions w0 450a04da pg-copy-MmY0GZ rc=0
+base 3 instructions w2 450a04da pg-copy-w2-ulhbGT rc=0
+end 3 cycles w0 c4e14998 pg-copy-6a1YbO rc=0
+end 3 cycles w2 c4e14998 pg-copy-w2-ODAKxF rc=0
+end 3 instructions w0 c4e14998 pg-copy-WvM735 rc=0
+end 3 instructions w2 c4e14998 pg-copy-w2-gmAxSU rc=0
+end 4 cycles w0 c4e14998 pg-copy-TpHipy rc=0
+end 4 cycles w2 c4e14998 pg-copy-w2-AySAvD rc=0
+end 4 instructions w0 c4e14998 pg-copy-VwQ09u rc=0
+end 4 instructions w2 c4e14998 pg-copy-w2-eY2iY3 rc=0
+base 4 cycles w0 450a04da pg-copy-qtyUp6 rc=0
+base 4 cycles w2 450a04da pg-copy-w2-d1XL9S rc=0
+base 4 instructions w0 450a04da pg-copy-DZI4At rc=0
+base 4 instructions w2 450a04da pg-copy-w2-ZK5WpA rc=0
+copy done

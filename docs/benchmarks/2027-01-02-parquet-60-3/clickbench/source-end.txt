@@ -1,0 +1,28 @@
+HEAD f072acdfc0ea
+command run
+modes on
+workers 0
+work_mem 2GB
+timeout 300 s
+deadline 300 s
+tries 5
+counters true
+duckdb threads Some(1)
+pg_config /Users/darthunix/git/tessera-reader-boundary-2/target/pg19/bin/pg_config
+postgres PostgreSQL 19.0
+pg_duckdb none
+started 2027-01-02 11:49:45.046004+07
+power AC Power
+load average { 5.44 2.89 3.48 }
+rows 99997496
+files:
+   14779976446  /Users/darthunix/git/tessera-reader-boundary-2/target/clickbench-one/hits.parquet
+sha256:
+  2edd021e18ef2fb8e6417bfe379aab012906ddffa9fddd25cf942da73d423280  /Users/darthunix/git/tessera-reader-boundary-2/target/pg19/lib/postgresql/tessera.dylib
+  0d33651dc151249a5d57efc12a8c5f3568c80d66b569cf6de74c1f4e5ca3cedd  /Users/darthunix/git/tessera-reader-boundary-2/target/pg19/lib/postgresql/tessera_nodes.dylib
+  a281712f9933e5ac900f79a21ce8007863f609f42d0e3eb8f8f66323d6097bac  /Users/darthunix/git/tessera-reader-boundary-2/target/pg19/lib/postgresql/tessera_kernels.dylib
+  67f167f255edd46befeef6cba5aee5e803fef8b1e22fd57dcfcf84bc212b4820  /Users/darthunix/git/tessera-reader-boundary-2/target/pg19/lib/postgresql/libtessera_runtime.a
+  eb6861c6610c9bbd087e686a49466f233ea07df6a2ac7d40c33e7704701a843c  /Users/darthunix/git/tessera-reader-boundary-2/target/pg19/bin/postgres
+  c695a7a06d9cce2768e7fc4a424a86e97874a3c6ae5dbb623758ed14d17075c7  /Users/darthunix/git/tessera-reader-boundary-2/target/pg19/lib/postgresql/tessera_parquet.dylib
+  missing  /Users/darthunix/git/tessera-reader-boundary-2/target/pg19/lib/postgresql/pg_duckdb.dylib
+  3d0406b5403b6072819b5784fe95a455d08e9ad5b48d65b3c9368310762390c8  /Users/darthunix/git/tessera-reader-boundary-2/target/pg19/lib/postgresql/pg_pmu.dylib

@@ -1,0 +1,60 @@
+Peak memory of the backend, MiB.
+base: 5885c741; end: the last commit of code; PostgreSQL 19.0, macOS.
+file               tessera     base     end  statement
+plain-1MiB         off         2062    2062  SELECT sum(length(b)) FROM t
+plain-1MiB         on          1035    1035  SELECT sum(length(b)) FROM t
+plain-1MiB         on          1099    1099  SELECT sum(ascii(b)) FROM t
+plain-1MiB         on          1198    1199  SELECT count(*) FROM (SELECT b FROM t GROUP BY b) AS g
+plain-1MiB         on          1494    1511  ANALYZE t
+delta-1MiB         off         2237    2236  SELECT sum(length(b)) FROM t
+delta-1MiB         on          1137    1134  SELECT sum(length(b)) FROM t
+delta-1MiB         on          1211    1210  SELECT sum(ascii(b)) FROM t
+delta-1MiB         on          1326    1312  SELECT count(*) FROM (SELECT b FROM t GROUP BY b) AS g
+delta-1MiB         on           794     795  ANALYZE t
+dictionary-1MiB    off         1209    1209  SELECT sum(length(b)) FROM t
+dictionary-1MiB    on           106     107  SELECT sum(length(b)) FROM t
+dictionary-1MiB    on           182     183  SELECT sum(ascii(b)) FROM t
+dictionary-1MiB    on           158     158  SELECT count(*) FROM (SELECT b FROM t GROUP BY b) AS g
+dictionary-1MiB    on           622     622  ANALYZE t
+plain-4MiB         off         8215    8215  SELECT sum(length(b)) FROM t
+plain-4MiB         on          4108    4109  SELECT sum(length(b)) FROM t
+plain-4MiB         on          4365    4365  SELECT sum(ascii(b)) FROM t
+plain-4MiB         on          4753    4753  SELECT count(*) FROM (SELECT b FROM t GROUP BY b) AS g
+plain-4MiB         on          2211    2148  ANALYZE t
+delta-4MiB         off        10284    8267  SELECT sum(length(b)) FROM t
+delta-4MiB         on          6193    4177  SELECT sum(length(b)) FROM t
+delta-4MiB         on          6450    4433  SELECT sum(ascii(b)) FROM t
+delta-4MiB         on          6838    4821  SELECT count(*) FROM (SELECT b FROM t GROUP BY b) AS g
+delta-4MiB         on           809     797  ANALYZE t
+dictionary-4MiB    off         4817    4817  SELECT sum(length(b)) FROM t
+dictionary-4MiB    on           406     407  SELECT sum(length(b)) FROM t
+dictionary-4MiB    on           711     711  SELECT sum(ascii(b)) FROM t
+dictionary-4MiB    on           609     609  SELECT count(*) FROM (SELECT b FROM t GROUP BY b) AS g
+dictionary-4MiB    on           913     913  ANALYZE t
+plain-17MiB        off         2422    2422  SELECT sum(length(b)) FROM t
+plain-17MiB        on          1197    1197  SELECT sum(length(b)) FROM t
+plain-17MiB        on          2388    2388  SELECT sum(ascii(b)) FROM t
+plain-17MiB        on          2493    2493  SELECT count(*) FROM (SELECT b FROM t GROUP BY b) AS g
+plain-17MiB        on          1436    1436  ANALYZE t
+delta-17MiB        off         2728    2728  SELECT sum(length(b)) FROM t
+delta-17MiB        on          1503    1503  SELECT sum(length(b)) FROM t
+delta-17MiB        on          2524    2524  SELECT sum(ascii(b)) FROM t
+delta-17MiB        on          2697    2697  SELECT count(*) FROM (SELECT b FROM t GROUP BY b) AS g
+delta-17MiB        on           960     960  ANALYZE t
+dictionary-17MiB   off         2932    2932  SELECT sum(length(b)) FROM t
+dictionary-17MiB   on          1707    1707  SELECT sum(length(b)) FROM t
+dictionary-17MiB   on          2898    2898  SELECT sum(ascii(b)) FROM t
+dictionary-17MiB   on          2559    2560  SELECT count(*) FROM (SELECT b FROM t GROUP BY b) AS g
+dictionary-17MiB   on          2218    2218  ANALYZE t
+one-page-1MiB      off         2209    2210  SELECT sum(length(b)) FROM t
+one-page-1MiB      on          1107    1107  SELECT sum(length(b)) FROM t
+one-page-1MiB      on          1183    1183  SELECT sum(ascii(b)) FROM t
+one-page-1MiB      on          1310    1303  SELECT count(*) FROM (SELECT b FROM t GROUP BY b) AS g
+one-page-1MiB      on          1623    1623  ANALYZE t
+
+delta-4MiB at the base again, twice:
+delta-4MiB         off         8267    8267  SELECT sum(length(b)) FROM t
+delta-4MiB         on          4176    4176  SELECT sum(length(b)) FROM t
+delta-4MiB         on          4433    4432  SELECT sum(ascii(b)) FROM t
+delta-4MiB         on          4821    4821  SELECT count(*) FROM (SELECT b FROM t GROUP BY b) AS g
+delta-4MiB         on           809     809  ANALYZE t

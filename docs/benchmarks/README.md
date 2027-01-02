@@ -7,6 +7,16 @@ of the kernels' benchmarks of
 [`crates/tessera-capi/benches`](../../crates/tessera-capi/benches/README.md),
 with the plans of the cases the README cites, newest first:
 
+- [2027-01-02, Tessera on `parquet`
+  60.3](2027-01-02-parquet-60-3/README.md): ClickBench's 43 queries over
+  the one file of 100 M rows, cycles and instructions, before and after
+  the move from version 58.4 of the crate that decodes the pages; six of
+  them again, each round on servers of its own; the profiles of the five
+  slower ones; `COPY` into Parquet, seven cases; the answers on and off;
+  the peak memory of a scan over ten files of wide values; the bounds of
+  floats read by DuckDB; reading takes 1.005 of the base's cycles over
+  the sum, and 1.022 to 1.060 in five queries, writing 0.81 to 1.00;
+  Apple M5 Pro, PostgreSQL 19.0.
 - [2027-01-01, strings of Parquet in pieces,
   `parquet-wide-values`](2027-01-01-parquet-wide-values/README.md):
   ClickBench's 43 queries over the one file of 100 M rows with Tessera

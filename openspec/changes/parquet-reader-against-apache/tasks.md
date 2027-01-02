@@ -26,7 +26,7 @@ interface of PostgreSQL's core, so CI runs the suites on 19 and 18.
   crate still refuses to skip: it skips miniblocks of any size now.
   Checks: the tests of `delta` and `pages`, which see what the crate
   refuses; Specs.
-- [ ] 1.3 A run: Round of 1.2 and the base of the pull request, and the
+- [x] 1.3 A run: Round of 1.2 and the base of the pull request, and the
   crate's memory over wide values, `cargo run --release -p tessera-wide
   -- run --deadline 300`. A query 2 per cent slower in cycles is counted
   again by servers, as the record of `parquet-wide-values` was, before
