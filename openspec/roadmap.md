@@ -818,7 +818,10 @@ published on crates.io.
   entries of regular expressions, so that the crate does not wait for
   all of them.
 - **Known:** The crate depends on `regex-automata` and `regex-syntax`
-  alone, and CI tests it unpacked from its package. The tool depends on
+  alone, and CI tests it unpacked from its package. Its public API was
+  settled before the move, by the change `pg-regex-api`, as each break
+  after a release costs a new version of the crate and two pull
+  requests. The tool depends on
   `tessera-pgtool`, for a cluster of its own and a generator of numbers.
   Its checks need PostgreSQL 18, 19 and master built in the new
   repository's CI, which `relblocks` does not need. `tessera-ab` and
@@ -1130,7 +1133,7 @@ forecast of its contract.
   pattern and a replacement hold (`Regex::memory_usage`,
   `Replacement::memory_usage`), and its engine keeps what its building
   charged, for the cache of regexp-functions; it compiles a pattern a
-  second way, without its groups (`Regex::new_without_groups`), for the
+  second way, without its groups (`Options::without_groups`), for the
   filters of regexp-functions; each call over strings works within a
   budget of steps, for the setting of regexp-functions that keeps a
   cancel within seconds; and it compiles a pattern without regard to
@@ -1147,7 +1150,7 @@ forecast of its contract.
   memory needs. The forecast now names what a caller that keeps
   compiled values needs. A second departure over the same boundary
   came with the change `regexp-match-batch`: a second way to compile,
-  `Regex::new_without_groups`, for a filter, which touches the parser,
+  without the groups, for a filter, which touches the parser,
   its forms and the corpus, where the forecast named new calls over the
   same compiled pattern. Its task of the crate made this entry's
   diagnosis first: the boundary has not worn. Each public item of the
@@ -1161,7 +1164,7 @@ forecast of its contract.
   building charged to the pattern's budget of memory: only
   `memory_usage` reads it, in its sum, and it names nothing of
   Tessera, as the cache's bound and entries are added in
-  `tessera-capi`. `new_without_groups` gives an ordinary `Regex`
+  `tessera-capi`. `Options::without_groups` gives an ordinary `Regex`
   compiled as PostgreSQL compiles a pattern with `REG_NOSUB`: for `~`
   and `regexp_like`, for `regexp_count`, for `regexp_instr` and
   `regexp_substr` without a subexpression, and for
@@ -1264,8 +1267,8 @@ forecast of its contract.
   when they are made; and `Options::classes`. The parser reads `\d`,
   `\s`, `\w`, their complements and `[:name:]` by them, and builds
   `ascii`, `blank`, `cntrl`, `xdigit` and `word` itself. So the
-  constructors of before change too: `Regex::new` and
-  `Regex::new_without_groups`, which give no class, take PostgreSQL's
+  readings of before change too: `Regex::new`, and the reading without
+  groups, which give no class, take PostgreSQL's
   four fixed classes, `[[:ascii:]]`, `[[:blank:]]`, `[[:cntrl:]]` and
   `[[:xdigit:]]`, which hold the same characters under every
   collation, and still refuse `[[:word:]]`, which reads `alnum`: new
@@ -1363,13 +1366,16 @@ forecast of its contract.
   a constraint, the assertions in the building of the automata, the
   walkers' start states and last step, the settled states, the walk
   back's marks for `\Y`, the model and the corpus. It changed the
-  crate's API: `Captures::matched` gives `Result<bool, CallError>`;
+  crate's API: a string given up is read as an error, by
+  `Captures::matched` then and by `Answer::captures` since
+  `pg-regex-api`;
   `CallError::GaveUp` gains its second reason, a byte past ASCII that a
   bound of a word cannot read, in its documentation and `Display`, with
-  no new variant; and `Classes::with_ascii` gives a class over ASCII
-  alone. The budget gains a unit of the crate's own, the check of a
-  string's bytes, a step a byte. Its first task of the crate made the
-  diagnosis first, for the whole change, these changes of the API among
+  no new variant; and `Classes::with_alnum_over_ascii` gives `alnum`
+  over ASCII alone. The budget gains a unit of the crate's own, the
+  check of a string's bytes, a step a byte. Its first task of
+  the crate made the diagnosis first, for the whole change, these
+  changes of the API among
   it: the boundary has not worn. No change names a caller's use: the
   forms and refusals are PostgreSQL's; a string given up is a state of
   its answer, not a mask, given by the error callers already handle
@@ -1377,16 +1383,18 @@ forecast of its contract.
   slices of any length; the masks of rows given up and the answers kept
   packed stay in `tessera-capi`; the cache's key does not change, and
   no call is added for one use. None of the signs shows. No caller's
-  function runs while compiling: `Classes::with_ascii` takes slices of
-  ranges, as `Classes::with` does. No fact of a collation is kept past
-  the pattern's meaning: the automata of a bound read ASCII's bytes of
+  function runs while compiling: `Classes::with_alnum_over_ascii` takes
+  slices of ranges, as `Classes::with` does. No fact of a collation
+  is kept past the pattern's meaning: the automata of a bound read
+  ASCII's bytes of
   a word under every collation, and of `alnum` a compiled pattern keeps
   one bit, whether its bounds read words it cannot see past ASCII, its
   rule of strings given up, not the ranges, their class or the
   collation; that bit is the one place to watch. No caller's bound is in
-  the crate's types: U+007F of `with_ascii` is ASCII's. No bound of
-  building is set by a caller's use: the bounds of memory and the tenth
-  of a second of `Regex::new` do not change. The changes of the API fall
+  the crate's types: U+007F of `with_alnum_over_ascii` is ASCII's. No
+  bound of building is set by a caller's use: the bounds of memory
+  and the tenth of a second of `Regex::new` do not change. The changes
+  of the API fall
   under two items: "A bound of the work of a new kind of call, or of a
   string's", which names `find_batch` saying which strings it gave up
   and the errors of a call, though for a byte the bounds cannot read,
@@ -1397,9 +1405,27 @@ forecast of its contract.
   the neighbours in every walk. At the close it gains an item of the
   constraints that look beside a place: the parser, the automata, and
   the walkers, which give each walk the neighbours of its piece; not
-  the tree's rules of division and of preference or the public API. A
-  seventh departure, or a fact of a collation kept past that one bit,
-  calls for the diagnosis again.
+  the tree's rules of division and of preference or the public API.
+  The seventh came with the change `pg-regex-api`, which changed the
+  public API itself before the crate's first release: an answer is a
+  type of its own, `Answer`, a batch gives the slots it answered in
+  place of their count, a fact a caller did not give is a kind of
+  refusal, `Replacement::write` takes no length, the reading without
+  groups is an option alone, and the crate holds the facts of the
+  collation `C`. The forecast named no item for how a caller reads an
+  answer or a refusal. The diagnosis, made at the close: the boundary
+  has not worn. Each new item serves any caller, and none names a use of
+  Tessera's: a caller that tells a refusal it can cure from one it
+  cannot, or makes its slots before a call, needs the same. One duty
+  went the other way, to its owner: Tessera's entry points compare a
+  buffer with the length C gives them, as their own API promises a
+  buffer too short untouched, and the crate promises only to write no
+  byte past it. None of the signs shows: no caller's function runs while
+  compiling, the facts of `C` are tables of the crate read while it
+  compiles, and nothing more is kept in a compiled pattern. The forecast
+  gains an item of the answers, the refusals and the facts of a
+  collation. An eighth departure, or a fact of a collation kept past
+  that one bit, calls for the diagnosis again.
 - **Depends on:** nothing.
 - **Capabilities:** pg-regex
 - **Size:** small.
@@ -5177,6 +5203,15 @@ becomes an entry, joins one, or is dropped.
   sequences of four bytes more in the measure and ask it of every
   pattern with such a set, which needs the gate calibrated again and
   refuses some patterns taken today.
+- **`tessera-bench --disasm` names the C library's calls by another
+  function on macOS** (`pg-regex-api`). A call of `memcpy` or `bzero`
+  goes through a stub the library's table of symbols does not name, and
+  objdump prints it as the nearest name before it, such as
+  `_writev+OFF`. So a search of a listing for `memcpy` finds nothing: a
+  clearing of 530 bytes a string was missed so, and only the count of
+  instructions showed it. Suggested: have the tool name the stubs, as by
+  `objdump --macho --indirect-symbols`, and count such calls in its
+  report.
 - **Two suites differ on a PostgreSQL 19 without assertions**
   (`regexp-brackets-and-escapes`). `batch_errors` fails there, as its
   second expected file, `test/expected/batch_errors_1.out`, was not made

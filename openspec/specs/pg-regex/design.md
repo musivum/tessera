@@ -1115,7 +1115,10 @@ a character beyond ASCII written by its code. The collation `C` is the
 one whose whole mapping the crate holds, as it is PostgreSQL's fixed
 table of ASCII: `Cases::c` gives its 128 rows, with a mark that each
 character without a row is its own case, so that no pattern lacks one. A
-range then folds by the rows that lie in it, and past ASCII by none.
+range then folds by the rows that lie in it, and past ASCII by none. The
+model shares the parser that looks the rows up, so PostgreSQL judges
+these lookups: under `C` the corpus and the comparison with a running
+server compile by the facts the crate gives.
 
 **The folding.** The parser folds as `allcases` and `range` fold. A
 plain character and a single member of a bracket expression become the
@@ -1704,6 +1707,9 @@ Refused:
   call of its own** for the patterns that give strings up, which every
   caller would have to choose; and **a kind of `CallError` apart from
   `GaveUp`**, for a difference no caller acts on.
+- **A state "not answered" beside "given up"**, for a slot no call has
+  filled: a caller does the same for both, and leaves the string to
+  PostgreSQL.
 - **A class of every character past ASCII added to ASCII's `alnum`**,
   given whole, in place of a class over ASCII alone: the crate would
   give up the same strings, but read a class that is not the
@@ -1743,6 +1749,18 @@ go to slots the caller gives, which the replacement then reads. A call
 per string would cost little more, as a walk needs no setup but its
 start state. The batch is the shape of a caller that works on batches of
 rows, and lets one scratch area serve a whole batch.
+
+The call returns the slots it answered, a slice from the first, so that
+a loop over what a call returned reads finished answers alone; the slots
+stay the caller's, which may then pack them in place. Where the budget
+ends inside a division, the slot of that string holds the bounds of its
+match and some of its groups. So the call writes "given up" there before
+it returns, once a call and outside of the loop over the strings. The
+slots after it keep what they held: fresh ones read as given up, reused
+ones hold the answers of another batch. Refused: a count of the strings
+answered, which leaves a caller to read past it with no word; and a
+clearing of every slot past the last one answered, a pass over some 530
+bytes a string for slots no caller should read.
 
 The scratch area, which
 [`Regex::scratch_words`](../../../crates/pg-regex/src/lib.rs) sizes for
@@ -1871,6 +1889,10 @@ Refused:
 - **The first match from a start by `matches`, a string at a time**:
   the marks and a check before each unit, for an answer that needs
   neither.
+- **A type for a place counted in characters**, which the compiler would
+  check, as every other place in the API is in bytes. A caller that
+  holds an integer would wrap it without a thought. The parameter's
+  name, `start_chars`, says what it counts.
 
 ## The budgets of a string
 
@@ -2116,6 +2138,13 @@ budget, or, for a pattern whose bounds of a word read words past ASCII,
 for a byte past ASCII its search would walk (see "The bounds of a word:
 read on ASCII, the rest given up"). The enumeration is not exhaustive,
 so a later error is no break of the API.
+
+Refused: **a fact not given told only by the text of a refusal**, which
+a caller would have to read to learn what it can cure; and **a kind for
+a pattern PostgreSQL refuses too**. The crate does not know them all: it
+stops at the first reason, and PostgreSQL has a measure of complexity
+the crate does not follow. So both stay a form not taken, and the caller
+asks PostgreSQL.
 
 ## Tests against PostgreSQL
 

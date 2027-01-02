@@ -307,20 +307,26 @@ answer given up, and SHALL give the error of a string given up for it.
   `crates/pg-regex/src/count.rs::a_budget_of_the_check_past_ascii`
 
 ### Requirement: Calls over a batch without memory
-Once a pattern is compiled, a call over a batch of strings SHALL take
-no memory from the allocator and SHALL give each string the answer it
-gives the string alone, its steps bounded as
+Once a pattern is compiled, a call over a batch of strings SHALL take no
+memory from the allocator and SHALL return the slots of the strings it
+finished, from the first, each with the answer a call over that string
+alone gives. Only where the requirement "The match and its groups"
+leaves open whether a string is given up or answered with no match may
+the two differ. An answer given up SHALL be read as the error
+`CallError::GaveUp`, never as no match, and so SHALL a slot its caller
+made and no call answered, and the slot of the string a call did not
+finish. Its steps SHALL be bounded as
 [`Regex::find_batch`](../../../crates/pg-regex/src/lib.rs) and
 [`Replacement::write`](../../../crates/pg-regex/src/replace.rs) state,
 over the scratch area of
-[`Regex::scratch_words`](../../../crates/pg-regex/src/lib.rs) its
-caller gives, within the budget of a call (requirement "The budget of
-a call"). A compiled pattern and a replacement SHALL be usable from
-several threads at once.
+[`Regex::scratch_words`](../../../crates/pg-regex/src/lib.rs) its caller
+gives, within the budget of a call (requirement "The budget of a call").
+A compiled pattern and a replacement SHALL be usable from several
+threads at once.
 
 #### Scenario: No allocation in a call
-- **WHEN** a compiled pattern matches and replaces a batch of strings
-  in a build that counts allocations
+- **WHEN** a compiled pattern matches and replaces a batch of strings in
+  a build that counts allocations
 - **THEN** the calls make no allocation
 - **Verified by:**
   `crates/pg-regex/tests/alloc.rs::a_call_takes_no_memory`;
@@ -339,14 +345,13 @@ several threads at once.
 - **Verified by:** `crates/pg-regex/src/properties.rs::shared_and_small`
 
 #### Scenario: Steps bounded by the bytes
-- **WHEN** patterns and strings that make backtracking engines take
-  time exponential or quadratic in the length are matched
-- **THEN** the steps of the automata and the words of the scratch
-  area touched stay within the bytes and the strings times the
-  pattern's constant, for batches of empty strings, of a long string
-  among short ones and over a scratch area left dirty too, and the
-  steps of a replacement within its bound, for replacements that write
-  nothing too
+- **WHEN** patterns and strings that make backtracking engines take time
+  exponential or quadratic in the length are matched
+- **THEN** the steps of the automata and the words of the scratch area
+  touched stay within the bytes and the strings times the pattern's
+  constant, for batches of empty strings, of a long string among short
+  ones and over a scratch area left dirty too, and the steps of a
+  replacement within its bound, for replacements that write nothing too
 - **Verified by:**
   `crates/pg-regex/src/count.rs::patterns_slow_for_backtracking`;
   `crates/pg-regex/src/count.rs::a_batch_of_empty_strings`;
@@ -355,19 +360,36 @@ several threads at once.
   `crates/pg-regex/src/count.rs::replacements_that_write`;
   `crates/pg-regex/src/count.rs::replacements_that_write_nothing`
 
+#### Scenario: An answer given up, or not given, is never no match
+- **WHEN** a string that matches, one that does not and ones given up
+  are matched by `\y(photo)\y` and an `alnum` given over ASCII alone, in
+  one batch and one at a time by `find`; batches are stopped by their
+  budget before each of their units, over fresh slots and over reused
+  slots, more than the strings; and an answer is made of a match that
+  `Regex::matches` gave, or of none
+- **THEN** each answer reads as the match with its group, as no match,
+  or as the error, a string after one given up is answered, and an empty
+  match is told from no match; the slots returned are as many as the
+  strings finished; the slot of the string not finished, and each fresh
+  slot after it, read as the error
+- **Verified by:** `crates/pg-regex/src/tests.rs::the_states_of_an_answer`
+
 ### Requirement: Errors, never panics
 No call SHALL panic, whatever its input. A refusal SHALL be a
 [`Refusal`](../../../crates/pg-regex/src/error.rs), a value that owns no
 memory, with a static text, whose kind and place are those
-[`Regex::new`](../../../crates/pg-regex/src/lib.rs) names. A call given
-a buffer or a scratch area too small for its answer SHALL return a
+[`Regex::new`](../../../crates/pg-regex/src/lib.rs) and
+`Regex::with_options` name. Its
+[`RefusalKind`](../../../crates/pg-regex/src/error.rs) SHALL tell a fact
+of the collation its caller did not give, the cases of a character or a
+class, from every other refusal. A call over a batch given too few slots
+or a scratch area too small SHALL return a
 [`CallError`](../../../crates/pg-regex/src/search.rs) and write nothing
-into the buffer or the slots of answers. A write given the length that
-its sizing found SHALL so write nothing into a buffer shorter than that
-length; given another length, as
+into the slots. A write into a buffer shorter than the replaced strings
+SHALL return an error and never write past the buffer; it MAY have
+written a part of its answer before, as
 [`Replacement::write`](../../../crates/pg-regex/src/replace.rs)
-documents, it MAY write a part of its answer before its error, and
-SHALL never write past the buffer.
+documents.
 
 #### Scenario: Any bytes as a pattern
 - **WHEN** a fuzz target compiles arbitrary strings as patterns and
@@ -378,11 +400,12 @@ SHALL never write past the buffer.
   `crates/pg-regex/fuzz/fuzz_targets/pattern.rs::fuzz_target!`
 
 #### Scenario: A buffer or a scratch area too small
-- **WHEN** a replacement is written into a buffer shorter than the
-  length its sizing found, or a batch is matched with a scratch area
+- **WHEN** a replacement is written into a buffer of every length below
+  the one its sizing found, or a batch is matched with a scratch area
   too small for its longest string
-- **THEN** the call returns an error, and the buffer and the slots of
-  answers are unchanged
+- **THEN** the write returns an error and writes nothing past the
+  buffer; the match returns an error, and the slots of answers are
+  unchanged
 - **Verified by:** `crates/pg-regex/src/replace.rs::room_too_small`;
   `crates/pg-regex/src/properties.rs::room_too_small`
 
@@ -397,12 +420,25 @@ SHALL never write past the buffer.
   `crates/pg-regex/src/properties.rs::shared_and_small`
 
 #### Scenario: A write given a length not its sizing's
-- **WHEN** `x` is replaced by `^x` with `a\&`, given the length 1 and a
-  buffer of one byte
-- **THEN** the write returns an error, writes no byte past the buffer,
-  and may have written a part of its answer into it
+- **WHEN** `x` is replaced by `^x` with `a\&`, two bytes, into a buffer
+  of one byte, with the budget its work needs and with each smaller one
+- **THEN** the write returns the error of the buffer or, where the
+  budget ends first, of the budget, writes no byte past the buffer, and
+  may have written a part of its answer into it
 - **Verified by:**
   `crates/pg-regex/src/replace.rs::a_length_not_its_sizings`
+
+#### Scenario: A fact not given
+- **WHEN** a pattern is compiled without regard to case by cases that
+  lack one of its characters, written alone, by its code or in a range;
+  and `\d`, `[[:upper:]]` without regard to case, `\w` by an `alnum`
+  given over ASCII alone and `\y` are compiled by classes that lack what
+  they read; and each is compiled again with the fact given
+- **THEN** the first are refused as `MissingCases`, where the character,
+  its `\` or the range begins, and the others as `MissingClass` of
+  `Digit`, `Alpha`, `Alnum` and `Alnum`, where the class or the bound
+  begins; each is taken the second time
+- **Verified by:** `crates/pg-regex/src/tests.rs::a_fact_not_given`
 
 ### Requirement: The memory of a compiled pattern
 A compiled pattern, [`Regex`](../../../crates/pg-regex/src/lib.rs),
@@ -429,27 +465,29 @@ beside them; a replacement's SHALL grow with the length of its text.
 
 ### Requirement: Patterns compiled for a test of a match
 The crate SHALL compile a pattern for a test of a match, a
-[`Regex`](../../../crates/pg-regex/src/lib.rs) made by its constructor
-`new_without_groups`, whose documentation holds its rules, its groups
-read as groups that do not capture, as PostgreSQL compiles a pattern
-whose caller asks for no piece of the match. Within its limits it
-SHALL take every pattern of a form `Regex::new` takes, and the patterns
-`Regex::new` refuses only for the division of a match among groups, a
-quantified group that captures and `|` over a group that captures; it
-SHALL refuse every other. Its limits are those of `Regex::new` but that
-of the groups; as they bound other automata, a pattern near a limit may
-be taken one way and refused the other. The value SHALL be an ordinary
-`Regex` with no group: its `groups` SHALL be 0, and its answer for a
-string of valid UTF-8 without U+0000 SHALL be whether the string holds
-a match and, in `get(0)`, the bounds of the match, as PostgreSQL gives
-them for the pattern compiled without its groups in a server in UTF-8
-under a deterministic collation, with no bounds for a group.
+[`Regex`](../../../crates/pg-regex/src/lib.rs) made by
+`Regex::with_options` with
+[`Options::without_groups`](../../../crates/pg-regex/src/lib.rs), whose
+documentation holds its rules, its groups read as groups that do not
+capture, as PostgreSQL compiles a pattern whose caller asks for no piece
+of the match. Within its limits it SHALL take every pattern of a form
+that the same options take with the groups, and the patterns those
+refuse only for the division of a match among groups, a quantified group
+that captures and `|` over a group that captures; it SHALL refuse every
+other. Its limits are those of `Regex::new` but that of the groups; as
+they bound other automata, a pattern near a limit may be taken one way
+and refused the other. The value SHALL be an ordinary `Regex` with no
+group: its `groups` SHALL be 0, and its answer for a string of valid
+UTF-8 without U+0000 SHALL be whether the string holds a match and, in
+`get(0)`, the bounds of the match, as PostgreSQL gives them for the
+pattern compiled without its groups in a server in UTF-8 under a
+deterministic collation, with no bounds for a group.
 
 #### Scenario: PostgreSQL's tests over a small world
 - **WHEN** every pattern of a world of tests, made by the generator of
-  the world of answers with its groups that capture quantified or
-  under `|`, is compiled for a test and matched against every string of
-  up to three characters of `a`, `b`, `é` and a newline
+  the world of answers with its groups that capture quantified or under
+  `|`, is compiled for a test and matched against every string of up to
+  three characters of `a`, `b`, `é` and a newline
 - **THEN** whether each string holds a match, and the bounds of the
   match, are what PostgreSQL gives, read from its corpus of answers
 - **Verified by:**
@@ -457,9 +495,9 @@ under a deterministic collation, with no bounds for a group.
   `.github/workflows/ci.yml::diff -ru crates/pg-regex/tests/corpus`
 
 #### Scenario: Every pattern of Regex::new
-- **WHEN** every pattern of the world of answers and of the list
-  written by hand that `Regex::new` takes is compiled for a test too
-  and matched against the same strings
+- **WHEN** every pattern of the world of answers and of the list written
+  by hand that `Regex::new` takes is compiled for a test too and matched
+  against the same strings
 - **THEN** it is taken, unless it passes a limit of the second way
   alone, its answers have no group, and whether each string holds a
   match and the bounds of the match are those of the corpus of answers
@@ -469,8 +507,8 @@ under a deterministic collation, with no bounds for a group.
   `.github/workflows/ci.yml::diff -ru crates/pg-regex/tests/corpus`
 
 #### Scenario: The forms of a test over the worlds of refusals
-- **WHEN** every pattern of the two worlds of refusals is compiled for
-  a test
+- **WHEN** every pattern of the two worlds of refusals is compiled for a
+  test
 - **THEN** each one PostgreSQL rejects for its syntax is refused, each
   one that the recognizer of the forms, reading its groups as groups
   that do not capture, calls a form is taken unless it passes a limit,
@@ -481,10 +519,10 @@ under a deterministic collation, with no bounds for a group.
   `.github/workflows/ci.yml::diff -ru crates/pg-regex/tests/corpus`
 
 #### Scenario: Patterns taken for a test alone
-- **WHEN** the patterns `^https?://(www\.)?([^/]+)/`, `(a|b)+c`,
-  `(a)|b` and 40 groups that capture side by side, and a back
-  reference, `(a)\1`, are compiled by `Regex::new` and for a test, and
-  the ones taken are matched against strings chosen for each
+- **WHEN** the patterns `^https?://(www\.)?([^/]+)/`, `(a|b)+c`, `(a)|b`
+  and 40 groups that capture side by side, and a back reference,
+  `(a)\1`, are compiled by `Regex::new` and for a test, and the ones
+  taken are matched against strings chosen for each
 - **THEN** `Regex::new` refuses all of them, the test takes all but the
   back reference, and whether each string holds a match and the bounds
   of the match are what PostgreSQL gives, read from its corpus of
@@ -495,8 +533,8 @@ under a deterministic collation, with no bounds for a group.
 
 #### Scenario: A test as the model
 - **WHEN** patterns of the forms of a test, drawn at random past the
-  small world, are compiled for a test and matched against strings
-  drawn at random, ASCII and multibyte UTF-8
+  small world, are compiled for a test and matched against strings drawn
+  at random, ASCII and multibyte UTF-8
 - **THEN** whether each string holds a match, and the bounds of the
   match, are what the reference apart from the engine says
 - **Verified by:**
@@ -655,32 +693,33 @@ A call of the crate over strings, as
 `write`, SHALL take a budget of the steps it may do, which it lessens,
 and whose documentation holds the steps counted and the units of work.
 It SHALL check the budget before each unit, or once before units whose
-most steps, known before they start, what is left covers, and charge
-the units' steps after them, so that it does at most its budget and one
+most steps, known before they start, what is left covers, and charge the
+units' steps after them, so that it does at most its budget and one
 unit, a unit at most the larger of one more step than the string it
-works on has bytes and the replacement's longest literal piece. A
-sizing of replaced strings SHALL charge each byte it counts as the
-write charges each byte it copies, so that a write given what its
-sizing found needs no more budget than that sizing took. Where the
-budget is spent, it SHALL stop with the strings it has finished
-answered as alone, say which it did not finish, by the count it returns
-or by a [`CallError`](../../../crates/pg-regex/src/search.rs) of its own
-kind, and take no memory. A budget of at least a call's work SHALL
-answer all its strings.
+works on has bytes and the replacement's longest literal piece. A sizing
+of replaced strings SHALL charge each byte it counts as the write
+charges each byte it copies, so that a write given what its sizing found
+needs no more budget than that sizing took. Where the budget is spent,
+it SHALL stop with the strings it has finished answered as a call with
+budget enough answers them, say which it did not finish, by the slots or
+the count it returns or by a
+[`CallError`](../../../crates/pg-regex/src/search.rs) of its own kind,
+and take no memory. A budget of at least a call's work SHALL finish all
+its strings, those given up among them.
 
 #### Scenario: A call's budget
-- **WHEN** batches of strings are matched by `find_batch` and `find`
-  and replaced, and the matches of strings searched and replaced one
-  after another, with budgets from none up to the work they take, the
-  steps counted as the tests count them; and with budgets that leave
-  nothing, and then one step, right before each kind of unit: the count
-  of the characters before a start past the end of every string, a scan
-  of literals, a check of a held literal, a walk, the clearing of a
-  division's words and a part of a replacement, as for `x` by `^x` and
-  a replacement of ten `\&`, and for `x` by `^x` and a literal of
-  4 000 bytes; and a write given the length its sizing found, at the
-  budget the sizing took, for `x` by `^x` and 600 `\&`, which a budget
-  of 1 000 does not let the sizing finish
+- **WHEN** batches of strings are matched by `find_batch` and `find` and
+  replaced, and the matches of strings searched and replaced one after
+  another, with budgets from none up to the work they take, the steps
+  counted as the tests count them; and with budgets that leave nothing,
+  and then one step, right before each kind of unit: the count of the
+  characters before a start past the end of every string, a scan of
+  literals, a check of a held literal, a walk, the clearing of a
+  division's words and a part of a replacement, as for `x` by `^x` and a
+  replacement of ten `\&`, and for `x` by `^x` and a literal of 4 000
+  bytes; and a write into a buffer of the length its sizing found, at
+  the budget the sizing took, for `x` by `^x` and 600 `\&`, which a
+  budget of 1 000 does not let the sizing finish
 - **THEN** each call does at most its budget and one unit, answers each
   string it finishes as alone, and says which it did not finish; with
   nothing left the unit does not start and its string is not finished,
@@ -712,8 +751,8 @@ answer all its strings.
   with a check before each unit, every string answered either way; the
   sizing at 42 and the write at 21 make no check; the sizing at 41
   checks each unit and measures the string, and the write at 20 gives
-  `CallError::BudgetSpent`; the sizing of a million `\9` makes one
-  check and visits no part
+  `CallError::BudgetSpent`; the sizing of a million `\9` makes one check
+  and visits no part
 - **Verified by:**
   `crates/pg-regex/src/count.rs::a_covered_batch_unchecked`;
   `crates/pg-regex/src/count.rs::a_covered_replacement_unchecked`
@@ -810,37 +849,38 @@ read the characters of each
 [`Class`](../../../crates/pg-regex/src/lib.rs) of the collation from
 [`Classes`](../../../crates/pg-regex/src/lib.rs), which its caller gives
 through `Regex::with_options`, whole or, for the bounds of a word alone,
-over ASCII alone (`Classes::with_ascii`); a pattern that reads past
-ASCII a class given over ASCII alone SHALL be refused. The documentation
-of [`Regex::with_options`](../../../crates/pg-regex/src/lib.rs) holds
-the classes, the rules of the reading, its forms and its limits. The
-reading SHALL work with the pattern's groups and without them, with
-regard to case and without it. A pattern that reads a class whose
-characters the caller does not give SHALL be refused; without regard to
-case, `upper` and `lower` read `alpha`. No code of the caller SHALL run
-while the crate compiles. The classes PostgreSQL fixes whatever the
-collation SHALL be taken by every reading, `Regex::new` among them.
-Every call over strings of a pattern so compiled SHALL give PostgreSQL's
-answers, with the flags the call's requirement names, under a
-deterministic collation whose classes hold the characters the caller
-gave, on the terms the call states.
+over ASCII alone (`Classes::with_alnum_over_ascii`); a pattern that
+reads past ASCII a class given over ASCII alone SHALL be refused. The
+documentation of
+[`Regex::with_options`](../../../crates/pg-regex/src/lib.rs) holds the
+classes, the rules of the reading, its forms and its limits. The reading
+SHALL work with the pattern's groups and without them, with regard to
+case and without it. A pattern that reads a class whose characters the
+caller does not give SHALL be refused; without regard to case, `upper`
+and `lower` read `alpha`. No code of the caller SHALL run while the
+crate compiles. The classes PostgreSQL fixes whatever the collation
+SHALL be taken by every reading, `Regex::new` among them. Every call
+over strings of a pattern so compiled SHALL give PostgreSQL's answers,
+with the flags the call's requirement names, under a deterministic
+collation whose classes hold the characters the caller gave, on the
+terms the call states.
 
 #### Scenario: Classes over small worlds
 - **WHEN** every pattern of a world of classes, of one piece of a class
   escape, its negation, a named class, a bracket expression of a class
   and characters, a bracket expression with `^` of a class, and the
-  classes `upper` and `lower`, and of two such pieces, with a group
-  that captures or none, with both anchors and without, is compiled by
-  the classes the core gives under each of the collations `C`,
-  `pg_c_utf8`, `pg_unicode_fast` and `und-x-icu`, with its groups and
-  without them, with regard to case and without it, and matched against
-  the empty string, each of a list of characters that the classes and
-  the providers tell apart, some past `U+07FF` and one of four bytes
-  among them, and pairs of some of them, also for every match replaced
-  by `[\&]`
-- **THEN** the match, the bounds of every group and the strings
-  replaced are those PostgreSQL gives under that collation, read from
-  its corpus of answers
+  classes `upper` and `lower`, and of two such pieces, with a group that
+  captures or none, with both anchors and without, is compiled by the
+  classes the core gives under each of the collations `C`, `pg_c_utf8`,
+  `pg_unicode_fast` and `und-x-icu`, with its groups and without them,
+  with regard to case and without it, and matched against the empty
+  string, each of a list of characters that the classes and the
+  providers tell apart, some past `U+07FF` and one of four bytes among
+  them, and pairs of some of them, also for every match replaced by
+  `[\&]`
+- **THEN** the match, the bounds of every group and the strings replaced
+  are those PostgreSQL gives under that collation, read from its corpus
+  of answers
 - **Verified by:**
   `crates/pg-regex/tests/corpus.rs::the_worlds_of_classes`;
   `.github/workflows/ci.yml::diff -ru crates/pg-regex/tests/corpus`
@@ -855,8 +895,8 @@ gave, on the terms the call states.
   `[[:foo:]]`, `[[:<:]a]`, `[[.a.]]`, `[[=a=]]`, `[\w-z]` and `[a-\d]`
   are compiled, and `[[:<:]]` and `[[:>:]]`; and patterns with classes
   drawn past the corpus are matched by the crate and by a running
-  PostgreSQL of each supported release, under `C` and, where the
-  machine has them, ICU's and libc's collations for a language
+  PostgreSQL of each supported release, under `C` and, where the machine
+  has them, ICU's and libc's collations for a language
 - **THEN** the answers are PostgreSQL's under each collation, each
   pattern of the second list is refused, and `[[:<:]]` and `[[:>:]]`,
   bounds of a word, are taken by the classes of each collation, whose
@@ -876,8 +916,8 @@ gave, on the terms the call states.
   characters of the drawn strings, and matched, for the first match and
   for every match, against strings drawn at random, ASCII and multibyte
   UTF-8
-- **THEN** the answers are what the reference apart from the engine
-  says for the same patterns
+- **THEN** the answers are what the reference apart from the engine says
+  for the same patterns
 - **Verified by:**
   `crates/pg-regex/src/properties.rs::classes_as_the_model_with_groups`;
   `crates/pg-regex/src/properties.rs::classes_as_the_model_without_groups`
@@ -887,7 +927,7 @@ gave, on the terms the call states.
   overlap, and, over ASCII alone, a range past U+007F; `\w`, `\W` and
   `[[:alnum:]]` are compiled by an `alnum` given over ASCII alone; a
   pattern names a class whose characters are not given, and `Regex::new`
-  and `Regex::new_without_groups` compile `\d`, `[[:alpha:]]`,
+  and `Regex::with_options` without groups compile `\d`, `[[:alpha:]]`,
   `[[:xdigit:]]` and `[[:blank:]]`; `[[:upper:]]`, `[\d]x]`,
   `[[:upper:]-a]` and `[\d-a]` are compiled with `upper` and `digit`
   given with no character; patterns whose classes hold the most ranges
@@ -899,17 +939,17 @@ gave, on the terms the call states.
   batches of strings in a build that counts allocations; and a fuzz
   target compiles arbitrary strings with classes given, both ways, and
   matches the ones taken against arbitrary bytes
-- **THEN** the ranges are refused, and the pattern; the forms that
-  read `alnum` past ASCII are refused; `Regex::new` and
-  `Regex::new_without_groups` refuse the first two and take the last
-  two; `[[:upper:]]` is taken and matches no string, `[\d]x]` is refused
-  at its last `]`, as PostgreSQL ends a bracket expression at the `]`
-  after a class, given empty or not, and `[[:upper:]-a]` and `[\d-a]`
-  are refused, PostgreSQL's error of a range; the patterns at a limit
-  are taken and the ones past it refused as past a limit, the one that
-  names a class of the most ranges once refused by the measure, and the
-  pattern of 10 000 that names no class taken; no call allocates, none
-  panics, and every bound lies within the string
+- **THEN** the ranges are refused, and the pattern; the forms that read
+  `alnum` past ASCII are refused; `Regex::new` and the reading without
+  groups refuse the first two and take the last two; `[[:upper:]]` is
+  taken and matches no string, `[\d]x]` is refused at its last `]`, as
+  PostgreSQL ends a bracket expression at the `]` after a class, given
+  empty or not, and `[[:upper:]-a]` and `[\d-a]` are refused,
+  PostgreSQL's error of a range; the patterns at a limit are taken and
+  the ones past it refused as past a limit, the one that names a class
+  of the most ranges once refused by the measure, and the pattern of 10
+  000 that names no class taken; no call allocates, none panics, and
+  every bound lies within the string
 - **Verified by:**
   `crates/pg-regex/src/tests.rs::classes_ascending_and_apart`;
   `crates/pg-regex/src/tests.rs::refusals_with_classes`;
@@ -925,8 +965,8 @@ gave, on the terms the call states.
 
 #### Scenario: Classes of Unicode within the crate's bounds
 - **WHEN** patterns are compiled, with their groups and as a filter, by
-  the classes PostgreSQL gives under `pg_c_utf8`, `pg_unicode_fast`
-  and `und-x-icu`: `\s+`, `\S+`, `\d+`, `\D+`, `\w`, `\w+`, `\W+`,
+  the classes PostgreSQL gives under `pg_c_utf8`, `pg_unicode_fast` and
+  `und-x-icu`: `\s+`, `\S+`, `\d+`, `\D+`, `\w`, `\w+`, `\W+`,
   `[[:alpha:]]+`, `[^[:alpha:]]+`, `[[:alnum:]]+`, `[^[:alnum:]]+`,
   `[[:punct:]]+`, `[[:print:]]+`, `[[:graph:]]+`, `[[:upper:]]+` and
   `[[:lower:]]+` with regard to case and without it, `x\w+`,
@@ -934,15 +974,15 @@ gave, on the terms the call states.
   `^[^[:alpha:]]*([[:upper:]][[:lower:]]+)`, `^\s*(\d+)\s+(\w+)`,
   `^(\w+)://(?:www\.)?[^/]+/(\w+)`, with its letters folded and not,
   `^(\w+)\s+(\w+)\s+(\w+)`, `(?:\w+\s+){3}` and `\D{1,12}`;
-  `(\w+)@(\w+)\.(\w+)` and `^(\w+)\s+(\w+)\s+(\w+)\s+(\w+)`, taken
-  as filters alone; `\w{1,4}`, taken under `pg_c_utf8` and `und-x-icu`;
+  `(\w+)@(\w+)\.(\w+)` and `^(\w+)\s+(\w+)\s+(\w+)\s+(\w+)`, taken as
+  filters alone; `\w{1,4}`, taken under `pg_c_utf8` and `und-x-icu`;
   `\D{1,16}` and `\D{1,64}$`, taken under `pg_c_utf8` alone; and
   `\w{1,5}`, `[^[:alnum:]]{1,4}`, `[^[:alpha:]]{1,4}`, `\w{1,6}$`,
   `\w{1,7}`, `\w{1,8}$`, `\w{1,4}\w{0,4}$`, `\w\w\w\w\w\w\w\w$`,
-  `\w{1,20}` and `\w{1,20}$`; and patterns of constraints beside
-  those classes: `(?:^|\s)(\w+)`, `(\w+)(?:\s|$)`, `^\s+|\s+$`,
-  `(^|/)(\w+)/`, `\y\w+\y`, `\y\w{1,20}\y`, and near the limits
-  `(?:^|x)\w{1,4}`, `(?:^|x)\w{1,5}`, `\y\w{1,4}` and `\y\w{1,5}`
+  `\w{1,20}` and `\w{1,20}$`; and patterns of constraints beside those
+  classes: `(?:^|\s)(\w+)`, `(\w+)(?:\s|$)`, `^\s+|\s+$`, `(^|/)(\w+)/`,
+  `\y\w+\y`, `\y\w{1,20}\y`, and near the limits `(?:^|x)\w{1,4}`,
+  `(?:^|x)\w{1,5}`, `\y\w{1,4}` and `\y\w{1,5}`
 - **THEN** each of the first is taken within the memory
   `Regex::memory_usage` documents; each pattern of constraints is taken
   so, or refused as past a limit, as its pin says; the two filters are
@@ -998,17 +1038,17 @@ states.
 - **WHEN** every pattern of a world of constraints, of one to three
   pieces of `a`, a space, `.` and `a*` and of the constraints `^`, `$`,
   `\A`, `\Z`, `\y`, `\Y`, `\m`, `\M`, `[[:<:]]` and `[[:>:]]`, with a
-  group that captures or none around a piece, beside a `|` outside
-  every group and inside one, and under a quantifier where a group
-  that does not capture holds one, is compiled by the classes of `C`,
-  with its groups and without them, and matched against every string
-  of up to three characters of `a`, a space and `é`, for the match, for
-  every match from the first and the second character, and for every
-  match replaced by `[\&]`
+  group that captures or none around a piece, beside a `|` outside every
+  group and inside one, and under a quantifier where a group that does
+  not capture holds one, is compiled by the classes of `C`, with its
+  groups and without them, and matched against every string of up to
+  three characters of `a`, a space and `é`, for the match, for every
+  match from the first and the second character, and for every match
+  replaced by `[\&]`
 - **THEN** the match, the bounds of every group, the matches one after
-  another and the strings replaced are those PostgreSQL gives, read
-  from its corpus of answers, and no match begins or ends between the
-  bytes of `é`
+  another and the strings replaced are those PostgreSQL gives, read from
+  its corpus of answers, and no match begins or ends between the bytes
+  of `é`
 - **Verified by:**
   `crates/pg-regex/tests/corpus.rs::the_world_of_constraints`;
   `.github/workflows/ci.yml::diff -ru crates/pg-regex/tests/corpus`
@@ -1021,20 +1061,19 @@ states.
   `^$`, `^` and `$` alone, with every match replaced; `^^a`, `a$$`,
   `a^b` and `(^|/)x$`; `\A` and `\Z` beside `^` and `$`, as
   `\Ahttps?://(?:www\.)?([^/]+)/.*\Z` over addresses; `^a|b` from a
-  start past the first character; `x*^\w+` from the third character
-  over `abab`, and `(ab$c?|a)(b*)` over `abx`, whose anchor a part that
-  may be empty precedes or follows; every match of `(,|$)` over `a,b,`
+  start past the first character; `x*^\w+` from the third character over
+  `abab`, and `(ab$c?|a)(b*)` over `abx`, whose anchor a part that may
+  be empty precedes or follows; every match of `(,|$)` over `a,b,`
   replaced by `;`; quantified groups that hold an anchor, `(?:^a)*b`
-  over `ab` and `aab`, and `(^)+x` read without its groups, over `x`
-  and `ax`; and patterns with anchors drawn past the corpus are
-  matched by the crate and by a running PostgreSQL of each supported
-  release
+  over `ab` and `aab`, and `(^)+x` read without its groups, over `x` and
+  `ax`; and patterns with anchors drawn past the corpus are matched by
+  the crate and by a running PostgreSQL of each supported release
 - **THEN** the answers are PostgreSQL's: `'  a  '` trimmed to `a`; `^`
-  matching in no search from a place past the string's start, so
-  `abab` unchanged by `x*^\w+` from the third character; `{a,b}` for
-  `(ab$c?|a)(b*)` over `abx`; `a;b;;`, an empty match of `$` right
-  after a match that is not empty; `ab` and `b` by `(?:^a)*b`; and
-  `(^)+x` matching `x` alone
+  matching in no search from a place past the string's start, so `abab`
+  unchanged by `x*^\w+` from the third character; `{a,b}` for
+  `(ab$c?|a)(b*)` over `abx`; `a;b;;`, an empty match of `$` right after
+  a match that is not empty; `ab` and `b` by `(?:^a)*b`; and `(^)+x`
+  matching `x` alone
 - **Verified by:**
   `crates/pg-regex/tests/corpus.rs::the_list_written_by_hand`;
   `.github/workflows/ci.yml::diff -ru crates/pg-regex/tests/corpus`;
@@ -1050,15 +1089,15 @@ states.
   and from the second; `x*\y\w+` from the third character over `abab`,
   and `(ab\yc?|a)(b*)` over `abx`, whose bound a part that may be empty
   precedes or follows; `(?:\y)?a` with every match replaced; the same
-  without regard to case; and patterns with bounds drawn past the
-  corpus are matched by the crate and by a running PostgreSQL, of each
+  without regard to case; and patterns with bounds drawn past the corpus
+  are matched by the crate and by a running PostgreSQL, of each
   supported release under `C`, and of the core's development branch,
   over strings of ASCII, under a collation of ICU and two of libc
 - **THEN** the answers are PostgreSQL's: for `abab`, `Xab` from the
   first character, and `abab` from the second, where the search begins
   at `b`, which `a` precedes, and its later candidate `ab`, at the third
-  character, has `b` before it, so no bound; for `ab ab`, `X X` and
-  `ab X`; `abab` unchanged by `x*\y\w+` from the third character; and
+  character, has `b` before it, so no bound; for `ab ab`, `X X` and `ab
+  X`; `abab` unchanged by `x*\y\w+` from the third character; and
   `{a,b}` for `(ab\yc?|a)(b*)` over `abx`
 - **Verified by:**
   `crates/pg-regex/tests/corpus.rs::the_list_written_by_hand`;
@@ -1069,15 +1108,17 @@ states.
 
 #### Scenario: Bounds refused, and taken
 - **WHEN** `\y`, `\m` and `[[:<:]]` are compiled by `Regex::new`, by
-  `Regex::new_without_groups`, by `Regex::with_options` with no
-  `alnum` given, with `alnum` given empty, and with `alnum` of the
-  ASCII letters and digits less one or plus one character of ASCII;
-  and by an `alnum` of the ASCII letters and digits given as ranges
-  that touch, as `0-4` and `5-9`, by the classes PostgreSQL gives under
-  `pg_c_utf8`, `pg_unicode_fast` and `und-x-icu`, and by an `alnum` of
-  those characters given over ASCII alone
-- **THEN** each of the first is refused as a form, at the `\` or the `[`
-  of its first bound, and each of the last is taken
+  `Regex::with_options` without groups, by it with no `alnum` given,
+  with `alnum` given empty, and with `alnum` of the ASCII letters and
+  digits less one or plus one character of ASCII; and by an `alnum` of
+  the ASCII letters and digits given as ranges that touch, as `0-4` and
+  `5-9`, by the classes PostgreSQL gives under `pg_c_utf8`,
+  `pg_unicode_fast` and `und-x-icu`, and by an `alnum` of those
+  characters given over ASCII alone
+- **THEN** each of the first is refused at the `\` or the `[` of its
+  first bound, for the class `Alnum` missing where it is not given, and
+  as a form where it is given empty or with other characters of ASCII;
+  and each of the last is taken
 - **Verified by:**
   `crates/pg-regex/src/tests.rs::bounds_refused_and_taken`
 
@@ -1088,14 +1129,14 @@ states.
   for the first match, the first match from a start and every match,
   against strings drawn at random of ASCII letters, digits, `_`, spaces
   and characters of two to four bytes; patterns with constraints match
-  and replace batches of strings in a build that counts allocations;
-  and a fuzz target compiles arbitrary strings by the classes of `C` and
-  by drawn classes, and matches the ones taken against arbitrary bytes
+  and replace batches of strings in a build that counts allocations; and
+  a fuzz target compiles arbitrary strings by the classes of `C` and by
+  drawn classes, and matches the ones taken against arbitrary bytes
 - **THEN** the answers are what the reference apart from the engine
   says; no call allocates, none panics, and every bound lies within the
-  string; a pattern with a bound taken by the classes of `C` and
-  refused by drawn classes whose `alnum` among the characters of ASCII
-  is not the letters and the digits is no fault
+  string; a pattern with a bound taken by the classes of `C` and refused
+  by drawn classes whose `alnum` among the characters of ASCII is not
+  the letters and the digits is no fault
 - **Verified by:**
   `crates/pg-regex/src/properties.rs::the_crate_answers_as_the_model`;
   `crates/pg-regex/src/properties.rs::every_match_as_the_model`;
@@ -1130,8 +1171,8 @@ refused.
   after it means among them, and pairs of `a`, `z` and `-`
 - **THEN** each pattern PostgreSQL rejects is refused, each one that a
   recognizer of the forms, written apart from the crate's parser, calls
-  a form is taken, and no other, and each one taken matches the
-  strings PostgreSQL says, read from its corpus of answers
+  a form is taken, and no other, and each one taken matches the strings
+  PostgreSQL says, read from its corpus of answers
 - **Verified by:**
   `crates/pg-regex/tests/corpus.rs::the_world_of_brackets`;
   `.github/workflows/ci.yml::diff -ru crates/pg-regex/tests/corpus`
@@ -1142,12 +1183,12 @@ refused.
   `[\[\]]`, `[a\-z]`, `[\n\t ]`, `[+--]`, `[--/]`, `[]-a]`, `[[(]`,
   `[\x00-\U0010FFFF]`, `[\b]`, `\x41`, `\x41b`, `\u0041b`, `\u00e9`,
   `\0`, `\012`, `\a`, `\B`, `\e`, `\f`, `\v`, `\U0001F600`, `\é` and
-  `\bword\b`; and patterns with
-  ranges beyond ASCII and escapes, drawn past the corpus, are matched by
-  the crate and by a running PostgreSQL of each supported release
+  `\bword\b`; and patterns with ranges beyond ASCII and escapes, drawn
+  past the corpus, are matched by the crate and by a running PostgreSQL
+  of each supported release
 - **THEN** the answers are PostgreSQL's: `\x41b` matches the one
-  character U+041B, `\u0041b` matches `Ab`, and `\bword\b` matches `word`
-  between two backspaces and not between two spaces
+  character U+041B, `\u0041b` matches `Ab`, and `\bword\b` matches
+  `word` between two backspaces and not between two spaces
 - **Verified by:**
   `crates/pg-regex/tests/corpus.rs::the_list_written_by_hand`;
   `.github/workflows/ci.yml::diff -ru crates/pg-regex/tests/corpus`;
@@ -1161,7 +1202,8 @@ refused.
   upper case `İ`; and `[а-я]` by a table that lacks `б`
 - **THEN** the answers of the first are PostgreSQL's, read from its
   corpus; `[^[:ascii:]]` matches `İ` and `[^\x00-\x7F]` does not; and
-  the last pattern is refused as a form, where its range begins
+  the last pattern is refused for cases that are missing, where its
+  range begins
 - **Verified by:**
   `crates/pg-regex/tests/corpus.rs::the_worlds_of_case`;
   `crates/pg-regex/src/tests.rs::one_set_one_parsed_pattern`;
@@ -1176,8 +1218,7 @@ refused.
   are compiled, some after other characters
 - **THEN** each is refused as a form, at the byte
   [`Regex::new`](../../../crates/pg-regex/src/lib.rs) names
-- **Verified by:**
-  `crates/pg-regex/src/tests.rs::forms_refused`
+- **Verified by:** `crates/pg-regex/src/tests.rs::forms_refused`
 
 #### Scenario: As the model, at the limits, no memory, no panic
 - **WHEN** patterns with ranges beyond ASCII and escapes, drawn at
@@ -1201,3 +1242,33 @@ refused.
   `crates/pg-regex/tests/alloc.rs::a_call_takes_no_memory`;
   `crates/pg-regex/tests/alloc.rs::every_match_takes_no_memory`;
   `crates/pg-regex/fuzz/fuzz_targets/pattern.rs::fuzz_target!`
+
+### Requirement: The facts of the collation C
+The crate SHALL give the facts of a collation whose character type is
+`C`, as `C` and `POSIX`, ready for its caller: `Cases::c`, the lower and
+the upper case of every character, and `Classes::c`, the nine classes.
+They SHALL be those PostgreSQL reads under such a collation: an ASCII
+letter has two cases, every other character is its own, and the nine
+classes hold characters of ASCII alone.
+
+#### Scenario: The facts of C, as PostgreSQL gives them
+- **WHEN** `Cases::c` is read for each character whose cases the corpus
+  keeps under `C`, and for ranges within ASCII, across its end, past it
+  and over every character; and `Classes::c` is compared with the
+  classes the corpus keeps under `C`
+- **THEN** they give PostgreSQL's lower and upper case of each
+  character, lacking none, and the characters of each class
+- **Verified by:** `crates/pg-regex/src/tests.rs::the_facts_of_c`
+
+#### Scenario: Patterns compiled by the facts of C
+- **WHEN** the patterns of the list written by hand under `C`, without
+  regard to case and by classes, are compiled by `Cases::c` and
+  `Classes::c`, among them `é`, a range of letters past ASCII, and the
+  range across its end from `z` to U+0080; and patterns drawn at random
+  are compiled so and by a running PostgreSQL
+- **THEN** each answer is PostgreSQL's: `é` and a range past ASCII match
+  themselves alone, and the range across the end of ASCII matches `Z`
+  too
+- **Verified by:**
+  `crates/pg-regex/tests/corpus.rs::the_list_written_by_hand`;
+  `.github/workflows/ci.yml::-p pg-regex-check -- compare`
