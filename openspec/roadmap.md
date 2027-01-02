@@ -392,10 +392,11 @@ maintainer had it compared with Apache's reader first. On 2027-01-02 the
 count was done (`docs/benchmarks/2027-01-02-parquet-readers`): the layer
 Tessera keeps above Apache's crate loses to a short recipe over it, and
 Tessera's decoder of Snappy wins. So the maintainer chose to replace the
-layer by such a recipe over Tessera's pages, next, by a change of its
-own. There is no crate for other databases ("Decided against"). The
-second part of `parquet-wide-values`, reads bounded by bytes, waits for
-the new reader, and `parquet-declared-sizes` comes after it.
+layer by such a recipe over Tessera's pages, next, as
+`parquet-short-reader` below. There is no crate for other databases
+("Decided against"). The second part of `parquet-wide-values`, reads
+bounded by bytes, waits for the new reader, and `parquet-declared-sizes`
+comes after it.
 
 ## Entries
 
@@ -1776,6 +1777,28 @@ forecast of the contract of parquet-fdw.
 - **Depends on:** nothing.
 - **Capabilities:** parquet-fdw
 - **Size:** small.
+
+### parquet-short-reader
+
+A short reader of a group's rows over Apache's crate in place of the
+layer of today.
+
+- **What:** The pass over the clauses and the reading of the other
+  columns written over the record batches and the list of rows of
+  Apache's crate `parquet`, on the pages that Tessera decompresses. The
+  column of a clause that the query wants too is read once: the pass
+  keeps the rows that passed.
+- **Why:** Over the seven queries of the comparison of 2027-01-02 a
+  recipe of this kind takes 0.732 of the cycles of Tessera's reader,
+  and it is a fraction of its code
+  (`docs/benchmarks/2027-01-02-parquet-readers`).
+- **Known:** What the pass keeps needs a bound. The recipe keeps a
+  clause's column for a whole group, and its process came to 360 MiB in
+  Q28, where today's reader holds 39.
+- **Depends on:** nothing. The rest of `parquet-wide-values` and
+  `parquet-declared-sizes` come after it.
+- **Capabilities:** parquet-fdw, string-bytes
+- **Size:** an OpenSpec change, with a measurement plan.
 
 ### parquet-wide-values
 
@@ -4955,12 +4978,13 @@ schedules, and findings of closed changes without a decision. Each
 becomes an entry, joins one, or is dropped.
 
 - **The clauses of a Parquet scan are checked in the table's order of
-  columns** (the comparison with Apache's reader). Each column after the
-  first is read only for the rows left, so a cheap clause that few rows
-  pass should come first. ClickBench's Q23 checks the patterns over
-  `Title` and `URL` before `SearchPhrase <> ''`. In the best order a
-  short recipe over Apache's crate takes 10 per cent fewer cycles in Q22
-  and 23 in Q23, and Tessera's reader of today 12 in Q23
+  columns** (the comparison with Apache's reader). A column after the
+  first is not read where no row is left, and mostly only for the rows
+  left, so a cheap clause that few rows pass should come first.
+  ClickBench's Q23 checks the patterns over `Title` and `URL` before
+  `SearchPhrase <> ''`. In the best order a short recipe over Apache's
+  crate takes 10 per cent fewer cycles in Q22 and 23 in Q23, and
+  Tessera's reader, decompressing by the crate `snap`, 12 in Q23
   (`docs/benchmarks/2027-01-02-parquet-readers`). The order needs the
   bytes of a column's chunk, which the footer gives, and the share of
   rows a clause passes, which the planner estimates.

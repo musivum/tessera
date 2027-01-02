@@ -26,33 +26,49 @@ The mark for a "yes" was 0.90.
   PostgreSQL. The branch may move onto a later `main`, and its commits
   then have other ids there.
 - **Data**: ClickBench's `hits.parquet`, 99,997,497 rows in 226 groups,
-  14.8 GB, compressed with Snappy, in the system's cache of files:
-  nothing was read from a disk.
+  14.8 GB, compressed with Snappy, in the system's cache of files.
+  Nothing was read from a disk but in the later count: four readings of
+  Q24 read 3 to 34 MB there, B's two the most. Its three ratios of D to
+  B, two of them so touched, lie within 0.01.
 - **Machine**: Apple M5 Pro, 18 cores, 64 GB, macOS, on mains. Three
   other sessions of the machine agreed to the window. A fourth ran
   builds for 24 seconds within it, while the rows of Q24 were compared
   and nothing was counted. All four agreed to the later window, and none
-  ran in it.
+  said that it ran in it. The load of the machine at the start was 1.68
+  for the finalists and 4.59 for the later count.
 - **Measure**: the cycles of the process, in the program and in the
   kernel, one thread.
+- **Time**: the finalists' step counted for five and a half minutes, past
+  the five a run may take. No process of it took more than two.
 
 The sides, as the command names them: A is Apache's reader, C Tessera's
-decompressing by the crate `snap`, as A does. B, Tessera's with its own
-decoder of Snappy, is what Tessera's scans run; the gate judges C, so B
-is counted after the pilot, beside D, the recipe over Tessera's pages.
+decompressing by the crate `snap`, as A does. B is Tessera's with its
+own decoder of Snappy, as Tessera's scans run it, but for one thing: the
+tool reads the wanted columns by windows of 8,192 rows, and a scan by
+windows of 1,024. That favours C and B over numbers. The mark was for C,
+so B is counted after the pilot, beside D, the recipe over Tessera's
+pages.
+
+The finalists' text ends with a line on "the gate". The command printed
+it at `9e74f26a`, when it had a full count behind a mark of 1.00. That
+count was taken out of the command, unused, and the line with it.
 
 ## The rows
 
-Every way of every side gives the rows of a reference that reads each
-column whole: 1,493 sides on the 24 groups of the pilot, and five a
-query on the whole file.
+Every way checked gives the rows of a reference that reads each column
+whole: 1,493 sides on the 24 groups of the pilot, and on the whole file
+the four finalists of each query with B and D. The pilot counted 56 ways
+more, which vary the fastest way of a kind, where the check had varied
+the first. Of these only the finalists were compared. The command now
+compares such ways before it counts them.
 
 ## The choice
 
 `cargo clickbench readers --pilot`, 24 groups of 10.2 million rows:
 [what was chosen](pilot/readers.txt), and
 [every side with its cycles](pilot/sides.txt), by
-[sides.py](sides.py). What it shows of Apache's reader:
+[sides.py](sides.py) from [every reading](pilot/readers.json). What it
+shows of Apache's reader:
 
 - The cheap clause first is best: `SearchPhrase <> ''` before the
   patterns over `URL` and `Title`.
@@ -91,7 +107,7 @@ C/A is the median of the three processes, which lie within 0.01 of each
 other but for Q8's, 1.70 to 1.82. The columns of cycles and instructions
 are medians of each side by itself.
 
-Written before the count: 0.95 to 1.15 over Q22 to Q24, and about 1.5
+Expected before the count: 0.95 to 1.15 over Q22 to Q24, and about 1.5
 in Q28. Both were too kind to Tessera's reader.
 
 ## What can be mended
@@ -132,20 +148,21 @@ the query, and so is the order of the clauses of B.
 | Q22 to Q24 | | | | 0.636 | 0.760 | 1.193 |
 | all seven | | | | 0.688 | 0.732 | 1.064 |
 
-The last two rows are geometric means. By the rule written before the
-count:
+The last two rows are geometric means. Two rules were written before
+the count, one for the decoder and one for the recipe:
 
 - **The decoder stays.** D takes 0.636 of the recipe's cycles, where the
   rule asks for 0.90, and no query more than 1.02. The nearest is Q8, a
   third of a billion cycles, whose three ratios are 1.00 to 1.06.
 - **The recipe is worth a proposal.** D takes 0.732 of B's cycles over
-  the seven, and no query takes more.
+  the seven, where the rule asks for at most 1.00, and no query takes
+  more.
 
 Expected was 0.70 to 0.80 of the recipe over the three queries: the
 decoder gives more. Without it the recipe would make Q22 and Q24 about
 30 per cent dearer than they are.
 
-**Memory.** Each side alone, in MB, the command's own 40 or so in the
+**Memory.** Each side alone, in MiB, the command's own 40 or so in the
 last two:
 
 | Query | B | recipe | D |
@@ -155,10 +172,11 @@ last two:
 | Q24 | 405 | 419 | 462 |
 | Q28 | 39 | 360 | 360 |
 
-The recipe keeps a clause's column for a whole group. A chunk of `URL`
-decompresses to 29 MB in the middle group and to 146 in the largest, so
-Q28, which keeps nearly all of it, holds hundreds. 18 groups of the 226
-pass 64 MB. A scan of PostgreSQL has to bound this.
+The recipe keeps a clause's column for a whole group. By the file's
+footer a chunk of `URL` decompresses to 29 MiB in the middle group and
+to 146 in the largest, so Q28, which keeps nearly all of it, holds
+hundreds. 18 groups of the 226 pass 64 MiB. A scan of PostgreSQL has to
+bound this.
 
 ## What it does not say
 

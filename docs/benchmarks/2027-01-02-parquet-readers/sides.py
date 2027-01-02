@@ -9,10 +9,12 @@ def name(side):
     if "Ours" in side:
         ours = side["Ours"]
         return f"ours {'snap' if ours['snap'] else 'own'} {','.join(ours['order'])}"
-    way = side["Apache"]
+    # "Mixed" is the recipe over Tessera's pages.
+    mixed = "Mixed" in side
+    way = side["Mixed" if mixed else "Apache"]
     strings = "dictionary" if way["dictionary"] else "views"
     return (
-        f"{way['kind']} {','.join(way['order'])} before {way['before']}"
+        f"{'over our pages, ' if mixed else ''}{way['kind']} {','.join(way['order'])} before {way['before']}"
         f" rows {way['rows']} {strings} {way['policy']}"
     )
 
