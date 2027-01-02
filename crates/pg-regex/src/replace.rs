@@ -441,17 +441,18 @@ impl Replacement {
 
     /// Gives `emit`, a piece at a time and in order, the string
     /// `regexp_replace` returns for `haystack` with every match of `regex`
-    /// from its character `start` on replaced, as with the flag `g` or a
-    /// count of 0, and `i` for a pattern compiled without regard to case,
-    /// under the collation of its classes for one compiled with classes:
-    /// the bytes before the first match, those before the start among
-    /// them; the replacement of each match, read for that match as for the
-    /// first; the bytes between the matches; and the bytes after the last.
-    /// The matches are those [`Regex::matches`](crate::Regex::matches)
-    /// gives, on its terms and over `scratch`, the call's only room: an
-    /// anchor reads the whole string, also before the start, so `^`
-    /// replaces nothing from a start past 0. A string with no match from
-    /// the start, as from a start past its end, is given whole.
+    /// from its character `start_chars` on replaced, as with the flag `g`
+    /// or a count of 0, and `i` for a pattern compiled without regard to
+    /// case, under the collation of its classes for one compiled with
+    /// classes: the bytes before the first match, those before the start
+    /// among them; the replacement of each match, read for that match as
+    /// for the first; the bytes between the matches; and the bytes after
+    /// the last. The matches are those
+    /// [`Regex::matches`](crate::Regex::matches) gives, on its terms and
+    /// over `scratch`, the call's only room: an anchor reads the whole
+    /// string, also before the start, so `^` replaces nothing from a start
+    /// past 0. A string with no match from the start, as from a start past
+    /// its end, is given whole.
     ///
     /// The call takes no memory and writes no buffer. A caller that keeps
     /// the string calls it twice: once to count the bytes of the pieces,
@@ -562,7 +563,7 @@ impl Replacement {
         &self,
         regex: &Regex,
         haystack: &[u8],
-        start: usize,
+        start_chars: usize,
         scratch: &mut [u64],
         budget: &mut u64,
         mut emit: impl FnMut(&[u8]),
@@ -578,7 +579,7 @@ impl Replacement {
         let mut replacing = (haystack.len() as u64 + 1)
             .saturating_mul(64)
             .saturating_add(parts);
-        let mut matches = regex.matches(haystack, start, scratch, budget);
+        let mut matches = regex.matches(haystack, start_chars, scratch, budget);
         let mut copied = 0;
         while let Some(found) = matches.next_match()? {
             // No check of the call's budget: giving up does no step.

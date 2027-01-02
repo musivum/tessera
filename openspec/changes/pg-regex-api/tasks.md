@@ -71,7 +71,7 @@ writes the test of a scenario marked `pending` names it there.
       the check of the scratch area. The tests of a write its budget
       covers, and of one it does not, stay; `room_too_small` tries every
       shorter buffer, with guard bytes past it. Check: as 2.5
-- [ ] 2.7 The parameter `start` is named `start_chars`. Check: the
+- [x] 2.7 The parameter `start` is named `start_chars`. Check: the
       crate's checks
 - [ ] 2.8 What a later version may change, said on the crate's page; the
       sentences on a budget, in three places, and on the groups of a
