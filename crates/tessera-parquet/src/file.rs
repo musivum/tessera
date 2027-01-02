@@ -55,6 +55,7 @@ pub struct ParquetFile {
     file: Arc<fs::File>,
     identity: Identity,
     metadata: Arc<ParquetMetaData>,
+    by_snap: bool,
 }
 
 impl ParquetFile {
@@ -98,6 +99,7 @@ impl ParquetFile {
                 file: Arc::new(file),
                 identity,
                 metadata,
+                by_snap: false,
             });
         }
         let footer = ParquetMetaDataReader::new()
@@ -117,7 +119,21 @@ impl ParquetFile {
             file: Arc::new(file),
             identity,
             metadata,
+            by_snap: false,
         })
+    }
+
+    /// The same open file, whose Snappy pages, those of dictionaries among
+    /// them, the `parquet` crate decompresses by the crate `snap`, in place
+    /// of [`crate::snappy`]. The values read are the same. It is for a
+    /// count of this reader against the crate's own, which so differ in the
+    /// reader alone.
+    #[must_use]
+    pub fn decompressed_by_snap(&self) -> Self {
+        ParquetFile {
+            by_snap: true,
+            ..self.clone()
+        }
     }
 
     /// Opens the file at `path` and checks it against the identity a scan
@@ -172,6 +188,11 @@ impl ParquetFile {
         &self.file
     }
 
+    /// Whether the `parquet` crate decompresses the file's Snappy pages.
+    pub(crate) fn by_snap(&self) -> bool {
+        self.by_snap
+    }
+
     /// The same footer over another open file, its identity that file's:
     /// for tests of reads the system fails.
     #[cfg(test)]
@@ -180,6 +201,7 @@ impl ParquetFile {
             identity: stat(&file)?,
             file: Arc::new(file),
             metadata: Arc::clone(&self.metadata),
+            by_snap: self.by_snap,
         })
     }
 

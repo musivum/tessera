@@ -34,7 +34,7 @@ interface of PostgreSQL's core, so CI runs the suites on 19 and 18.
 
 ## 2. The comparison
 
-- [ ] 2.1 In `tessera-parquet`, a way to read a file with every page and
+- [x] 2.1 In `tessera-parquet`, a way to read a file with every page and
   every dictionary page decompressed by the crate `snap`, off by
   default. Checks: a test that both ways give the same values, and that
   the switch reaches the dictionaries that groups are skipped by;

@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::BTreeSet;
 
 use datum_arrow::{ReadOutput, Unit, mask_words, oid};
@@ -5,6 +6,7 @@ use parquet::basic::LogicalType;
 
 use super::*;
 use crate::column::{ColumnRequest, map_column};
+use crate::pages::tests::DECOMPRESSED;
 use crate::reader::{ColumnReader, input_of};
 use crate::testing::{self, Column, Values};
 
@@ -225,6 +227,55 @@ fn strings_against_the_crate_s_reader() {
         // Every row is a value of the dictionary.
         assert!(rows.iter().all(|r| values.iter().any(|v| v == *r)));
     }
+}
+
+#[test]
+fn a_file_decompressed_by_snap_gives_the_same() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("t.parquet");
+    let words: Vec<Vec<u8>> = (0..600)
+        .map(|v| format!("http://example.com/{}", v % 7).into_bytes())
+        .collect();
+    let words: Vec<&[u8]> = words.iter().map(Vec::as_slice).collect();
+    let ints: Vec<i32> = (0..600).map(|v| v % 11).collect();
+    let options = testing::Options {
+        compression: parquet::basic::Compression::SNAPPY,
+        ..testing::Options::new(300, true)
+    };
+    let columns = [Column::bytes("s", &words), Column::int32("i", &ints)];
+    testing::write_with(&path, &columns, options).unwrap();
+    // The rows of every window asked, in a selection with a gap, and the
+    // dictionary of each group and column; then the streams this crate's
+    // decoder decompressed for them, and for the dictionaries alone.
+    let read = |file: &ParquetFile| {
+        let (mut windows, mut dictionaries) = (Vec::new(), Vec::new());
+        let decompressed = || DECOMPRESSED.with(Cell::take);
+        decompressed();
+        let (mut of_rows, mut of_dictionaries) = (0, 0);
+        for (name, type_oid) in [("s", oid::BYTEA), ("i", oid::INT4)] {
+            let column = map_column(file, &request(name, type_oid)).unwrap();
+            for group in 0..2 {
+                let mut mask = every(300);
+                mask[1] = 0;
+                let selection = mask.clone().into();
+                let mut reader = ColumnReader::new(file, &column, group, selection, 64).unwrap();
+                windows.push(reader.read(0, 300, &mask).unwrap().array);
+                of_rows += decompressed();
+                dictionaries.push(read_dictionary(file, &column, group).unwrap().unwrap());
+                of_dictionaries += decompressed();
+            }
+        }
+        (windows, dictionaries, of_rows, of_dictionaries)
+    };
+    let file = ParquetFile::open(&path).unwrap();
+    let (rows, dictionaries, of_rows, of_dictionaries) = read(&file);
+    // A page of values and the dictionary's for each column and group.
+    assert_eq!((of_rows, of_dictionaries), (8, 4));
+    assert_eq!(rows[0].len(), 300 - 64);
+    let (by_snap, its_dictionaries, of_rows, of_dictionaries) = read(&file.decompressed_by_snap());
+    assert_eq!((of_rows, of_dictionaries), (0, 0));
+    assert_eq!(by_snap, rows);
+    assert_eq!(its_dictionaries, dictionaries);
 }
 
 #[test]

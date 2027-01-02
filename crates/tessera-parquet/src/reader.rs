@@ -57,6 +57,8 @@ pub(crate) struct SharedFile {
     failed: Arc<Mutex<Option<(io::ErrorKind, String)>>>,
     reads: Arc<AtomicU64>,
     captured: Option<Arc<Mutex<Vec<u8>>>>,
+    /// Whether the crate decompresses the file's Snappy pages itself.
+    pub(crate) by_snap: bool,
 }
 
 impl SharedFile {
@@ -67,6 +69,7 @@ impl SharedFile {
             failed: Arc::new(Mutex::new(None)),
             reads: Arc::new(AtomicU64::new(0)),
             captured: None,
+            by_snap: file.by_snap(),
         }
     }
 

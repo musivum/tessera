@@ -8,7 +8,8 @@
 //! chunk the crate's page reader, over the chunk's metadata marked
 //! uncompressed when the chunk is compressed with Snappy, so that it
 //! hands the pages over as the file stores them. [`Snappy`] decompresses
-//! them by [`crate::snappy`]. To a read that skips rows, [`Skipped`] hands
+//! them by [`crate::snappy`], unless the file is opened for the crate to
+//! do it ([`crate::ParquetFile::decompressed_by_snap`]). To a read that skips rows, [`Skipped`] hands
 //! the pages of 32-bit integers the crate cannot skip values of laid out
 //! again by [`crate::delta`].
 
@@ -75,7 +76,7 @@ pub(crate) fn open(
     rows: usize,
 ) -> Result<Box<dyn PageReader>> {
     let reader = Arc::new(file.clone());
-    if chunk.compression() != Compression::SNAPPY {
+    if chunk.compression() != Compression::SNAPPY || file.by_snap {
         return Ok(Box::new(SerializedPageReader::new(
             reader, chunk, rows, None,
         )?));
