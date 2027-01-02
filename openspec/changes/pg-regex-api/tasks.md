@@ -32,7 +32,7 @@ writes the test of a scenario marked `pending` names it there.
 
 ## 2. The API
 
-- [ ] 2.1 `RefusalKind::MissingCases` and `MissingClass`; `Class` gains
+- [x] 2.1 `RefusalKind::MissingCases` and `MissingClass`; `Class` gains
       `Hash`. The comparison tool (`compare.rs`, its acceptance of drawn
       patterns and its refusals of a bound), the fuzz target (its three
       checks by `Form`) and `tests/corpus.rs` ask for `Limit`, or name

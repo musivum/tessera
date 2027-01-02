@@ -192,7 +192,13 @@ fn world_of_refusals(name: &str, least: [usize; 6]) {
                 Err(refusal) if take => {
                     panic!("{pattern:?} ({letter}) was refused{way}: {refusal}")
                 }
-                Err(refusal) => assert_eq!(refusal.kind(), RefusalKind::Form, "{pattern:?}{way}"),
+                // A class that is not given is a kind of its own.
+                Err(refusal) => assert!(
+                    refusal.kind() == RefusalKind::Form
+                        || !way.starts_with(" with classes")
+                            && matches!(refusal.kind(), RefusalKind::MissingClass(_)),
+                    "{pattern:?}{way}: {refusal}"
+                ),
             }
         }
     }
@@ -252,9 +258,9 @@ fn the_world_of_brackets() {
         assert_eq!(unescape(written), pattern);
         let (letter, expected) = answer.split_at(1);
         *counts.entry(letter).or_default() += 1;
-        for (options, take) in [
-            (Options::new(), letter == "T"),
-            (classes, matches!(letter, "T" | "t")),
+        for (options, take, classed) in [
+            (Options::new(), letter == "T", false),
+            (classes, matches!(letter, "T" | "t"), true),
         ] {
             for options in [options, options.without_groups(true)] {
                 let regex = match Regex::with_options(&pattern, options) {
@@ -262,7 +268,12 @@ fn the_world_of_brackets() {
                     Ok(_) => panic!("{pattern:?} ({letter}) was taken"),
                     Err(refusal) if take => panic!("{pattern:?} ({letter}): {refusal}"),
                     Err(refusal) => {
-                        assert_eq!(refusal.kind(), RefusalKind::Form, "{pattern:?}");
+                        assert!(
+                            refusal.kind() == RefusalKind::Form
+                                || !classed
+                                    && matches!(refusal.kind(), RefusalKind::MissingClass(_)),
+                            "{pattern:?}: {refusal}"
+                        );
                         continue;
                     }
                 };
@@ -758,12 +769,13 @@ fn hand_case(kind: &str, fields: &[&str], cases: &HashMap<&str, Vec<(char, char,
     let (pattern, text) = (unescape(pattern), unescape(text));
     let at = format!("{pattern:?} on {text:?} under {collation}");
     if kind == "refuse" {
-        // PostgreSQL's answer is kept for the change that takes the form.
+        // The rows lack a character of the range. PostgreSQL's answer is
+        // kept for a caller that gives them all.
         assert_eq!(rest.len(), 1, "{at}");
         let with = Options::new().case_insensitive(rows);
         for options in [with, with.without_groups(true)] {
             let refusal = Regex::with_options(&pattern, options).expect_err(&at);
-            assert_eq!(refusal.kind(), RefusalKind::Form, "{at}");
+            assert_eq!(refusal.kind(), RefusalKind::MissingCases, "{at}");
         }
         return;
     }

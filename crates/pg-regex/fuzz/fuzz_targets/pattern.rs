@@ -181,7 +181,8 @@ fn ascii_words(ranges: &[(char, char)]) -> bool {
     ascii == [('0', '9'), ('A', 'Z'), ('a', 'z')]
 }
 
-/// Whether a refusal is of a bound of a word for its `alnum`.
+/// Whether a refusal is of a bound of a word for the characters of ASCII
+/// of its `alnum`: a form, which its text alone tells from the others.
 fn bound_refused(compiled: &Result<Regex, Refusal>) -> bool {
     compiled.as_ref().is_err_and(|refusal| {
         refusal.kind() == RefusalKind::Form && refusal.reason().starts_with("a bound of a word")
@@ -193,7 +194,7 @@ fn bound_refused(compiled: &Result<Regex, Refusal>) -> bool {
 fn cases_lacked(compiled: &Result<Regex, Refusal>) -> bool {
     compiled
         .as_ref()
-        .is_err_and(|refusal| refusal.reason() == "a character whose cases the rows lack")
+        .is_err_and(|refusal| refusal.kind() == RefusalKind::MissingCases)
 }
 
 /// Whether a refusal is for a bound of memory, of the automata or of the
@@ -275,21 +276,14 @@ fuzz_target!(|data: &[u8]| {
     });
     let [(plain, plain_tested), (by_c, by_c_tested), ..] = &compiled;
     for (none, given) in [(plain, by_c), (plain_tested, by_c_tested)] {
-        // A pattern taken with no class reads none, and is read alike by
-        // classes; refused by classes for its form, it is refused with
-        // none, which takes fewer forms.
+        // A pattern taken with no class reads none, and is taken and read
+        // alike by classes.
         if none.is_ok() {
             assert_eq!(
                 given.as_ref().map(Regex::groups).ok(),
                 none.as_ref().map(Regex::groups).ok(),
                 "{pattern:?}"
             );
-        }
-        if given
-            .as_ref()
-            .is_err_and(|refusal| refusal.kind() == RefusalKind::Form)
-        {
-            assert!(none.is_err(), "{pattern:?}");
         }
     }
     for ((options, (compiled, tested)), at) in readings.into_iter().zip(&compiled).zip(0..) {
@@ -316,13 +310,13 @@ fuzz_target!(|data: &[u8]| {
         if let Err(refusal) = &compiled {
             assert!(refusal.place() <= pattern.len());
         }
-        // Without its groups a pattern is refused for its form only where
-        // it is refused with them; past a limit, as of memory, it may be
-        // alone.
+        // Without its groups a pattern is refused for its form or for a
+        // fact not given only where it is refused with them; past a limit,
+        // as of memory, it may be alone.
         if let Err(refusal) = &tested {
             assert!(refusal.place() <= pattern.len());
             assert!(
-                refusal.kind() != RefusalKind::Form || compiled.is_err(),
+                refusal.kind() == RefusalKind::Limit || compiled.is_err(),
                 "{pattern:?}"
             );
         }

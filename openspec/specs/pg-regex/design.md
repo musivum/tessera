@@ -450,8 +450,9 @@ It refuses, so that the caller leaves the pattern to PostgreSQL:
   and `Regex::new_without_groups`, or with an `alnum` whose characters
   of ASCII are not the letters and digits.
 
-Each refusal is a form, at the byte of its form: the quantifier for
-the first, and the `\` or the `[` of a bound for the last.
+Each refusal is a form, but for a bound with no `alnum` given, which is
+a class not given; each at the byte of its form: the quantifier for the
+first, and the `\` or the `[` of a bound for the last.
 
 Refused, as ways to take the anchors:
 
@@ -1122,23 +1123,24 @@ the range once (`Cases::range`): as the rows ascend, all the range's
 rows are there where the first is of its start and the one as many rows
 on as it has characters is of its end. Then it walks them. So 330 times
 a range of 4 000 characters, by a table of 4 128 rows, compiles in some
-2 ms, where a search of each character took some 75; with
-regard to case the parser walks nothing. A caller that gives a larger
-table lets a pattern walk up to some 330 times that table, as the
-documentation of `Options::case_insensitive` says. A bracket expression
-with `^` is complemented after. A character whose cases are itself
-alone, as a digit or a sign, stays a plain character, so the runs of
-literals keep it. A character the rows lack refuses the pattern as a
-form, at its place, at the `\` of its escape, or where a range that
-holds it begins, so that the caller leaves the pattern to PostgreSQL. A
-bracket expression keeps its members sorted, those that overlap or touch
-joined: a folded `[a-z]` holds two ranges for the pattern's life in
-place of 53. U+D7FF and U+E000 touch, as only surrogates lie between
-them: were they kept apart, the complement `regex-syntax` makes would
-hold both, and `[^\uD7FF\uE000]` would match either. That holds with
-regard to case too, where it changes only the parsed pattern and its
-memory, as the automata read a class sorted and joined either way. No
-code of the caller runs while the crate compiles.
+2 ms, where a search of each character took some 75; with regard to case
+the parser walks nothing. A caller that gives a larger table lets a
+pattern walk up to some 330 times that table, as the documentation of
+`Options::case_insensitive` says. A bracket expression with `^` is
+complemented after. A character whose cases are itself alone, as a digit
+or a sign, stays a plain character, so the runs of literals keep it. A
+character the rows lack refuses the pattern by a kind of its own,
+`MissingCases`, at its place, at the `\` of its escape, or where a range
+that holds it begins, so that the caller gives the character's cases or
+leaves the pattern to PostgreSQL. A bracket expression keeps its members
+sorted, those that overlap or touch joined: a folded `[a-z]` holds two
+ranges for the pattern's life in place of 53. U+D7FF and U+E000 touch,
+as only surrogates lie between them: were they kept apart, the
+complement `regex-syntax` makes would hold both, and `[^\uD7FF\uE000]`
+would match either. That holds with regard to case too, where it changes
+only the parsed pattern and its memory, as the automata read a class
+sorted and joined either way. No code of the caller runs while the crate
+compiles.
 
 The folded pattern is an ordinary parsed pattern: the tree, the
 literals, the automata, the division and the search take it as they
@@ -1316,16 +1318,16 @@ alone are a bracket expression of their class's ranges, `\w` with `_`,
 and `\D`, `\S` and `\W` the same complemented. Inside a bracket
 expression a class adds its ranges to the members, a complemented one
 the ranges between those of its class, and `^` complements the whole
-after, as PostgreSQL does, so `[a\D]` is `a` and every character that
-is not a digit. Whether a `]` or a `-` is the first member, and so a
+after, as PostgreSQL does, so `[a\D]` is `a` and every character that is
+not a digit. Whether a `]` or a `-` is the first member, and so a
 member, is told by its place after `[` or `[^`, not by the ranges read
 so far: a class given with no character adds none, and the `]` after
 `[[:upper:]` must still close the bracket expression, as the `-` of
 `[[:upper:]-a]` must still be refused, PostgreSQL's error of a range. A
-class of the nine that its caller does not give refuses the pattern as
-a form, at the `\` of its escape or the `[` of its name, so that the
-caller leaves the pattern to PostgreSQL. No code of the caller runs
-while the crate compiles.
+class of the nine that its caller does not give refuses the pattern by a
+kind that names it, `MissingClass`, at the `\` of its escape or the `[`
+of its name, so that the caller gives the class or leaves the pattern to
+PostgreSQL. No code of the caller runs while the crate compiles.
 
 A pattern so read is an ordinary parsed pattern: the tree, the
 literals, the automata and the division take it as they take any
@@ -2080,26 +2082,31 @@ how many bytes they keep,
 [`Replacement::memory_usage`](../../../crates/pg-regex/src/replace.rs),
 so that a caller that keeps them, as in a cache of compiled patterns,
 can bound the memory they hold together. Compiling allocates through
-Rust's allocator, which aborts the process when memory runs out,
-rather than return an error. A refusal is a small value, a
-[`Refusal`](../../../crates/pg-regex/src/error.rs), whose kind and
-place [`Regex::new`](../../../crates/pg-regex/src/lib.rs) describes. A
-call takes no memory: its walks read the automata and write only what
-the caller gave, and a search of every match keeps its state on the
-caller's stack and its marks in the scratch area. `Regex::find_batch`
-checks the room of the scratch area and of the slots before its first
-walk, and `Replacement::write` checks the buffer against the length it
-is given before it copies a byte. So a call without room for its answer
-stops before it writes anything, and a caller never reads half an
-answer; the [`CallError`](../../../crates/pg-regex/src/search.rs) it
-returns says which room was short. A write given a length other than
-its sizing's may write a part of its answer before its error, never
-past the buffer. The error says too that the call's budget ran out,
-`BudgetSpent`, or that a string was given up, `GaveUp`: past its own
-budget, or, for a pattern whose bounds of a word read words past ASCII,
-for a byte past ASCII its search would walk (see "The bounds of a word:
-read on ASCII, the rest given up"). The enumeration is not exhaustive,
-so a later error is no break of the API.
+Rust's allocator, which aborts the process when memory runs out, rather
+than return an error. A refusal is a small value, a
+[`Refusal`](../../../crates/pg-regex/src/error.rs), whose kind and place
+[`Regex::new`](../../../crates/pg-regex/src/lib.rs) describes. Its kind
+tells a caller what to do: a form not taken and a limit passed are left
+to PostgreSQL, where a fact not given, the cases of a character or a
+class the kind names, can be given and the pattern compiled again. The
+parser stops at the first place it cannot read, so a pattern may lack a
+second fact too. A call takes no memory: its walks read the automata and
+write only what the caller gave, and a search of every match keeps its
+state on the caller's stack and its marks in the scratch area.
+`Regex::find_batch` checks the room of the scratch area and of the slots
+before its first walk, and `Replacement::write` checks the buffer
+against the length it is given before it copies a byte. So a call
+without room for its answer stops before it writes anything, and a
+caller never reads half an answer; the
+[`CallError`](../../../crates/pg-regex/src/search.rs) it returns says
+which room was short. A write given a length other than its sizing's may
+write a part of its answer before its error, never past the buffer. The
+error says too that the call's budget ran out, `BudgetSpent`, or that a
+string was given up, `GaveUp`: past its own budget, or, for a pattern
+whose bounds of a word read words past ASCII, for a byte past ASCII its
+search would walk (see "The bounds of a word: read on ASCII, the rest
+given up"). The enumeration is not exhaustive, so a later error is no
+break of the API.
 
 ## Tests against PostgreSQL
 

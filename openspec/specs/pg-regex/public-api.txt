@@ -21,6 +21,8 @@ pub pg_regex::Class::Upper
 #[non_exhaustive] pub enum pg_regex::RefusalKind
 pub pg_regex::RefusalKind::Form
 pub pg_regex::RefusalKind::Limit
+pub pg_regex::RefusalKind::MissingCases
+pub pg_regex::RefusalKind::MissingClass(pg_regex::Class)
 pub struct pg_regex::Captures
 impl pg_regex::Captures
 pub fn pg_regex::Captures::get(&self, index: usize) -> core::option::Option<core::ops::range::Range<usize>>

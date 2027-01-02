@@ -50,6 +50,32 @@ fn verdict(refusal: Refusal) -> (RefusalKind, usize, &'static str) {
     (refusal.kind(), refusal.place(), refusal.reason())
 }
 
+/// The kind of the refusal of `pattern` at `place` for `reason`, one of
+/// [`refusals`] or of a fact not given: for a class, by the name or the
+/// escape that stands there, with regard to case.
+fn kind_of(pattern: &str, place: usize, reason: &str) -> RefusalKind {
+    match reason {
+        BOUND_NOT_GIVEN | OVER_ASCII_READ => RefusalKind::MissingClass(Class::Alnum),
+        NOT_GIVEN => {
+            let at = pattern[place..].to_ascii_lowercase();
+            let (_, class) = [
+                (r"\d", Class::Digit),
+                (r"\s", Class::Space),
+                (r"\w", Class::Alnum),
+                ("[:alpha:]", Class::Alpha),
+                ("[:lower:]", Class::Lower),
+                ("[:space:]", Class::Space),
+                ("[:upper:]", Class::Upper),
+            ]
+            .into_iter()
+            .find(|(text, _)| at.starts_with(text))
+            .unwrap_or_else(|| panic!("no class at {place} of {pattern:?}"));
+            RefusalKind::MissingClass(class)
+        }
+        _ => RefusalKind::Form,
+    }
+}
+
 /// Patterns of the forms.
 const FORMS: &[&str] = &[
     r"^https?://(?:www\.)?([^/]+)/.*$",
@@ -397,7 +423,7 @@ fn forms_refused() {
     for (pattern, place, reason) in refusals() {
         assert_eq!(
             verdict(refused(pattern)),
-            (RefusalKind::Form, place, reason),
+            (kind_of(pattern, place, reason), place, reason),
             "{pattern:?}"
         );
     }
@@ -416,7 +442,7 @@ fn forms_refused_without_groups() {
         if !FOR_GROUPS.contains(&reason) {
             assert_eq!(
                 verdict(refused_without_groups(pattern)),
-                (RefusalKind::Form, place, reason),
+                (kind_of(pattern, place, reason), place, reason),
                 "{pattern:?}"
             );
             same += 1;
@@ -615,9 +641,13 @@ fn limits() {
         );
         assert_eq!(refusal.reason(), "a size past 10 000");
     }
-    // A size past the limit with a form not taken: the form comes first.
-    let refusal = refused(r"(?:a{100}){100}\d");
-    assert_eq!((refusal.kind(), refusal.place()), (RefusalKind::Form, 15));
+    // A size past the limit with a form not taken, or with a class not
+    // given: that comes first.
+    let digit = RefusalKind::MissingClass(Class::Digit);
+    for (after, kind) in [("(?=b)", RefusalKind::Form), (r"\d", digit)] {
+        let refusal = refused(&format!("(?:a{{100}}){{100}}{after}"));
+        assert_eq!((refusal.kind(), refusal.place()), (kind, 15));
+    }
     // `*` counts once more than its least count, `+` twice: the parser's
     // size alone, as such patterns may pass the bound of memory of their
     // automata too.
@@ -920,7 +950,8 @@ fn bounds_refused_and_taken() {
     };
     let patterns = [(r"\y", 0), (r"a\m", 1), ("x[[:<:]]", 1), (r"\Ma\M", 0)];
     for (pattern, place) in patterns {
-        let not_given = (RefusalKind::Form, place, BOUND_NOT_GIVEN);
+        let missing = RefusalKind::MissingClass(Class::Alnum);
+        let not_given = (missing, place, BOUND_NOT_GIVEN);
         assert_eq!(verdict(refused(pattern)), not_given, "{pattern:?}");
         let refusal = refused_without_groups(pattern);
         assert_eq!(verdict(refusal), not_given, "{pattern:?}");
@@ -939,7 +970,7 @@ fn bounds_refused_and_taken() {
             let refusal = refused_with(pattern, alnum(ranges));
             assert_eq!(
                 verdict(refusal),
-                (RefusalKind::Form, place, reason),
+                (kind_of(pattern, place, reason), place, reason),
                 "{pattern:?} by {ranges:?}"
             );
         }
@@ -1919,7 +1950,10 @@ fn folded_by_a_turkish_i() {
 /// it is given first.
 #[test]
 fn a_character_the_rows_lack() {
-    let lack = "a character whose cases the rows lack";
+    let lacking = |place| {
+        let reason = "a character whose cases the rows lack";
+        (RefusalKind::MissingCases, place, reason)
+    };
     let ascii_rows: Vec<_> = ('\u{1}'..='\u{7f}')
         .map(|c| {
             let (lower, upper) = ascii(c);
@@ -1945,56 +1979,87 @@ fn a_character_the_rows_lack() {
         let refusal =
             |pattern, rows| verdict(Regex::with_options(pattern, options(rows)).unwrap_err());
         assert!(Regex::with_options("cafe", options(&ascii_rows)).is_ok());
-        assert_eq!(
-            refusal("caf[eé]", &ascii_rows),
-            (RefusalKind::Form, 5, lack)
-        );
-        assert_eq!(refusal("é", &ascii_rows), (RefusalKind::Form, 0, lack));
-        assert_eq!(
-            refusal("(?:a|é)", &ascii_rows),
-            (RefusalKind::Form, 5, lack)
-        );
-        assert_eq!(refusal("[^é]", &ascii_rows), (RefusalKind::Form, 2, lack));
-        assert_eq!(refusal("x[a-z]", &without_q), (RefusalKind::Form, 2, lack));
-        assert_eq!(
-            refusal("x[^0-9a-z]", &without_q),
-            (RefusalKind::Form, 6, lack)
-        );
-        assert_eq!(refusal(r"a\.", &without_dot), (RefusalKind::Form, 1, lack));
+        assert_eq!(refusal("caf[eé]", &ascii_rows), lacking(5));
+        assert_eq!(refusal("é", &ascii_rows), lacking(0));
+        assert_eq!(refusal("(?:a|é)", &ascii_rows), lacking(5));
+        assert_eq!(refusal("[^é]", &ascii_rows), lacking(2));
+        assert_eq!(refusal("x[a-z]", &without_q), lacking(2));
+        assert_eq!(refusal("x[^0-9a-z]", &without_q), lacking(6));
+        assert_eq!(refusal(r"a\.", &without_dot), lacking(1));
         // `.` folds nothing.
         assert!(Regex::with_options("a.", options(&without_dot)).is_ok());
         assert_eq!(
             refusal("a**é", &ascii_rows),
             (RefusalKind::Form, 2, "a quantifier after a quantifier")
         );
-        assert_eq!(refusal("é**", &ascii_rows), (RefusalKind::Form, 0, lack));
+        assert_eq!(refusal("é**", &ascii_rows), lacking(0));
         // A range beyond ASCII, whichever of its characters the rows lack,
         // its first and its last among them, though the rows hold others
         // past both; and a character by its code.
         let letters: Vec<_> = rows("[ϐ-ӿ]", simple);
         assert!(Regex::with_options("x[а-я]", options(&letters)).is_ok());
-        let lacking = ['а', 'б', 'я'].map(|c| {
+        let without_one = ['а', 'б', 'я'].map(|c| {
             let rows = letters.iter().copied().filter(|row| row.0 != c);
             rows.collect::<Vec<_>>()
         });
-        for rows in &lacking {
-            assert_eq!(refusal("x[а-я]", rows), (RefusalKind::Form, 2, lack));
+        for rows in &without_one {
+            assert_eq!(refusal("x[а-я]", rows), lacking(2));
         }
         // An escaped backslash begins a range as any other character.
         let from_backslash: Vec<_> = rows(r"[é\\-ê]", simple);
         assert!(Regex::with_options(r"[é\\-ê]", options(&from_backslash)).is_ok());
         let lower = &ascii_rows[..usize::from(b'y')];
-        assert_eq!(refusal("[x-z]", lower), (RefusalKind::Form, 1, lack));
+        assert_eq!(refusal("[x-z]", lower), lacking(1));
+        assert_eq!(refusal(r"a\u00e9", &ascii_rows), lacking(1));
+    }
+}
+
+/// A fact its caller did not give refuses a pattern by a kind of its own,
+/// which names the class that is missing, and the same pattern is taken
+/// once the fact is given.
+#[test]
+fn a_fact_not_given() {
+    let few = ['a', 'b'].map(|c| (c, c, c.to_ascii_uppercase()));
+    let more = rows("abé[c-f]", simple);
+    fn cases(rows: &[(char, char, char)]) -> Options<'_> {
+        Options::new().case_insensitive(Cases::new(rows).expect("ascending"))
+    }
+    for (pattern, place) in [("abé", 2), (r"ab\u00e9", 2), ("ab[c-f]", 3)] {
+        let refusal = refused_with(pattern, cases(&few));
+        let missing = RefusalKind::MissingCases;
+        assert_eq!((refusal.kind(), refusal.place()), (missing, place));
+        let taken = Regex::with_options(pattern, cases(&more));
+        assert!(taken.is_ok(), "{pattern:?}");
+    }
+    let c = c_classes();
+    let whole = Options::new().classes(given(&c));
+    let letters = [('0', '9'), ('A', 'Z'), ('a', 'z')];
+    let over_ascii = Classes::new().with_ascii(Class::Alnum, &letters);
+    let over_ascii = Options::new().classes(over_ascii.expect("ASCII"));
+    let none = Options::new();
+    let folds = Cases::new(&more).expect("ascending");
+    let (folded, folded_whole) = (none.case_insensitive(folds), whole.case_insensitive(folds));
+    for (pattern, class, place, without, with) in [
+        (r"a\d", Class::Digit, 1, none, whole),
+        ("a[[:upper:]]", Class::Alpha, 2, folded, folded_whole),
+        (r"a\w", Class::Alnum, 1, over_ascii, whole),
+        (r"a\y", Class::Alnum, 1, none, over_ascii),
+    ] {
+        let refusal = refused_with(pattern, without);
+        let missing = RefusalKind::MissingClass(class);
         assert_eq!(
-            refusal(r"a\u00e9", &ascii_rows),
-            (RefusalKind::Form, 1, lack)
+            (refusal.kind(), refusal.place()),
+            (missing, place),
+            "{pattern:?}"
         );
+        assert!(Regex::with_options(pattern, with).is_ok(), "{pattern:?}");
     }
 }
 
 /// Without regard to case, by rows that hold every character of the
 /// pattern, the forms taken and refused are those with regard to case,
-/// refused at the same places for the same reasons, both ways.
+/// refused at the same places for the same reasons, both ways; for a class
+/// not given, `lower` and `upper` are read as `alpha`, which is missing.
 #[test]
 fn forms_without_regard_to_case() {
     for case in [ascii as Mapping, simple, turkish] {
@@ -2010,19 +2075,17 @@ fn forms_without_regard_to_case() {
             );
         }
         for (pattern, place, reason) in refusals() {
+            let kind = match kind_of(pattern, place, reason) {
+                RefusalKind::MissingClass(Class::Lower | Class::Upper) => {
+                    RefusalKind::MissingClass(Class::Alpha)
+                }
+                kind => kind,
+            };
             let refusal = folded(pattern, case, false).unwrap_err();
-            assert_eq!(
-                verdict(refusal),
-                (RefusalKind::Form, place, reason),
-                "{pattern:?}"
-            );
+            assert_eq!(verdict(refusal), (kind, place, reason), "{pattern:?}");
             if !FOR_GROUPS.contains(&reason) {
                 let refusal = folded(pattern, case, true).unwrap_err();
-                assert_eq!(
-                    verdict(refusal),
-                    (RefusalKind::Form, place, reason),
-                    "{pattern:?}"
-                );
+                assert_eq!(verdict(refusal), (kind, place, reason), "{pattern:?}");
             }
         }
     }
@@ -2355,7 +2418,7 @@ fn the_fixed_classes() {
             let refusal = compiled.expect_err("refused");
             assert_eq!(
                 verdict(refusal),
-                (RefusalKind::Form, place, NOT_GIVEN),
+                (kind_of(pattern, place, NOT_GIVEN), place, NOT_GIVEN),
                 "{pattern:?}"
             );
         }
@@ -2417,10 +2480,12 @@ fn classes_without_regard_to_case() {
         Options::new().classes(only_upper).case_insensitive(cases),
     )
     .expect_err("alpha not given");
-    assert_eq!(verdict(refusal), (RefusalKind::Form, 2, NOT_GIVEN));
+    let missing = RefusalKind::MissingClass(Class::Alpha);
+    assert_eq!(verdict(refusal), (missing, 2, NOT_GIVEN));
     let refusal = Regex::with_options("x[[:lower:]]", Options::new().classes(only_alpha))
         .expect_err("lower not given");
-    assert_eq!(verdict(refusal), (RefusalKind::Form, 2, NOT_GIVEN));
+    let missing = RefusalKind::MissingClass(Class::Lower);
+    assert_eq!(verdict(refusal), (missing, 2, NOT_GIVEN));
     let lowered = Options::new().classes(only_alpha).case_insensitive(cases);
     let regex = Regex::with_options("[[:lower:]]", lowered).expect("alpha given");
     assert_eq!(found_in(&regex, "Bb").0, Some(1..2));
@@ -2476,7 +2541,7 @@ fn classes_given_empty() {
             let refusal = compile(pattern).expect_err("refused");
             assert_eq!(
                 verdict(refusal),
-                (RefusalKind::Form, place, reason),
+                (kind_of(pattern, place, reason), place, reason),
                 "{pattern:?}"
             );
         }
@@ -2510,7 +2575,7 @@ fn refusals_with_classes() {
             let refusal = Regex::with_options(pattern, options).expect_err("refused");
             assert_eq!(
                 verdict(refusal),
-                (RefusalKind::Form, place, reason),
+                (kind_of(pattern, place, reason), place, reason),
                 "{pattern:?}"
             );
             if !FOR_GROUPS.contains(&reason) {
@@ -2518,7 +2583,7 @@ fn refusals_with_classes() {
                     .expect_err("refused");
                 assert_eq!(
                     verdict(refusal),
-                    (RefusalKind::Form, place, reason),
+                    (kind_of(pattern, place, reason), place, reason),
                     "{pattern:?}"
                 );
             }
@@ -2537,7 +2602,7 @@ fn refusals_with_classes() {
         let refusal = Regex::with_options(pattern, options).expect_err("refused");
         assert_eq!(
             verdict(refusal),
-            (RefusalKind::Form, place, reason),
+            (kind_of(pattern, place, reason), place, reason),
             "{pattern:?}"
         );
     }
@@ -2563,7 +2628,11 @@ fn refusals_with_classes() {
             let refusal = Regex::with_options(pattern, options).expect_err("refused");
             assert_eq!(
                 verdict(refusal),
-                (RefusalKind::Form, place, OVER_ASCII_READ),
+                (
+                    kind_of(pattern, place, OVER_ASCII_READ),
+                    place,
+                    OVER_ASCII_READ
+                ),
                 "{pattern:?}"
             );
         }
@@ -2587,7 +2656,7 @@ fn refusals_with_classes() {
         let refusal = Regex::with_options(pattern, options).expect_err("refused");
         assert_eq!(
             verdict(refusal),
-            (RefusalKind::Form, place, reason),
+            (kind_of(pattern, place, reason), place, reason),
             "{pattern:?}"
         );
     }

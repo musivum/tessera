@@ -2,16 +2,15 @@
 
 use core::fmt;
 
+use crate::Class;
+
 /// Why a pattern was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum RefusalKind {
     /// The pattern holds a form the crate does not take, or is not a
-    /// pattern PostgreSQL compiles, or, read without regard to case, holds
-    /// a character whose cases its caller did not give, or reads a class
-    /// whose characters its caller did not give (see
-    /// [`Regex::with_options`](crate::Regex::with_options)); the caller
-    /// leaves it to PostgreSQL, which answers it or raises its own error.
+    /// pattern PostgreSQL compiles; the caller leaves it to PostgreSQL,
+    /// which answers it or raises its own error.
     Form,
     /// The pattern passes one of the crate's limits (see
     /// [`Regex::new`](crate::Regex::new)). A limit of a count, of
@@ -20,6 +19,22 @@ pub enum RefusalKind {
     /// not take as well; the limits of size and of memory are checked
     /// last, on a pattern wholly of the forms.
     Limit,
+    /// The pattern, read without regard to case, folds a character whose
+    /// cases its caller did not give (see
+    /// [`Regex::with_options`](crate::Regex::with_options)). The caller
+    /// gives them and compiles the pattern again, or leaves it to
+    /// PostgreSQL. The rest of the pattern was not read: it may need
+    /// another fact, or hold a form the crate does not take.
+    MissingCases,
+    /// The pattern reads this class, whose characters its caller did not
+    /// give, or gave over ASCII alone where the pattern reads them past
+    /// ASCII. Without regard to case the crate reads `alpha` for `lower`
+    /// and `upper`, as PostgreSQL does, and that is the class missing. The
+    /// caller gives the whole class and compiles the pattern again, or
+    /// leaves it to PostgreSQL; as for
+    /// [`MissingCases`](RefusalKind::MissingCases), the rest of the pattern
+    /// was not read.
+    MissingClass(Class),
 }
 
 /// A pattern the crate does not compile, and why.
@@ -44,7 +59,8 @@ impl Refusal {
         }
     }
 
-    /// Whether the pattern holds a form not taken or passes a limit.
+    /// Whether the pattern holds a form not taken, passes a limit, or
+    /// needs a fact of the collation its caller did not give.
     #[must_use]
     pub const fn kind(&self) -> RefusalKind {
         self.kind

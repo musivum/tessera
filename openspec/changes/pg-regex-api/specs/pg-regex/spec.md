@@ -161,7 +161,7 @@ documents.
   its `\` or the range begins, and the others as `MissingClass` of
   `Digit`, `Alpha`, `Alnum` and `Alnum`, where the class or the bound
   begins; each is taken the second time
-- **Verified by:** pending
+- **Verified by:** `crates/pg-regex/src/tests.rs::a_fact_not_given`
 
 ### Requirement: Patterns compiled for a test of a match
 The crate SHALL compile a pattern for a test of a match, a
