@@ -7,8 +7,10 @@ use std::path::Path;
 use std::sync::Arc;
 
 use parquet::file::metadata::{ParquetMetaData, ParquetMetaDataReader};
+use parquet::file::reader::ChunkReader;
 
 use crate::error::{self, Error, OBJECT_NOT_IN_PREREQUISITE_STATE, Result};
+use crate::reader::SharedFile;
 
 /// What `fstat` says of a file: its size, its time of modification, its
 /// device and its inode. Two reads of a file under one identity read one
@@ -134,6 +136,12 @@ impl ParquetFile {
             by_snap: true,
             ..self.clone()
         }
+    }
+
+    /// The file's bytes for the readers of the `parquet` crate itself, read
+    /// by the calls this crate's readers read them by.
+    pub fn chunks(&self) -> impl ChunkReader + Clone + use<> {
+        SharedFile::of(self)
     }
 
     /// Opens the file at `path` and checks it against the identity a scan

@@ -289,8 +289,16 @@ cargo clickbench readers --check --file /data/clickbench/hits.parquet
 It compares the count of the rows and, of each column, its values and
 its `NULL`s in their order, once for the columns the query wants and
 once with `WatchID`, which tells the rows of `hits` apart, beside them.
-Tessera's reader is checked twice: with its own decoder of Snappy, and
-with the crate `snap`'s. `--queries` names some of the seven.
+Tessera's reader is checked with its own decoder of Snappy and with the
+crate `snap`'s, in each order of the clauses' columns. The crate's side
+is checked in each way it can be set up: its plain reader, its push
+decoder without a cache and with one, and the short recipe of
+`tools/tessera-clickbench/src/readers/recipe.rs`, which reads each
+clause's column once by plain readers; with the clauses in each order,
+before the read or after it; in batches of 1,024 and 8,192 rows; with
+strings through their dictionary or as views; and with the rows left as
+runs or as a mask. Nothing is counted, so the ways are checked in eight
+threads. `--queries` names some of the seven.
 
 ## A run's directory
 

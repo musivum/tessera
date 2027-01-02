@@ -13,6 +13,9 @@ use parquet::file::properties::WriterProperties;
 use super::*;
 
 const ROWS: i64 = 30_000;
+/// Rows that Q39's clause on `IsDownload` fails: whole windows of the
+/// clauses, which the columns checked after it are not read for.
+const DOWNLOADS: std::ops::Range<i64> = 2_000..6_000;
 
 /// Writes `hits`, of [`ROWS`] rows in three groups: strings wholly in a
 /// dictionary in the first, past it in the others; a `NULL` in each column
@@ -98,7 +101,11 @@ fn hits(dir: &tempfile::TempDir) -> PathBuf {
         ("ResolutionWidth", shorts(&|i| 1_000 + i % 900, 2), true),
         ("IsRefresh", shorts(&|i| (i % 5 == 0).into(), 3), true),
         ("IsLink", shorts(&|i| (i % 2 == 0).into(), 4), true),
-        ("IsDownload", shorts(&|i| (i % 9 == 0).into(), 5), true),
+        (
+            "IsDownload",
+            shorts(&|i| (i % 9 == 0 || DOWNLOADS.contains(&i)).into(), 5),
+            true,
+        ),
     ])
     .unwrap();
     let props = WriterProperties::builder()
@@ -117,13 +124,15 @@ fn hits(dir: &tempfile::TempDir) -> PathBuf {
 }
 
 #[test]
-fn our_reader_gives_the_rows_of_the_reference() {
+fn every_way_gives_the_rows_of_the_reference() {
     let dir = tempfile::tempdir().unwrap();
     let path = hits(&dir);
     check(&path, &QUERIES.iter().collect::<Vec<_>>()).unwrap();
     // Each query leaves some rows, and its clauses drop some.
     for query in &QUERIES {
-        let rows = reference::read(&path, query, &[ROW.into()]).unwrap().rows;
+        let rows = reference::read(&path, &[0, 1, 2], query, &[ROW.into()])
+            .unwrap()
+            .rows;
         assert!(rows > 0, "Q{}", query.number);
         assert_eq!(
             rows == ROWS.unsigned_abs(),
@@ -132,6 +141,57 @@ fn our_reader_gives_the_rows_of_the_reference() {
             query.number
         );
     }
+}
+
+#[test]
+fn the_order_of_the_clauses_changes_what_our_reader_reads() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = ParquetFile::open(&hits(&dir)).unwrap();
+    let query = &QUERIES[6];
+    let mut windows: Vec<u64> = ours::orders(&ours::as_written(query))
+        .iter()
+        .map(|order| {
+            let order: Vec<String> = order.iter().map(|c| (*c).to_string()).collect();
+            let ours = ours::Ours::new(&file, query, &query.wanted(&file), &order).unwrap();
+            ours.read(&[0, 1, 2], &mut |_| Ok(())).unwrap()
+        })
+        .collect();
+    windows.dedup();
+    assert!(windows.len() > 1, "{windows:?}");
+}
+
+#[test]
+fn the_sides_give_arrays_of_the_same_types() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = ParquetFile::open(&hits(&dir)).unwrap();
+    let query = &QUERIES[3];
+    let (wanted, columns) = (query.wanted(&file), ours::as_written(query));
+    let mut types = Vec::new();
+    for group in 0..3 {
+        let mut of_sides = Vec::new();
+        let mut note = |batch: &[ArrayRef]| {
+            of_sides.push(
+                batch
+                    .iter()
+                    .map(|a| a.data_type().clone())
+                    .collect::<Vec<_>>(),
+            );
+            Ok(())
+        };
+        let order: Vec<String> = columns.iter().map(|c| (*c).to_string()).collect();
+        let ours = ours::Ours::new(&file, query, &wanted, &order).unwrap();
+        ours.read(&[group], &mut note).unwrap();
+        for way in apache::ways(&columns) {
+            let apache = apache::Apache::new(&file, query, &wanted, &way).unwrap();
+            apache.read(&[group], &mut note).unwrap();
+        }
+        of_sides.dedup();
+        assert_eq!(of_sides.len(), 1, "{of_sides:?}");
+        types.extend(of_sides);
+    }
+    // Through the dictionary in the first group, views in the others.
+    assert_ne!(types[0], types[1]);
+    assert_eq!(types[1], types[2]);
 }
 
 #[test]
@@ -144,7 +204,9 @@ fn the_reference_passes_the_rows_of_each_clause() {
             clauses,
             wants: &[],
         };
-        reference::read(&path, &query, &[ROW.into()]).unwrap().rows
+        reference::read(&path, &[0, 1, 2], &query, &[ROW.into()])
+            .unwrap()
+            .rows
     };
     // The rows of the file, by the rules it is written by.
     let rows = |keep: &dyn Fn(i64) -> bool| (0..ROWS).filter(|i| keep(*i)).count() as u64;

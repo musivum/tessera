@@ -13,9 +13,9 @@ use parquet::arrow::arrow_reader::{ArrowReaderOptions, ParquetRecordBatchReaderB
 
 use super::{Cell, Cells, Digest, Query, Test};
 
-/// The rows of the file at `path` that pass the query's clauses, in the
-/// columns `wanted`.
-pub fn read(path: &Path, query: &Query, wanted: &[String]) -> Result<Digest> {
+/// The rows of `groups` of the file at `path` that pass the query's
+/// clauses, in the columns `wanted`.
+pub fn read(path: &Path, groups: &[usize], query: &Query, wanted: &[String]) -> Result<Digest> {
     // The types of Parquet, not an Arrow schema the file may carry.
     let builder = ParquetRecordBatchReaderBuilder::try_new_with_options(
         File::open(path).with_context(|| format!("cannot open {}", path.display()))?,
@@ -28,6 +28,7 @@ pub fn read(path: &Path, query: &Query, wanted: &[String]) -> Result<Digest> {
     let mask = ProjectionMask::columns(builder.parquet_schema(), names);
     let mut digest = Digest::new(wanted.len());
     for batch in builder
+        .with_row_groups(groups.to_vec())
         .with_projection(mask)
         .with_batch_size(8_192)
         .build()?

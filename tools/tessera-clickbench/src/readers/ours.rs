@@ -41,6 +41,22 @@ pub fn as_written(query: &Query) -> Vec<&'static str> {
     columns
 }
 
+/// Every order of `columns`, that of the query's text first.
+pub fn orders<'a>(columns: &[&'a str]) -> Vec<Vec<&'a str>> {
+    if columns.is_empty() {
+        return vec![Vec::new()];
+    }
+    let mut orders = Vec::new();
+    for (at, first) in columns.iter().enumerate() {
+        let rest = [&columns[..at], &columns[at + 1..]].concat();
+        for mut order in self::orders(&rest) {
+            order.insert(0, first);
+            orders.push(order);
+        }
+    }
+    orders
+}
+
 impl Ours {
     /// A reader of `wanted` for the rows of `file` that pass the query's
     /// clauses, whose columns it checks in the order of `order`.
@@ -48,7 +64,7 @@ impl Ours {
         file: &ParquetFile,
         query: &Query,
         wanted: &[String],
-        order: &[&str],
+        order: &[String],
     ) -> Result<Self> {
         let columns = order
             .iter()
@@ -76,13 +92,18 @@ impl Ours {
         })
     }
 
-    /// Gives the rows of `groups` that pass.
-    pub fn read(&self, groups: &[usize], give: &mut Give<'_>) -> Result<()> {
+    /// Gives the rows of `groups` that pass, and returns how many windows of
+    /// the clauses' columns it read, which tells one order of them from
+    /// another.
+    pub fn read(&self, groups: &[usize], give: &mut Give<'_>) -> Result<u64> {
+        let mut windows = 0;
         let mut reader = GroupReader::new(&self.file, &self.columns, CLAUSE_ROWS)?;
         for &group in groups {
             reader.start_selecting(group, &self.clauses)?;
             let ready = loop {
-                if let Some(ready) = reader.select()?.ready {
+                let step = reader.select()?;
+                windows += u64::from(step.read);
+                if let Some(ready) = step.ready {
                     break ready;
                 }
             };
@@ -114,7 +135,7 @@ impl Ours {
                 give(&batch)?;
             }
         }
-        Ok(())
+        Ok(windows)
     }
 }
 
@@ -130,7 +151,7 @@ fn every(rows: usize) -> Arc<[u64]> {
 
 /// The column `name` of `file`, its strings not checked as UTF-8. The type
 /// of PostgreSQL decides which clauses it takes and nothing of the arrays.
-fn mapped(file: &ParquetFile, name: &str) -> Result<MappedColumn> {
+pub fn mapped(file: &ParquetFile, name: &str) -> Result<MappedColumn> {
     let schema = file.metadata().file_metadata().schema_descr();
     let strings = (0..schema.num_columns())
         .map(|leaf| schema.column(leaf))
@@ -149,7 +170,8 @@ fn mapped(file: &ParquetFile, name: &str) -> Result<MappedColumn> {
     Ok(map_column(file, &request)?)
 }
 
-fn clause(column: &MappedColumn, test: Test) -> Result<ClauseTest> {
+/// The test of a clause on the arrays of `column`.
+pub fn clause(column: &MappedColumn, test: Test) -> Result<ClauseTest> {
     let compare = |comparison, value| {
         ClauseTest::new(column, ClauseKind::Compare(comparison), &[Some(value)])
     };

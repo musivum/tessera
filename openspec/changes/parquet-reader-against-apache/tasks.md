@@ -41,7 +41,7 @@ interface of PostgreSQL's core, so CI runs the suites on 19 and 18.
   `cargo run --release -p tessera-bench -- --disasm --module parquet`.
 - [x] 2.2 `cargo clickbench readers --check`: our reader, the plain
   reference and their comparison over the seven queries.
-- [ ] 2.3 The ways of Apache's crate, the short recipe among them, each
+- [x] 2.3 The ways of Apache's crate, the short recipe among them, each
   checked against the reference.
 - [ ] 2.4 The count: a process a query, the six orders of the sides, the
   ratio, its interval, and the verdict by the mark of the design. Tests

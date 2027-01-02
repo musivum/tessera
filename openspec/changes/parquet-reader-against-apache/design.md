@@ -169,9 +169,10 @@ at a time.
   dictionary for each group; and over all groups at once, with views
   alone, since one reader has one schema. The push decoder with no cache
   and with one without a bound.
-- The clauses as a filter, in each order; the clauses of one column
-  joined; the cheap clause as a filter and the others after the read;
-  all after the read.
+- The clauses as a filter, in each order; the clauses of one column as a
+  filter and the others after the read; all after the read. The clauses
+  of one column are always one filter: the push decoder joins them by
+  itself, and the plain reader would else read the column for each.
 - The list of rows as the crate chooses, as runs, as a mask.
 - Batches of 1,024 and 8,192 rows.
 - **The short recipe**, at most 150 lines over Apache's public API. Each
