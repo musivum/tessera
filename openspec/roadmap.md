@@ -388,18 +388,14 @@ The maintainer has not placed them. The comparison also named
 
 From a discussion on 2026-12-25 of what it would take to use the Parquet
 reader in another database, such as Tarantool, without Tessera. The
-maintainer set the order of the two: first the comparison with Apache's
-reader, then the decision on the crate. The rest of both entries is what
-the discussion proposed. On 2027-01-01 the maintainer placed the work on
-the reader's memory around them. The first part of
-`parquet-wide-values`, an end to the errors of an allocation's size over
-wide values, comes before the comparison. The second, reads bounded by
-bytes, comes after the decision, and `parquet-declared-sizes` after it.
-
-- `parquet-reader-against-apache`: The Parquet reader compared with
-  Apache's own
-- `parquet-reader-crate`: Whether other databases get the Parquet reader
-  as a crate of its own
+maintainer had it compared with Apache's reader first. On 2027-01-02 the
+count was done (`docs/benchmarks/2027-01-02-parquet-readers`): the layer
+Tessera keeps above Apache's crate loses to a short recipe over it, and
+Tessera's decoder of Snappy wins. So the maintainer chose to replace the
+layer by such a recipe over Tessera's pages, next, by a change of its
+own. There is no crate for other databases ("Decided against"). The
+second part of `parquet-wide-values`, reads bounded by bytes, waits for
+the new reader, and `parquet-declared-sizes` comes after it.
 
 ## Entries
 
@@ -4952,151 +4948,28 @@ with gg_duckdb on 2026-12-22.
 - **Capabilities:** bench, tools
 - **Size:** a pull request a workload.
 
-### parquet-reader-against-apache
-
-The Parquet reader compared with the reader of Apache's crate `parquet`.
-From the discussion of 2026-12-25 of the reader's use in other
-databases.
-
-- **What:** A count of whether Tessera's reader takes fewer cycles than
-  Apache's, set up as well as it can be. Tessera's reader decodes pages
-  through Apache's crate; its own are the order it reads columns in, the
-  checks of clauses and the decoder of Snappy, the compression of the
-  files. The discussion proposed:
-  - **The command.** `cargo clickbench readers`, beside `decoders`, runs
-    both readers over the files of `hits`, ClickBench's table, on one
-    thread and without PostgreSQL. Each takes a query's columns and
-    clauses, the conditions of its `WHERE`, and gives the rows left as
-    Arrow arrays, the columns in memory that Apache's reader gives. The
-    command compares the values and the NULLs. Then it counts the cycles
-    of the two in turns, the finding of the rows included and the
-    reading of the footer, the file's own description at its end, left
-    out. It shows the instructions, the time, the bytes read and the
-    peak of memory beside them.
-  - **The queries.** Q22, Q23 and Q24, whose clauses over strings leave
-    few rows, and where the reader has gained the most. Beside them four
-    that must not lose: Q3 and Q8, which read numbers; Q28, a long
-    string of almost every row and a number; Q39, six clauses over
-    numbers and dates. Q24 takes every column of the first ten rows by
-    time. For the mark both readers give every column of every row left.
-    Beside it a count shows Tessera's sort, which reads the other
-    columns only for the rows that can still be among the ten; both
-    readers get one list of such rows, recorded beforehand.
-  - **Apache's reader** gets what ours has: the groups of rows skipped
-    by their statistics and dictionaries, strings given without a copy,
-    the same check of UTF-8 and the same code for a clause's test. Its
-    best way is chosen for each query, in Apache's favour on purpose, in
-    runs of their own before the runs that count. The ways are its
-    filter (`RowFilter`) with the clauses in each sensible order and
-    with the clauses of one column joined, the clauses checked after all
-    columns are read, each form of its list of rows
-    (`RowSelectionPolicy`), batches of 1,024 and 8,192 rows, and its
-    push decoder, which the caller feeds with the file's bytes, with its
-    cache of the clauses' columns and without. A list of rows known
-    beforehand is no such way, as it hides the cost of finding them.
-  - **Our reader** is counted twice, with its own decoder of Snappy and
-    with that of the crate `snap`, which Apache's reader uses.
-  - **The price of runs**, added on 2026-12-29. A chunk read through its
-    dictionary may store an index repeated a thousand times as one run.
-    Apache's crate decodes it into an index or a value a row; our reader
-    then tests a clause on each number, or looks up the answer it keeps
-    for each string of the dictionary. A profile of Q8, numbers, and of
-    Q22, strings, beside the count shows apart what the decoding, the
-    tests and the lookups take of our reader's cycles: the most that a
-    test of a run at once, part of `parquet-dictionary-clauses`, could
-    save.
-  - **The mark** the reader has to reach: at least 10 per cent fewer
-    cycles than Apache's best way, the geometric mean over Q22, Q23 and
-    Q24, in a second run too, and with `snap` on both sides; and a limit
-    on what each of the other queries may lose. The measurement plan
-    sets both before the count.
-- **Why:** The records compare the reader with its earlier versions and
-  with pg_duckdb, never with Apache's reader, which can also check
-  clauses before it reads the other columns. So it is not known what the
-  reader gains over a crate anybody can take. The maintainer decides on
-  `parquet-reader-crate` with this answer in hand.
-- **Known:**
-  - The reader of groups, which checks the clauses, writes PostgreSQL's
-    values. It has no way to give the rows left as Arrow arrays for
-    every type, and always takes its own decoder of Snappy. The work
-    adds that way, and a way to read with `snap`.
-  - The decoder alone takes 0.45 to 0.59 of `snap`'s cycles on the pages
-    of strings (`docs/benchmarks/2026-11-25-parquet-snappy`), so one
-    count with it would not tell the reader's gain from the decoder's.
-  - In `parquet` 60.3, the version Tessera takes and the plan counts,
-    the plain reader runs its filter over all its groups before it gives
-    a row, and does not use the cache; the push decoder uses it, and
-    needs no asynchronous runtime.
-  - A count on Apple silicon does not speak for Linux x86-64, the
-    target; that count goes with the one of `snappy-on-x86`.
-- **Depends on:** nothing. The pass over the clauses is in the reader's
-  crate, where the command can call it.
-- **Capabilities:** parquet-fdw
-- **Size:** a command of a few hundred lines and the two ways above,
-  with a measurement plan.
-
-### parquet-reader-crate
-
-Whether other databases get the Parquet reader as a crate of its own,
-usable without Tessera and PostgreSQL. From the discussion of
-2026-12-25.
-
-- **What:** The maintainer's decision, with the result of
-  `parquet-reader-against-apache` in hand. The reader is a crate of the
-  workspace already, `tessera-parquet`, but it is made for PostgreSQL's
-  values and is not published. The discussion proposed to leave it so if
-  it does not reach that entry's mark, and to offer Apache's crate what
-  helps every reader of Parquet, such as the decoder of Snappy. If it
-  does, the discussion proposed three steps, and the work can end after
-  each:
-  1. A trial on a branch that is never merged: Tarantool, another
-     database, reads integers and strings of a real file through this
-     reader and through Apache's. It shows whether the reader's
-     interface fits a second database, and whether that database gains.
-     One that turns all it reads into rows of its own at once would gain
-     little.
-  2. A split inside the workspace. The new crate reads a file into Arrow
-     arrays: pages, Snappy, statistics, dictionaries, and clauses over
-     the values as the file stores them. `datum-arrow`, PostgreSQL's
-     values, its error codes and all the C entries stay in Tessera.
-  3. A repository of its own and a release on crates.io, from which
-     Tessera takes the crate. The writer of Parquet files would follow
-     in a second release.
-- **Why:** `relhash`, `relspill` and `relkernels` serve any database,
-  and the reader could too. But a public crate costs upkeep for good:
-  an interface that gives Arrow's arrays makes each major version of
-  Arrow a breaking release of the crate. The discussion knew of no other
-  database that asks for it yet.
-- **Known:**
-  - The source files cannot move as they are: the code of the
-    statistics, the dictionaries and the clauses takes `MappedColumn`,
-    which holds the plan of PostgreSQL's values.
-  - The reader of groups keeps raw pointers, and references to the
-    clauses' tests that count for one thread alone, so Rust does not let
-    it pass from one thread to another, which a database with a pool of
-    threads may need.
-  - The reader catches the panics of Apache's crate over a damaged file
-    and makes them errors. In a program built with `panic = "abort"`
-    such a file ends the process.
-  - The interface need not give Arrow's arrays, as was seen on
-    2026-12-29. It can give the file's own types: arrays of numbers, the
-    bytes of strings, a bit for each `NULL` row and a dictionary's
-    indexes. Arrow then stays inside the crate, and its major versions
-    break no caller; but a database that works on Arrow has to build its
-    arrays itself. The trial shows which of the two fits.
-  - The discussion was against one C interface for all databases, since
-    each makes its own values and errors, and against a place in the
-    repository of `relhash`, whose crates do not depend on Arrow.
-- **Depends on:** `parquet-reader-against-apache`.
-- **Capabilities:** parquet-fdw
-- **Size:** large: an OpenSpec change, several pull requests.
-
 ## Not placed: the maintainer decides
 
 Remarks of finished plan items that the plan neither closes nor
 schedules, and findings of closed changes without a decision. Each
 becomes an entry, joins one, or is dropped.
 
+- **The clauses of a Parquet scan are checked in the table's order of
+  columns** (the comparison with Apache's reader). Each column after the
+  first is read only for the rows left, so a cheap clause that few rows
+  pass should come first. ClickBench's Q23 checks the patterns over
+  `Title` and `URL` before `SearchPhrase <> ''`. In the best order a
+  short recipe over Apache's crate takes 10 per cent fewer cycles in Q22
+  and 23 in Q23, and Tessera's reader of today 12 in Q23
+  (`docs/benchmarks/2027-01-02-parquet-readers`). The order needs the
+  bytes of a column's chunk, which the footer gives, and the share of
+  rows a clause passes, which the planner estimates.
+- **What Apache's crate `parquet` could take from Tessera** (the
+  comparison with Apache's reader). Two parts help every reader: the
+  decoder of Snappy, with which the same recipe takes 0.64 of the cycles
+  over Q22, Q23 and Q24, and the skips that the crate refuses in pages
+  of `DELTA_BINARY_PACKED`, which Tessera lays out again. Offered there
+  and taken, they would leave Tessera's code.
 - **Groups of a file written in parallel are not skipped by their
   dictionaries** (the move to `parquet` 60.3). To skip a group by a
   column's dictionary, the reader must know that no page of the column
@@ -6117,6 +5990,12 @@ the reason at the plan lines given. Proposing one again needs a new
 fact. An idea that was measured and closed is in
 [docs/hypotheses.md](../docs/hypotheses.md) instead.
 
+- A crate of Tessera's Parquet reader for other databases. Over
+  ClickBench's Q22, Q23 and Q24, with the same decompression, the reader
+  takes 1.295 times the cycles of 120 lines over Apache's crate, which
+  any caller can write; what it gains, it gains by the decoder of Snappy
+  alone. It comes back if another database asks for it (the maintainer,
+  2027-01-02).
 - A guard of Tessera's join cost against the core's underestimate of a
   join on several keys (TPC-H Q9: lineitem with partsupp estimated at
   2392 rows, 6 M actual, then a nested loop of 6 M index probes). The
