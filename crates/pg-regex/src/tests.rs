@@ -1179,19 +1179,19 @@ fn the_states_of_an_answer() {
 /// `\yphoto\y`, `\m[a-z]+\M` and `(^|/)\y[a-z]+`, with their groups and
 /// without, by the classes of `pg_c_utf8`, whose `alnum` goes past ASCII,
 /// and by an `alnum` of the letters and digits given over ASCII alone:
-/// every call gives each string of ASCII the answer it gives by the
-/// classes of `C`; and gives up each string with `é`, `中` or `𝟘` that its
-/// search would walk, or answers it with no match, PostgreSQL's answer,
-/// alike by every call. `é photo` and `x/é` are given up, the first by
-/// every pattern, as each search walks it; `é x`, which lacks `photo`, is
+/// every call gives each string of ASCII the answer it gives by the classes
+/// of `C`; and gives up each string with `é`, `中` or `𝟘` that its search
+/// would walk, or answers it with no match, PostgreSQL's answer, alike by
+/// every call. `é photo` and `x/é` are given up, the first by every
+/// pattern, as each search walks it; `é x`, which lacks `photo`, is
 /// answered by `\yphoto\y`'s search of its literal. Within every budget
 /// from none up to the whole work, the batch answers its strings from the
 /// first as with no bound. The sizing and the write of an answer given up
-/// fail with the error of a string given up, and those of the answers
-/// kept, packed, write the strings `C`'s answers give, the sizing within
-/// every budget up to its whole sizing the strings from the first. By the classes of `C`, and `(^|/)[a-z]+` by those of
-/// `pg_c_utf8` and by `alnum` over ASCII alone, which has no bound, no
-/// string is given up.
+/// fail with the error of a string given up, and those of the answers kept,
+/// packed, write the strings `C`'s answers give, the sizing within every
+/// budget up to its whole sizing the strings from the first. By the classes
+/// of `C`, and `(^|/)[a-z]+` by those of `pg_c_utf8` and by `alnum` over
+/// ASCII alone, which has no bound, no string is given up.
 #[test]
 fn strings_given_up_past_ascii() {
     let unicode = classes_of("pg_c_utf8");

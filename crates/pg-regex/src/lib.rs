@@ -812,13 +812,13 @@ impl Regex {
     ///
     /// So, by Unicode's simple mappings, which PostgreSQL's builtin
     /// collation `pg_c_utf8` and its collations of ICU follow: `k` matches
-    /// `k` and `K`, not the Kelvin sign `K`, whose lower case is
-    /// `k`; the Kelvin sign matches `k` and itself; `ſ`, whose upper case
-    /// is `S`, matches `ſ` and `S`, not `s`; and `ǅ`, a letter of title
-    /// case whose lower case is `ǆ` and upper case `Ǆ`, matches `ǆ` and
-    /// `Ǆ` but not `ǅ`, as `[ǅ]` does, where the range `[ǅ-ǅ]` matches
-    /// all three. By a Turkish collation of libc, whose upper case of `i` is `İ`
-    /// and lower case of `I` is `ı`, `i` matches `i` and `İ`, not `I`.
+    /// `k` and `K`, not the Kelvin sign `K`, whose lower case is `k`; the
+    /// Kelvin sign matches `k` and itself; `ſ`, whose upper case is `S`,
+    /// matches `ſ` and `S`, not `s`; and `ǅ`, a letter of title case whose
+    /// lower case is `ǆ` and upper case `Ǆ`, matches `ǆ` and `Ǆ` but not
+    /// `ǅ`, as `[ǅ]` does, where the range `[ǅ-ǅ]` matches all three. By a
+    /// Turkish collation of libc, whose upper case of `i` is `İ` and lower
+    /// case of `I` is `ı`, `i` matches `i` and `İ`, not `I`.
     ///
     /// The rows hold each character read so: each character outside a
     /// range, and each character of each range. A pattern with a character
@@ -860,17 +860,18 @@ impl Regex {
     /// none, so `[[:upper:]]` then matches nothing, and the `]` after it
     /// closes the bracket expression.
     ///
-    /// A pattern that reads a class its [`Classes`] do not give is
-    /// refused, so that its caller leaves it to PostgreSQL, and so is one
-    /// that reads by a form above a class given over ASCII alone, by
-    /// [`Classes::with_alnum_over_ascii`], which the bounds of a word alone read, as
-    /// each of these forms reads its class past ASCII too. Refused too,
-    /// as by `new`: a class at an end of a range, as `[\w-z]` or `[a-\d]`,
-    /// PostgreSQL's error; any other name, as `[[:foo:]]`, and `[:<:]` and
-    /// `[:>:]` inside a larger bracket expression, as `[[:<:]a]`,
-    /// PostgreSQL's error; a collating element or an equivalence class, as
-    /// `[[.a.]]` or `[[=a=]]`; and a constraint inside a bracket
-    /// expression, as `[\y]` or `[\A]`, PostgreSQL's error.
+    /// A pattern that reads a class its [`Classes`] do not give is refused,
+    /// so that its caller leaves it to PostgreSQL, and so is one that reads
+    /// by a form above a class given over ASCII alone, by
+    /// [`Classes::with_alnum_over_ascii`], which the bounds of a word alone
+    /// read, as each of these forms reads its class past ASCII too. Refused
+    /// too, as by `new`: a class at an end of a range, as `[\w-z]` or
+    /// `[a-\d]`, PostgreSQL's error; any other name, as `[[:foo:]]`, and
+    /// `[:<:]` and `[:>:]` inside a larger bracket expression, as
+    /// `[[:<:]a]`, PostgreSQL's error; a collating element or an
+    /// equivalence class, as `[[.a.]]` or `[[=a=]]`; and a constraint
+    /// inside a bracket expression, as `[\y]` or `[\A]`, PostgreSQL's
+    /// error.
     ///
     /// # The bounds of a word
     ///
@@ -895,17 +896,17 @@ impl Regex {
     /// `alnum` holds no character past ASCII, as under a collation of the C
     /// character type, every bound is read exactly. Where it holds some, as
     /// under the collations of Unicode's classes, or is given over ASCII
-    /// alone, by [`Classes::with_alnum_over_ascii`], so that the crate does not know it
-    /// past ASCII, a bound is exact over strings of ASCII alone, and a
-    /// string with a byte past ASCII is given up where its search would
-    /// walk it (see "The strings given up" at
+    /// alone, by [`Classes::with_alnum_over_ascii`], so that the crate does
+    /// not know it past ASCII, a bound is exact over strings of ASCII
+    /// alone, and a string with a byte past ASCII is given up where its
+    /// search would walk it (see "The strings given up" at
     /// [`find_batch`](Regex::find_batch)). Elsewhere the crate refuses the
     /// bound, so that its caller leaves the pattern to PostgreSQL: where
     /// `alnum` is not given, as by `new`, and where its characters of ASCII
-    /// are other than the letters and the digits.
-    /// The classes are read only while compiling: no code of the caller
-    /// runs then, and the compiled pattern keeps nothing of them but the
-    /// characters of the classes it reads, as its bracket expressions.
+    /// are other than the letters and the digits. The classes are read only
+    /// while compiling: no code of the caller runs then, and the compiled
+    /// pattern keeps nothing of them but the characters of the classes it
+    /// reads, as its bracket expressions.
     ///
     /// # The forms taken and the limits
     ///
@@ -1091,9 +1092,9 @@ impl Regex {
     /// [`CallError::ScratchTooSmall`] when `scratch` is shorter than
     /// [`scratch_words`](Regex::scratch_words) of the string's length, and
     /// [`CallError::BudgetSpent`] when the budget runs out before the
-    /// string is answered: its work is then lost, and a call again finishes
-    /// it only under a budget of at least its own steps (see "The budget of
-    /// a call" at [`find_batch`](Regex::find_batch)); and
+    /// string is answered: its work is then lost, and a call again with a
+    /// budget of at least its own steps finishes it (see "The budget of a
+    /// call" at [`find_batch`](Regex::find_batch)); and
     /// [`CallError::GaveUp`] for a string given up (see "The strings given
     /// up" there).
     pub fn find(
@@ -1220,13 +1221,14 @@ impl Regex {
     /// reads as given up, and the slots after it hold what they held. So a
     /// slot its caller made for the call, by [`Answer::default`], reads as
     /// given up until a call answers its string, and a slot used before
-    /// holds the answer of another string. The work done on the string the call did not finish is
-    /// lost: a call over the rest with a new budget takes that string again
-    /// from its start, and finishes it only under a budget of at least that
-    /// string's own steps. So a caller that calls again and again with the
-    /// same small budget over a string whose steps pass it never ends: it
-    /// gives such a string a larger budget, or leaves it to another way. A
-    /// caller that bounds nothing gives `u64::MAX`.
+    /// holds the answer of another string. The work done on the string the
+    /// call did not finish is lost: a call over the rest with a new budget
+    /// takes that string again from its start. A budget of at least that
+    /// string's own steps finishes it; a smaller one may not. So a caller
+    /// that calls again and again with the same small budget over a string
+    /// whose steps pass it may never end: it gives such a string a larger
+    /// budget, or leaves it to another way. A caller that bounds nothing
+    /// gives `u64::MAX`.
     ///
     /// # Errors
     ///
@@ -1276,12 +1278,12 @@ impl Regex {
 
     /// The search of [`find_batch`](Regex::find_batch) and of
     /// [`find_batch_from`](Regex::find_batch_from), each string from
-    /// `place`, and the count of the strings answered: the search of a pattern that looks
-    /// ([`Engine::looks`](search::Engine::looks)) or of one that does not,
-    /// chosen once a call, before anything else the call does. The search
-    /// of a pattern that looks is a call out of line on a path marked cold,
-    /// so that the choice, a test and a branch, changes nothing in the
-    /// code of the search of a pattern that does not look.
+    /// `place`, and the count of the strings answered: the search of a
+    /// pattern that looks ([`Engine::looks`](search::Engine::looks)) or of
+    /// one that does not, chosen once a call, before anything else the call
+    /// does. The search of a pattern that looks is a call out of line on a
+    /// path marked cold, so that the choice, a test and a branch, changes
+    /// nothing in the code of the search of a pattern that does not look.
     #[inline(always)]
     fn find_batch_at(
         &self,
@@ -1433,14 +1435,14 @@ impl Regex {
     /// string's count of characters searches once, at its end; past it,
     /// there is no match. An anchor reads the whole string, not the piece
     /// from the start: `^` and `\A` hold at the string's start alone, so a
-    /// pattern that begins with one has no match from a start past 0, and
-    /// `^a|b` matches only `b` there; `$` and `\Z` hold at its end. The
-    /// match starts at the leftmost position at or after that byte and is
-    /// the longest there, divided among the groups as `find_batch` divides
-    /// its match. The answers are PostgreSQL's on the terms `find_batch`
-    /// states, a string given up as "The strings given up" there says,
-    /// after the count of the characters before the start, and the call
-    /// takes no memory: `scratch` is as for `find_batch`.
+    /// pattern whose every alternative begins with one has no match from a
+    /// start past 0, and `^a|b` matches only `b` there; `$` and `\Z` hold
+    /// at its end. The match starts at the leftmost position at or after
+    /// that byte and is the longest there, divided among the groups as
+    /// `find_batch` divides its match. The answers are PostgreSQL's on the
+    /// terms `find_batch` states, a string given up as "The strings given
+    /// up" there says, after the count of the characters before the start,
+    /// and the call takes no memory: `scratch` is as for `find_batch`.
     ///
     /// # The budget of a call
     ///
@@ -1537,11 +1539,11 @@ impl Regex {
     ///   groups as [`find_batch`](Regex::find_batch) divides the first
     ///   match. An anchor reads the whole string, also before the place a
     ///   search begins: `^` and `\A` tie a match to the string's start
-    ///   alone, so a pattern that begins with one has one match at most,
-    ///   and none from a start past 0, and in any other place hold in the
-    ///   first search alone, as every match of `^|$` over `ab` is the
-    ///   empty piece at 0 and at 2; `$` and `\Z` tie a match to the
-    ///   string's end.
+    ///   alone, so a pattern whose every alternative begins with one has
+    ///   one match at most, and none from a start past 0, and in any other
+    ///   place hold in the first search alone, as every match of `^|$` over
+    ///   `ab` is the empty piece at 0 and at 2; `$` and `\Z` tie a match to
+    ///   the string's end.
     /// - **The next search** begins at the match's end. After an empty
     ///   match it begins at the byte past the character there, one to four
     ///   bytes, one where the bytes are not UTF-8, and there is none past

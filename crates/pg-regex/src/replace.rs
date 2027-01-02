@@ -61,15 +61,15 @@ fn push_text(parts: &mut Vec<Part>, start: usize, end: usize) {
 /// `\0`, and `\10` is group 1 then `0`. Every text is a replacement, so
 /// making one cannot fail.
 ///
-/// A replacement is read-only: it serves any number of calls, from
-/// several threads at once, with any compiled pattern, and a call takes
-/// no memory. A batch is replaced in two calls over the strings and the
-/// answers [`Regex::find_batch`](crate::Regex::find_batch) gave for them:
+/// A replacement is read-only: it serves any number of calls, from several
+/// threads at once, with any compiled pattern, and a call takes no memory.
+/// A batch is replaced in two calls over the strings and the answers
+/// [`Regex::find_batch`](crate::Regex::find_batch) gave for them:
 /// [`length`](Replacement::length) gives the bytes of all the replaced
 /// strings, so that the caller can give a buffer of that size, and
-/// [`write`](Replacement::write) writes them into it one after another. For one string,
-/// [`replace_every`](Replacement::replace_every) gives the string with
-/// every match from a start replaced, a piece at a time, as
+/// [`write`](Replacement::write) writes them into it one after another. For
+/// one string, [`replace_every`](Replacement::replace_every) gives the
+/// string with every match from a start replaced, a piece at a time, as
 /// `regexp_replace` with the flag `g` returns it. Each call works within a
 /// budget of steps, as `find_batch` does.
 ///
@@ -283,7 +283,8 @@ impl Replacement {
     ///
     /// [`write`](Replacement::write) charges its copies the same steps, so
     /// that the write of the strings measured, into a buffer of the length
-    /// this call found, takes the steps this call took.
+    /// this call found, takes at most the steps this call took, and as many
+    /// where this call measured every string.
     ///
     /// # Errors
     ///
@@ -345,18 +346,18 @@ impl Replacement {
     /// # The budget of a call
     ///
     /// The call writes within `budget` steps, which it lessens, with the
-    /// steps and the units of [`length`](Replacement::length), its copies
-    /// a step a byte: a write into a buffer of the length its sizing found,
+    /// steps and the units of [`length`](Replacement::length), its copies a
+    /// step a byte: a write into a buffer of the length its sizing found,
     /// within the steps that sizing took, over the same strings and
-    /// answers, takes the same steps, and so writes every string. Where what is left covers the
-    /// most steps the call can take, a step a string and a step a part of
-    /// the replacement for each, and a step a byte of `buffer`, which holds
-    /// every byte it writes, the call checks the budget once, before the
-    /// first string, and charges the steps it took after the last. A piece
-    /// past the buffer then ends the call as it ends a write that checks
-    /// each unit: the steps before that piece charged, and
-    /// [`CallError::BudgetSpent`] where they reach the budget, else
-    /// [`CallError::BufferTooSmall`].
+    /// answers, takes the same steps, and so writes every string. Where
+    /// what is left covers the most steps the call can take, a step a
+    /// string and a step a part of the replacement for each, and a step a
+    /// byte of `buffer`, which holds every byte it writes, the call checks
+    /// the budget once, before the first string, and charges the steps it
+    /// took after the last. A piece past the buffer then ends the call as
+    /// it ends a write that checks each unit: the steps before that piece
+    /// charged, and [`CallError::BudgetSpent`] where they reach the budget,
+    /// else [`CallError::BufferTooSmall`].
     ///
     /// # Errors
     ///
@@ -367,8 +368,9 @@ impl Replacement {
     /// out before the last string is written, as can happen only with a
     /// buffer shorter than the length or a budget smaller than the steps
     /// its sizing found: the buffer and the ends of the strings before may
-    /// then hold a part of the answer. [`CallError::GaveUp`] at an answer of a string given up,
-    /// which its sizing fails on too, the strings before it written.
+    /// then hold a part of the answer. [`CallError::GaveUp`] at an answer
+    /// of a string given up, which its sizing fails on too, the strings
+    /// before it written.
     pub fn write(
         &self,
         haystacks: &[&[u8]],
@@ -821,9 +823,9 @@ mod tests {
     /// short ends at the piece past the buffer with the error and the
     /// budget a write that checks each unit leaves, and does not copy
     /// again: `x` by `^x` and 1 000 `\&`, given a buffer of 999 bytes and
-    /// the budget 2 000, its most steps, visits the 1 000 parts once and copies 999
-    /// bytes; the steps before the last piece reach the budget, so the
-    /// budget is spent, as for a write that checks each unit.
+    /// the budget 2 000, its most steps, visits the 1 000 parts once and
+    /// copies 999 bytes; the steps before the last piece reach the budget,
+    /// so the budget is spent, as for a write that checks each unit.
     #[test]
     fn a_covered_write_past_its_buffer() {
         let regex = Regex::new("^x").expect("a pattern of the forms");
@@ -1020,8 +1022,8 @@ mod tests {
 
     /// A write checks each piece against the buffer as it copies it: `x` by
     /// `^x` and `a\&`, whose string is `ax`, given a buffer of one byte,
-    /// writes `a` and fails before `x`, the byte past the buffer untouched. Its
-    /// error and the budget it leaves are those of a write that checks
+    /// writes `a` and fails before `x`, the byte past the buffer untouched.
+    /// Its error and the budget it leaves are those of a write that checks
     /// each unit, also where the budget covers its most steps, 4: the
     /// string's step, the two parts and `a`, then `x` past the buffer with
     /// a budget to spare, or the budget spent first at 4 and below.

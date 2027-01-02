@@ -73,7 +73,7 @@ writes the test of a scenario marked `pending` names it there.
       shorter buffer, with guard bytes past it. Check: as 2.5
 - [x] 2.7 The parameter `start` is named `start_chars`. Check: the
       crate's checks
-- [ ] 2.8 What a later version may change, said on the crate's page; the
+- [x] 2.8 What a later version may change, said on the crate's page; the
       sentences on a budget, in three places, and on the groups of a
       match corrected; the README's first example by the facts of `C`,
       its example of a class not given kept. Check: the crate's checks
