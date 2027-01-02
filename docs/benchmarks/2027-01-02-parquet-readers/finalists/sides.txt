@@ -1,0 +1,105 @@
+Q3, 4 sides, 1 readings
+     664.9     2291.2  1.000 Whole  before 0 rows 8192 views Auto
+     665.8     2291.5  1.001 Recipe  before 0 rows 8192 views Auto
+     666.6     2298.6  1.003 Push  before 0 rows 8192 dictionary Auto
+     701.6     2533.1  1.055 ours snap 
+Q3, 4 sides, 1 readings
+     662.7     2291.7  1.000 Recipe  before 0 rows 8192 views Auto
+     663.1     2298.8  1.001 Push  before 0 rows 8192 dictionary Auto
+     663.3     2291.1  1.001 Whole  before 0 rows 8192 views Auto
+     698.3     2533.7  1.054 ours snap 
+Q3, 4 sides, 1 readings
+     663.9     2291.1  1.000 Whole  before 0 rows 8192 views Auto
+     664.0     2298.6  1.000 Push  before 0 rows 8192 dictionary Auto
+     664.2     2291.5  1.000 Recipe  before 0 rows 8192 views Auto
+     697.2     2533.1  1.050 ours snap 
+Q8, 4 sides, 1 readings
+     324.2     1823.3  1.000 Plain AdvEngineID before 0 rows 8192 views Auto
+     325.6     1827.4  1.004 PushCached AdvEngineID before 0 rows 8192 dictionary Runs
+     338.5     1888.7  1.044 Recipe AdvEngineID before 1 rows 8192 views Auto
+     554.2     3224.9  1.710 ours snap AdvEngineID
+Q8, 4 sides, 1 readings
+     304.1     1828.3  1.000 PushCached AdvEngineID before 0 rows 8192 dictionary Runs
+     318.0     1824.2  1.046 Plain AdvEngineID before 0 rows 8192 views Auto
+     331.8     1889.6  1.091 Recipe AdvEngineID before 1 rows 8192 views Auto
+     553.3     3225.3  1.820 ours snap AdvEngineID
+Q8, 4 sides, 1 readings
+     302.2     1823.2  1.000 Plain AdvEngineID before 0 rows 8192 views Auto
+     309.4     1827.4  1.024 PushCached AdvEngineID before 0 rows 8192 dictionary Runs
+     317.3     1888.6  1.050 Recipe AdvEngineID before 1 rows 8192 views Auto
+     535.1     3225.4  1.771 ours snap AdvEngineID
+Q22, 4 sides, 1 readings
+   18524.6    43990.1  1.000 Recipe SearchPhrase,URL before 2 rows 8192 dictionary Auto
+   18631.3    43492.1  1.006 PushCached SearchPhrase,URL before 1 rows 8192 dictionary Auto
+   21033.5    49778.4  1.135 Plain SearchPhrase,URL before 1 rows 8192 dictionary Auto
+   22252.4    60854.0  1.201 ours snap URL,SearchPhrase
+Q22, 4 sides, 1 readings
+   18598.2    43447.3  1.000 PushCached SearchPhrase,URL before 1 rows 8192 dictionary Auto
+   18604.6    44035.3  1.000 Recipe SearchPhrase,URL before 2 rows 8192 dictionary Auto
+   21003.7    49805.5  1.129 Plain SearchPhrase,URL before 1 rows 8192 dictionary Auto
+   22171.1    60835.5  1.192 ours snap URL,SearchPhrase
+Q22, 4 sides, 1 readings
+   18552.7    43992.0  1.000 Recipe SearchPhrase,URL before 2 rows 8192 dictionary Auto
+   18676.7    43454.7  1.007 PushCached SearchPhrase,URL before 1 rows 8192 dictionary Auto
+   20977.0    49787.2  1.131 Plain SearchPhrase,URL before 1 rows 8192 dictionary Auto
+   22227.0    60860.6  1.198 ours snap URL,SearchPhrase
+Q23, 4 sides, 1 readings
+   23482.5    58590.2  1.000 Recipe SearchPhrase,Title,URL before 3 rows 8192 dictionary Auto
+   24464.4    60616.9  1.042 PushCached SearchPhrase,Title,URL before 3 rows 1024 dictionary Auto
+   34583.7    81117.9  1.473 Plain SearchPhrase,Title,URL before 3 rows 8192 dictionary Auto
+   36644.5    94614.4  1.560 ours snap Title,SearchPhrase,URL
+Q23, 4 sides, 1 readings
+   23558.7    58601.3  1.000 Recipe SearchPhrase,Title,URL before 3 rows 8192 dictionary Auto
+   24514.6    60625.6  1.041 PushCached SearchPhrase,Title,URL before 3 rows 1024 dictionary Auto
+   34659.9    81133.5  1.471 Plain SearchPhrase,Title,URL before 3 rows 8192 dictionary Auto
+   36689.1    94645.7  1.557 ours snap Title,SearchPhrase,URL
+Q23, 4 sides, 1 readings
+   23540.1    58602.0  1.000 Recipe SearchPhrase,Title,URL before 3 rows 8192 dictionary Auto
+   24545.9    60645.2  1.043 PushCached SearchPhrase,Title,URL before 3 rows 1024 dictionary Auto
+   34624.2    81128.1  1.471 Plain SearchPhrase,Title,URL before 3 rows 8192 dictionary Auto
+   36750.7    94644.3  1.561 ours snap Title,SearchPhrase,URL
+Q24, 4 sides, 1 readings
+   47903.0   124672.4  1.000 Recipe URL before 1 rows 8192 dictionary Auto
+   49200.1   126156.4  1.027 PushCached URL before 1 rows 8192 views Auto
+   54729.6   136982.1  1.143 Plain URL before 1 rows 8192 dictionary Auto
+   55715.2   145505.9  1.163 ours snap URL
+Q24, 4 sides, 1 readings
+   47951.2   124673.8  1.000 Recipe URL before 1 rows 8192 dictionary Auto
+   49169.8   126116.1  1.025 PushCached URL before 1 rows 8192 views Auto
+   54665.6   136990.8  1.140 Plain URL before 1 rows 8192 dictionary Auto
+   55724.0   145555.9  1.162 ours snap URL
+Q24, 4 sides, 1 readings
+   47931.7   124682.0  1.000 Recipe URL before 1 rows 8192 dictionary Auto
+   49195.8   126117.5  1.026 PushCached URL before 1 rows 8192 views Auto
+   54735.0   136931.2  1.142 Plain URL before 1 rows 8192 dictionary Auto
+   55691.2   145487.5  1.162 ours snap URL
+Q28, 4 sides, 1 readings
+   14797.8    32764.6  1.000 Whole URL before 0 rows 8192 views Auto
+   14830.0    32453.2  1.002 Push URL before 0 rows 8192 dictionary Runs
+   14957.5    33365.8  1.011 Recipe URL before 1 rows 8192 dictionary Auto
+   28802.3    60805.1  1.946 ours snap URL
+Q28, 4 sides, 1 readings
+   14832.1    32788.3  1.000 Whole URL before 0 rows 8192 views Auto
+   14872.6    32503.6  1.003 Push URL before 0 rows 8192 dictionary Runs
+   15094.8    33393.4  1.018 Recipe URL before 1 rows 8192 dictionary Auto
+   28799.1    60815.3  1.942 ours snap URL
+Q28, 4 sides, 1 readings
+   14829.4    32784.5  1.000 Whole URL before 0 rows 8192 views Auto
+   14864.4    32462.8  1.002 Push URL before 0 rows 8192 dictionary Runs
+   15001.5    33392.8  1.012 Recipe URL before 1 rows 8192 dictionary Auto
+   28853.1    60800.0  1.946 ours snap URL
+Q39, 4 sides, 1 readings
+     137.6      301.3  1.000 Plain IsLink,IsDownload,EventDate,IsRefresh,CounterID before 5 rows 8192 dictionary Mask
+     138.9      315.6  1.010 Recipe IsLink,CounterID,IsDownload,IsRefresh,EventDate before 5 rows 8192 views Auto
+     144.2      305.8  1.048 Push IsLink,IsRefresh,CounterID,IsDownload,EventDate before 5 rows 8192 dictionary Mask
+     154.7      399.3  1.124 ours snap CounterID,IsLink,EventDate,IsDownload,IsRefresh
+Q39, 4 sides, 1 readings
+     137.5      301.4  1.000 Plain IsLink,IsDownload,EventDate,IsRefresh,CounterID before 5 rows 8192 dictionary Mask
+     138.1      315.6  1.004 Recipe IsLink,CounterID,IsDownload,IsRefresh,EventDate before 5 rows 8192 views Auto
+     144.3      305.9  1.049 Push IsLink,IsRefresh,CounterID,IsDownload,EventDate before 5 rows 8192 dictionary Mask
+     154.7      399.1  1.125 ours snap CounterID,IsLink,EventDate,IsDownload,IsRefresh
+Q39, 4 sides, 1 readings
+     138.5      301.3  1.000 Plain IsLink,IsDownload,EventDate,IsRefresh,CounterID before 5 rows 8192 dictionary Mask
+     138.5      315.6  1.000 Recipe IsLink,CounterID,IsDownload,IsRefresh,EventDate before 5 rows 8192 views Auto
+     144.9      306.0  1.046 Push IsLink,IsRefresh,CounterID,IsDownload,EventDate before 5 rows 8192 dictionary Mask
+     155.2      398.8  1.121 ours snap CounterID,IsLink,EventDate,IsDownload,IsRefresh

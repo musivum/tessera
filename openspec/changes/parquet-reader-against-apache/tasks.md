@@ -46,7 +46,7 @@ interface of PostgreSQL's core, so CI runs the suites on 19 and 18.
 - [x] 2.4 The count: a process a query, the six orders of the sides, the
   ratio, its interval, and the verdict by the mark of the design. Tests
   of the verdict on made readings.
-- [ ] 2.5 A run: the pilot, the finalists over the whole file, the ways
+- [x] 2.5 A run: the pilot, the finalists over the whole file, the ways
   frozen in the record, and the gate. Past the gate nothing runs until
   the maintainer has decided.
 - [ ] 2.6 A run: the full count, twice, and its record under
