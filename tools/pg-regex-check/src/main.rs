@@ -30,69 +30,69 @@
 //! which `cargo publish --dry-run -p pg-regex` shows among the package's
 //! files.
 //!
-//! `cargo pg-regex-check compare` starts the same cluster and compares the
-//! crate with it, with no file, over patterns and strings drawn past the
-//! small worlds by a seed, each string searched for every match from a
-//! drawn start too, and over patterns at the crate's limits; half the
+//! `cargo pg-regex-check compare` starts the same cluster and compares
+//! the crate with it, with no file, over patterns and strings drawn past
+//! the small worlds by a seed, each string searched for every match from
+//! a drawn start too, and over patterns at the crate's limits; half the
 //! patterns drawn, and the list written by hand without regard to case,
-//! are compiled without regard to case by the cases derived as the
-//! corpus derives them, among the characters compared. Half the patterns
-//! drawn draw classes among their atoms and characters the classes tell
-//! apart among those of their strings, and they and the list written by
-//! hand with classes are compiled with the classes derived as the corpus
+//! are compiled without regard to case by the cases derived as the corpus
+//! derives them, among the characters compared. Half the patterns drawn
+//! draw classes among their atoms and characters the classes tell apart
+//! among those of their strings, and they and the list written by hand
+//! with classes are compiled with the classes derived as the corpus
 //! derives them, among the characters compared, under the run's
 //! collation. The patterns drawn hold the anchors and the bounds of a
 //! word as parts of their own, never quantified; a pattern with a bound,
 //! drawn or of the list written by hand with its bounds, is compiled with
 //! those classes and judged by their `alnum`: taken, a drawn one but for
 //! a limit, and every string of ASCII compared where its characters of
-//! ASCII are the letters and digits; an answer given up only for a
-//! string with a character past ASCII where it holds more; and refused as
-//! a form, for that reason, where its characters of ASCII differ. A
-//! search of every match may also give a string up past its own budget,
-//! but only after a match. Any other answer given up, a fixed pattern
-//! refused, a drawn one refused as a form, or a pattern with a bound read
-//! otherwise than its `alnum` asks, fails the run. The run's line counts
-//! the patterns, fixed and drawn, and those refused, drawn ones for a
-//! limit and those whose bounds their `alnum` refuses; among those taken,
-//! those drawn with classes among their atoms, whether a class came among
-//! them or not, and apart those that name a class of the collation, by an
-//! escape or a name other than the four PostgreSQL fixes, the list with
-//! classes among them, and those that read a bound; the strings compared,
-//! those given up among them; and the answers given up past ASCII, apart
-//! from the searches of every match given up past their own budget, the
-//! replacements of every match among both. `--icu-locale` asks in a
-//! database whose collation
-//! is that locale's; `--libc-locale`
-//! asks under a collation of libc made for that locale, as `tr_TR.UTF-8`,
-//! whose data differ between machines, and skips the run where the
-//! machine lacks the locale, but fails where `GITHUB_ACTIONS` is set, so
-//! that CI always compares under it. Before its draws it checks the table
-//! of `cases`: under ICU's root and `pg_unicode_fast` the row of `ᾳ` is
-//! `ᾳ` and `ᾼ`, which only `initcap` brings among its candidates; under
-//! the corpus's collations the table for the characters of the worlds of
-//! case is the cases the corpus derives; and a collation of ICU but the
-//! root is refused, the default of a database of ICU's `lt` among them.
-//! Then it keeps the gate of the crate's classes of Unicode, its test
-//! `the_classes_of_unicode`. It writes to `target/pg-regex-check/`, as
-//! `classes` does, the classes of `C`, `pg_c_utf8`, `pg_unicode_fast`, of
-//! `und-x-icu` where the server has ICU, and of the collation of libc it
-//! is given, each file of the collation asked; under the first four, the
-//! corpus's, those classes among the characters of the worlds of classes
-//! must be the classes the corpus derives among them. It compiles the
-//! test's patterns by the classes of each but `C`, with their groups and
-//! as filters, but the class of words cut in seven, which no pattern
-//! writes. Under `pg_c_utf8`, `pg_unicode_fast` and `und-x-icu`, against
-//! the test's file of the collation in `crates/pg-regex/tests/data/`: a
-//! pattern taken or refused otherwise than the test pins fails the run
-//! where the server's classes are the file's; classes other than the
-//! file's fail it where the server's version of Unicode is the file's,
-//! the builtin provider's for its two and ICU's for `und-x-icu`; and
-//! where the versions differ the run only reports the patterns taken or
-//! refused otherwise than pinned. Under the collation of libc it only
-//! reports those taken or refused otherwise than under the builtin
-//! provider. Where it only reports and `GITHUB_ACTIONS` is set, it also
-//! prints its line as a warning of CI, `::warning::`, a line a collation.
+//! ASCII are the letters and digits; an answer given up only for a string
+//! with a character past ASCII where it holds more; and refused as a form
+//! where its characters of ASCII differ. A search of every match may also
+//! give a string up past its own budget, but only after a match. Any
+//! other answer given up, a fixed pattern refused, a drawn one refused
+//! but for a limit or for the cases of a character the run derived none
+//! of, or a pattern with a bound read otherwise than its `alnum` asks,
+//! fails the run. The run's line counts the patterns, fixed and drawn,
+//! and those refused, drawn ones for a limit and those whose bounds their
+//! `alnum` refuses; among those taken, those drawn with classes among
+//! their atoms, whether a class came among them or not, and apart those
+//! that name a class of the collation, by an escape or a name other than
+//! the four PostgreSQL fixes, the list with classes among them, and those
+//! that read a bound; the strings compared, those given up among them;
+//! and the answers given up past ASCII, apart from the searches of every
+//! match given up past their own budget, the replacements of every match
+//! among both. `--icu-locale` asks in a database whose collation is that
+//! locale's; `--libc-locale` asks under a collation of libc made for that
+//! locale, as `tr_TR.UTF-8`, whose data differ between machines, and
+//! skips the run where the machine lacks the locale, but fails where
+//! `GITHUB_ACTIONS` is set, so that CI always compares under it. Before
+//! its draws it checks the table of `cases`: under ICU's root and
+//! `pg_unicode_fast` the row of `ᾳ` is `ᾳ` and `ᾼ`, which only `initcap`
+//! brings among its candidates; under the corpus's collations the table
+//! for the characters of the worlds of case is the cases the corpus
+//! derives; and a collation of ICU but the root is refused, the default
+//! of a database of ICU's `lt` among them. Then it keeps the gate of the
+//! crate's classes of Unicode, its test `the_classes_of_unicode`. It
+//! writes to `target/pg-regex-check/`, as `classes` does, the classes of
+//! `C`, `pg_c_utf8`, `pg_unicode_fast`, of `und-x-icu` where the server
+//! has ICU, and of the collation of libc it is given, each file of the
+//! collation asked; under the first four, the corpus's, those classes
+//! among the characters of the worlds of classes must be the classes the
+//! corpus derives among them. It compiles the test's patterns by the
+//! classes of each but `C`, with their groups and as filters, but the
+//! class of words cut in seven, which no pattern writes. Under
+//! `pg_c_utf8`, `pg_unicode_fast` and `und-x-icu`, against the test's
+//! file of the collation in `crates/pg-regex/tests/data/`: a pattern
+//! taken or refused otherwise than the test pins fails the run where the
+//! server's classes are the file's; classes other than the file's fail it
+//! where the server's version of Unicode is the file's, the builtin
+//! provider's for its two and ICU's for `und-x-icu`; and where the
+//! versions differ the run only reports the patterns taken or refused
+//! otherwise than pinned. Under the collation of libc it only reports
+//! those taken or refused otherwise than under the builtin provider.
+//! Where it only reports and `GITHUB_ACTIONS` is set, it also prints its
+//! line as a warning of CI, `::warning::`, a line a collation.
 //!
 //! `cargo pg-regex-check cases <file> --collation <name>` starts the same
 //! cluster and writes to the file the lower and the upper case of the

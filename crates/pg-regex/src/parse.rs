@@ -28,8 +28,6 @@ pub(crate) const MAX_RANGES: usize = 16_384;
 const PAST_RANGES: &str = "ranges past 16 384";
 /// The reason of a refusal for a member of a bracket expression.
 const LEFT_OUT: &str = "a member the forms leave out";
-/// The reason of a refusal for a character that the cases given lack.
-const LACKING: &str = "a character whose cases the rows lack";
 /// The largest measure of a pattern that names a class, which
 /// [`Regex::new`](crate::Regex::new) defines with its limits. The
 /// automata of a class of Unicode's size grow, and take longer to build
@@ -311,6 +309,19 @@ fn form(place: usize, reason: &'static str) -> Refusal {
 
 fn limit(place: usize, reason: &'static str) -> Refusal {
     Refusal::new(RefusalKind::Limit, place, reason)
+}
+
+/// The refusal for a character that the cases given lack.
+fn missing_cases(place: usize) -> Refusal {
+    Refusal::new(
+        RefusalKind::MissingCases,
+        place,
+        "a character whose cases the rows lack",
+    )
+}
+
+fn missing_class(class: Class, place: usize, reason: &'static str) -> Refusal {
+    Refusal::new(RefusalKind::MissingClass(class), place, reason)
 }
 
 /// Parses `pattern`, or refuses it with the first reason met.
@@ -641,7 +652,7 @@ impl Parser<'_> {
     /// case, and a refusal where the cases lack `c`.
     fn cases_of(&self, place: usize, c: char) -> Result<Option<(char, char)>, Refusal> {
         self.cases
-            .map(|cases| cases.of(c).ok_or_else(|| form(place, LACKING)))
+            .map(|cases| cases.of(c).ok_or_else(|| missing_cases(place)))
             .transpose()
     }
 
@@ -681,10 +692,10 @@ impl Parser<'_> {
     /// it. The characters of ASCII are compared as characters, not as the
     /// ranges given, so `0-4` and `5-9` are the digits.
     fn words_of_ascii(&mut self, place: usize) -> Result<(), Refusal> {
-        let alnum = self
-            .classes
-            .of(Class::Alnum)
-            .ok_or_else(|| form(place, "a bound of a word whose characters are not given"))?;
+        let alnum = self.classes.of(Class::Alnum).ok_or_else(|| {
+            let reason = "a bound of a word whose characters are not given";
+            missing_class(Class::Alnum, place, reason)
+        })?;
         // The ranges ascend apart, so their characters of ASCII ascend.
         let ascii = alnum
             .iter()
@@ -800,11 +811,12 @@ impl Parser<'_> {
     /// alone, which the bounds of a word alone read.
     fn given(&self, place: usize, class: Class) -> Result<&[(char, char)], Refusal> {
         if self.classes.over_ascii(class) {
-            return Err(form(place, "a class given over ASCII alone read past it"));
+            let reason = "a class given over ASCII alone read past it";
+            return Err(missing_class(class, place, reason));
         }
         self.classes
             .of(class)
-            .ok_or_else(|| form(place, "a class whose characters are not given"))
+            .ok_or_else(|| missing_class(class, place, "a class whose characters are not given"))
     }
 
     /// What the character `c` just read inside a bracket expression
@@ -957,7 +969,7 @@ impl Parser<'_> {
         let Some(cases) = self.cases else {
             return Ok(());
         };
-        let rows = cases.range(lo, hi).ok_or_else(|| form(place, LACKING))?;
+        let rows = cases.range(lo, hi).ok_or_else(|| missing_cases(place))?;
         ranges.extend(
             rows.iter()
                 .flat_map(|&(_, lower, upper)| [lower, upper])

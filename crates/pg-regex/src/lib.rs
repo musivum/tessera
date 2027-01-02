@@ -131,7 +131,7 @@ impl<'a> Cases<'a> {
 /// PostgreSQL 19 exports as `pg_iswalpha` and its siblings of
 /// `utils/pg_locale.h`. [`Classes`] gives their characters, and
 /// [`Regex::with_options`] says which class each form of a pattern reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Class {
     /// `alnum`, letters and digits.
@@ -161,8 +161,8 @@ pub enum Class {
 /// nothing of it.
 ///
 /// A class given with no range holds no character. A class not given
-/// refuses a pattern that reads it, so that its caller leaves the pattern
-/// to PostgreSQL. A class given over ASCII alone, by
+/// refuses a pattern that reads it, by [`RefusalKind::MissingClass`], so
+/// that its caller gives it or leaves the pattern to PostgreSQL. A class given over ASCII alone, by
 /// [`with_ascii`](Classes::with_ascii), is read by the bounds of a word
 /// alone. `Classes::new()`, the default, gives none.
 ///
@@ -563,8 +563,11 @@ impl Regex {
     /// # Errors
     ///
     /// A [`Refusal`]: [`RefusalKind::Form`] for a pattern with a form not
-    /// taken, PostgreSQL's errors of syntax among them, and
-    /// [`RefusalKind::Limit`] for one past a limit. Of several reasons the
+    /// taken, PostgreSQL's errors of syntax among them,
+    /// [`RefusalKind::Limit`] for one past a limit, and
+    /// [`RefusalKind::MissingClass`] for one that reads a class of the
+    /// collation, as `\d`, or a bound of a word, as `\y`, which
+    /// [`with_options`](Regex::with_options) takes. Of several reasons the
     /// refusal gives the first met reading the pattern from its start, the
     /// limits of size, of the measure and of memory last. Its
     /// [`place`](Refusal::place) is the byte where the reason was met, from
@@ -856,13 +859,17 @@ impl Regex {
     /// A [`Refusal`], of the kinds and at the places that
     /// [`new`](Regex::new) names, and without the groups those of
     /// [`new_without_groups`](Regex::new_without_groups); without regard
-    /// to case, [`RefusalKind::Form`] at the byte where a character whose
-    /// cases the rows lack is read, or its `\` where it is written as an
-    /// escape, or where a range that holds one begins; and
-    /// [`RefusalKind::Form`] at the `\` of a class escape or the `[` of a
-    /// `[:name:]` whose class is not given or is given over ASCII alone,
-    /// and at the `\` or the first `[` of a bound of a word refused for its
-    /// `alnum`.
+    /// to case, [`RefusalKind::MissingCases`] at the byte where a character
+    /// whose cases the rows lack is read, or its `\` where it is written as
+    /// an escape, or where a range that holds one begins; and
+    /// [`RefusalKind::MissingClass`] at the `\` of a class escape or the
+    /// `[` of a `[:name:]` whose class is not given or is given over ASCII
+    /// alone, and at the `\` or the first `[` of a bound of a word where
+    /// `alnum` is not given. It names the class to give, `Alpha` for
+    /// `upper` and `lower` without regard to case. A bound of a word whose
+    /// `alnum` holds other characters of ASCII than the letters and the
+    /// digits is a [`RefusalKind::Form`] there, as no more characters would
+    /// cure it.
     ///
     /// # Examples
     ///
@@ -897,9 +904,9 @@ impl Regex {
     /// let found = word.find("- СЛОВО -".as_bytes(), &mut scratch, &mut { u64::MAX })?;
     /// assert_eq!(found.get(0), Some(2..12));
     ///
-    /// // `é` has no row among those of ASCII: refused, for PostgreSQL.
+    /// // `é` has no row among those of ASCII: refused until it is given.
     /// let refusal = Regex::with_options("caf[eé]", c).unwrap_err();
-    /// assert_eq!((refusal.kind(), refusal.place()), (RefusalKind::Form, 5));
+    /// assert_eq!((refusal.kind(), refusal.place()), (RefusalKind::MissingCases, 5));
     ///
     /// // `\w` by the letters and digits of a collation that holds `é`, as
     /// // `pg_c_utf8` does, here of ASCII and `é` alone.
@@ -911,7 +918,8 @@ impl Regex {
     ///
     /// // `\d` reads `digit`, which these classes do not give: refused.
     /// let refusal = Regex::with_options(r"\w\d", Options::new().classes(classes)).unwrap_err();
-    /// assert_eq!((refusal.kind(), refusal.place()), (RefusalKind::Form, 2));
+    /// let missing = RefusalKind::MissingClass(Class::Digit);
+    /// assert_eq!((refusal.kind(), refusal.place()), (missing, 2));
     ///
     /// // A bound of a word by the letters and digits of ASCII, as under
     /// // `C`: `photo` alone, not inside `photos`.

@@ -32,23 +32,25 @@
 //! characters past ASCII too, an answer of a string that holds one, a
 //! first match or a search of every match, is either given up, and
 //! counted, or answered and compared; where its characters of ASCII
-//! differ, the crate must refuse it as a form, for that reason. An answer
-//! given up otherwise is a difference: a first match has no budget of its
-//! own, and a search of every match gives a string up past its own budget
-//! only after a match, [`GiveUp`], counted apart.
+//! differ, the crate must refuse it as a form. An answer given up
+//! otherwise is a difference: a first match has no budget of its own, and
+//! a search of every match gives a string up past its own budget only
+//! after a match, [`GiveUp`], counted apart.
 //!
 //! The run fails on any difference, and on a refusal where the pattern is
-//! fixed, where a drawn one is refused as a form, and where a pattern with
-//! a bound is refused otherwise than the words ask, or taken where they
-//! ask a refusal. Its line counts the patterns, fixed and drawn; those the
-//! crate refused, drawn ones for a limit and those whose bounds the words
-//! refuse; among those taken, those drawn with classes, those that name a
-//! class of the collation, those that read a bound, those too complex for
-//! PostgreSQL and those compared without regard to case; the strings
-//! compared, those whose answers were given up among them; the answers
-//! given up past ASCII, first matches with their groups and without,
-//! searches of every match and their replacements; and the searches of
-//! every match, and their replacements, given up past their own budget.
+//! fixed, where a drawn one is refused but for a limit or for the cases
+//! of a character the run derived none of ([`longer_code`]), and where a
+//! pattern with a bound is refused otherwise than the words ask, or taken
+//! where they ask a refusal. Its line counts the patterns, fixed and
+//! drawn; those the crate refused, drawn ones for a limit and those whose
+//! bounds the words refuse; among those taken, those drawn with classes,
+//! those that name a class of the collation, those that read a bound,
+//! those too complex for PostgreSQL and those compared without regard to
+//! case; the strings compared, those whose answers were given up among
+//! them; the answers given up past ASCII, first matches with their groups
+//! and without, searches of every match and their replacements; and the
+//! searches of every match, and their replacements, given up past their
+//! own budget.
 //!
 //! Before its draws, [`gate`] keeps the gate of the crate's classes of
 //! Unicode, its test `the_classes_of_unicode`, on the server compared: the
@@ -60,7 +62,9 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use anyhow::{Result, bail};
-use pg_regex::{CallError, Captures, Cases, Options, Refusal, RefusalKind, Regex, Replacement};
+use pg_regex::{
+    CallError, Captures, Cases, Class, Options, Refusal, RefusalKind, Regex, Replacement,
+};
 use postgres::Client;
 use tessera_pgtool::run::splitmix;
 
@@ -396,22 +400,16 @@ impl GiveUp {
     }
 }
 
-/// The crate's reason for a bound of a word where `alnum` is not given.
-const NOT_GIVEN: &str = "a bound of a word whose characters are not given";
-/// The crate's reason for a bound of a word where the characters of ASCII
-/// of `alnum` are not the letters and digits.
-const NOT_LETTERS: &str =
-    "a bound of a word whose characters of ASCII are not the letters and digits";
-
 /// What the crate must do with a pattern that reads a bound of a word, by
 /// the `alnum` a run derived among the characters compared, not by the
 /// collation's name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Words {
-    /// The reason of the refusal the crate must give a pattern that reads
-    /// a bound: none where the characters of ASCII of `alnum` are the
-    /// letters and digits, so that the crate takes it.
-    refusal: Option<&'static str>,
+    /// The kind of the refusal the crate must give a pattern that reads a
+    /// bound: the class missing where `alnum` is not derived, a form where
+    /// its characters of ASCII are not the letters and digits, and none
+    /// where they are, so that the crate takes it.
+    refusal: Option<RefusalKind>,
     /// It holds a character past ASCII: the crate may give up a string
     /// that holds one.
     past: bool,
@@ -422,7 +420,7 @@ impl Words {
     fn of(classes: &[NamedClass<'_>]) -> Words {
         let Some((_, alnum)) = classes.iter().find(|(name, _)| *name == "alnum") else {
             return Words {
-                refusal: Some(NOT_GIVEN),
+                refusal: Some(RefusalKind::MissingClass(Class::Alnum)),
                 past: false,
             };
         };
@@ -432,7 +430,7 @@ impl Words {
             .collect();
         let letters = ascii == "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
         Words {
-            refusal: (!letters).then_some(NOT_LETTERS),
+            refusal: (!letters).then_some(RefusalKind::Form),
             past: alnum.iter().any(|&(_, last)| !last.is_ascii()),
         }
     }
@@ -449,9 +447,9 @@ impl Words {
 
 /// Whether `compiled`, the crate's reading of `pattern`, is the refusal
 /// `words` ask of a pattern that reads a bound of a word, as `bound` says:
-/// a refusal of a form, for the reason of `words`, where the `alnum`
-/// derived does not hold among the characters of ASCII the letters and
-/// digits, which no core known here derives. An error where the crate
+/// a refusal of the kind of `words`, where the `alnum` derived does not
+/// hold among the characters of ASCII the letters and digits, which no
+/// core known here derives. An error where the crate
 /// takes such a pattern or refuses it otherwise; false for every other
 /// pattern, which is judged as any other.
 fn refused_by_words(
@@ -460,25 +458,20 @@ fn refused_by_words(
     words: Words,
     compiled: &Result<Regex, Refusal>,
 ) -> Result<bool> {
-    let Some(reason) = words.refusal.filter(|_| bound) else {
+    let Some(kind) = words.refusal.filter(|_| bound) else {
         return Ok(false);
     };
     match compiled {
-        Err(refusal) if refusal.kind() == RefusalKind::Form && refusal.reason() == reason => {
-            Ok(true)
-        }
-        Err(refusal) => bail!("the crate refuses {pattern:?}, not as {reason:?}: {refusal}"),
-        Ok(_) => bail!("the crate takes {pattern:?}, whose bounds read {reason:?}"),
+        Err(refusal) if refusal.kind() == kind => Ok(true),
+        Err(refusal) => bail!("the crate refuses {pattern:?}, not as {kind:?}: {refusal}"),
+        Ok(_) => bail!("the crate takes {pattern:?}, whose bounds ask for {kind:?}"),
     }
 }
-
-/// The crate's reason for a character it folds that has no row of cases.
-const LACKING: &str = "a character whose cases the rows lack";
 
 /// Whether the atom `\x62` of `pattern` stands before a digit of hex, which
 /// PostgreSQL reads as a digit of the same code, as `\x62A`, U+062A: a
 /// character the run derives no cases of, so without regard to case the
-/// crate may refuse the pattern as [`LACKING`].
+/// crate may refuse the pattern as [`RefusalKind::MissingCases`].
 fn longer_code(pattern: &str) -> bool {
     pattern
         .split(r"\x62")
@@ -1139,13 +1132,17 @@ pub fn run(client: &mut Client, bounds: &Bounds, collation: &str, label: &str) -
                 "the crate counts {} groups in {pattern:?}, the forms {groups}",
                 regex.groups()
             ),
-            Err(refusal) if *insensitive && longer_code(pattern) && refusal.reason() == LACKING => {
+            Err(refusal)
+                if *insensitive
+                    && longer_code(pattern)
+                    && refusal.kind() == RefusalKind::MissingCases =>
+            {
                 report.refused += 1;
             }
-            Err(refusal) if is_fixed || refusal.kind() == RefusalKind::Form => {
-                bail!("the crate refuses {pattern:?}: {refusal}")
+            Err(refusal) if !is_fixed && refusal.kind() == RefusalKind::Limit => {
+                report.refused += 1;
             }
-            Err(_) => report.refused += 1,
+            Err(refusal) => bail!("the crate refuses {pattern:?}: {refusal}"),
         }
     }
     let patterns: Vec<String> = taken.iter().map(|(pattern, ..)| pattern.clone()).collect();
@@ -1430,7 +1427,7 @@ mod tests {
         }
         for pattern in [r"\x62A", r"\x62b"] {
             let refusal = Regex::with_options(pattern, options).unwrap_err();
-            assert_eq!(refusal.reason(), LACKING, "{pattern:?}");
+            assert_eq!(refusal.kind(), RefusalKind::MissingCases, "{pattern:?}");
         }
         for pattern in ["a", r"\x62", r"\x62{2}A", r"\x62[ab]", r"\x62(a)"] {
             assert!(!longer_code(pattern), "{pattern:?}");
@@ -1492,8 +1489,8 @@ mod tests {
     /// more, or where `alnum` is not given; past ASCII where a character
     /// past it is among them. A pattern with a bound is compiled with the
     /// classes, and may give a string up past ASCII only where they are
-    /// past ASCII; where they are not taken, it must be refused as a form
-    /// for their reason; any other is judged as before.
+    /// past ASCII; where they are not taken, it must be refused by the kind
+    /// they ask for; any other is judged as before.
     #[test]
     fn the_words_by_the_alnum_derived() {
         let words =
@@ -1516,19 +1513,19 @@ mod tests {
         let fewer = [('0', '9'), ('A', 'Z'), ('a', 'y'), ('é', 'é')];
         let more = [('0', '9'), ('A', 'Z'), ('_', '_'), ('a', 'z')];
         let other = Words {
-            refusal: Some(NOT_LETTERS),
+            refusal: Some(RefusalKind::Form),
             past: false,
         };
         assert_eq!(
             words(&fewer),
             Words {
-                refusal: Some(NOT_LETTERS),
+                refusal: Some(RefusalKind::Form),
                 past: true
             }
         );
         assert_eq!(words(&more), other);
         let missing = Words {
-            refusal: Some(NOT_GIVEN),
+            refusal: Some(RefusalKind::MissingClass(Class::Alnum)),
             past: false,
         };
         assert_eq!(Words::of(&[]), missing);
@@ -1559,7 +1556,8 @@ mod tests {
         assert!(refused_by_words(r"\y", true, missing, &not_given).unwrap());
         assert!(refused_by_words(r"\y", true, other, &not_given).is_err());
         assert!(refused_by_words(r"\y", true, missing, &not_letters).is_err());
-        assert!(refused_by_words("a**", true, other, &Regex::new("a**")).is_err());
+        let limit = Regex::new(&"a".repeat(1001));
+        assert!(refused_by_words("a", true, other, &limit).is_err());
         assert!(refused_by_words(r"\y", true, other, &taken).is_err());
         assert!(!refused_by_words(r"\y", true, c, &taken).unwrap());
         assert!(!refused_by_words(r"\y", true, unicode, &words_of(&past)).unwrap());
