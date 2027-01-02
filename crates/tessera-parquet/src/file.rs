@@ -6,6 +6,8 @@ use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::sync::Arc;
 
+use parquet::arrow::ProjectionMask;
+use parquet::arrow::arrow_reader::{ArrowReaderMetadata, ParquetRecordBatchReader, RowSelection};
 use parquet::file::metadata::{ParquetMetaData, ParquetMetaDataReader};
 use parquet::file::reader::ChunkReader;
 
@@ -142,6 +144,34 @@ impl ParquetFile {
     /// by the calls this crate's readers read them by.
     pub fn chunks(&self) -> impl ChunkReader + Clone + use<> {
         SharedFile::of(self)
+    }
+
+    /// The `parquet` crate's own reader of Arrow arrays, over the pages this
+    /// crate's readers give it, so that [`crate::snappy`] decompresses them:
+    /// of group `group` of `view`, this file's metadata, the columns of
+    /// `columns`, for the rows `rows` holds, every row where there is none,
+    /// in batches of `batch` rows.
+    ///
+    /// The crate's builder takes no pages but its own, so a caller who wants
+    /// these sets the reader up here, without the builder's filter.
+    ///
+    /// # Errors
+    ///
+    /// The crate's, for a chunk or a dictionary page it cannot read. A page
+    /// after them fails the batch that needs it.
+    ///
+    /// # Panics
+    ///
+    /// For a group past the metadata's.
+    pub fn batches(
+        &self,
+        view: &ArrowReaderMetadata,
+        group: usize,
+        columns: &ProjectionMask,
+        rows: Option<RowSelection>,
+        batch: usize,
+    ) -> parquet::errors::Result<ParquetRecordBatchReader> {
+        crate::pages::batches(&SharedFile::of(self), view, group, columns, rows, batch)
     }
 
     /// Opens the file at `path` and checks it against the identity a scan

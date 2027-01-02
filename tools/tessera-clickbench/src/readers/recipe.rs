@@ -1,8 +1,9 @@
 //! The short recipe: what a caller of the crate `parquet` writes by
 //! itself to read a clause's column once. Each clause's column is read by
 //! a plain reader of its own for the rows left so far, and the arrays of a
-//! column that is wanted too are kept. It is public API of Apache's crates
-//! alone, and counts as Apache's side.
+//! column that is wanted too are kept. Over [`plain`], the crate's own
+//! reader, it is public API of Apache's crates alone, and counts as
+//! Apache's side.
 
 use anyhow::{Context, Result};
 use arrow_array::{Array, ArrayRef, BooleanArray};
@@ -18,31 +19,38 @@ use parquet::file::reader::ChunkReader;
 use super::Give;
 use super::apache::ClauseColumn;
 
-/// Gives the rows of a group that pass the clauses of `columns`, checked in
-/// their order, in the columns `wanted`.
-pub fn read<R: ChunkReader + Clone + 'static>(
-    input: &R,
+/// The crate's plain reader of the columns `leaves` of a group, for the
+/// rows `left`, every row where there is none.
+pub fn plain<R: ChunkReader + 'static>(
+    input: R,
     view: &ArrowReaderMetadata,
     group: usize,
+    rows: usize,
+    leaves: &[usize],
+    left: Option<RowSelection>,
+) -> Result<ParquetRecordBatchReader> {
+    let builder = ParquetRecordBatchReaderBuilder::new_with_metadata(input, view.clone());
+    let mask = ProjectionMask::leaves(builder.parquet_schema(), leaves.iter().copied());
+    let mut builder = builder
+        .with_row_groups(vec![group])
+        .with_projection(mask)
+        .with_batch_size(rows);
+    if let Some(left) = left {
+        builder = builder.with_row_selection(left);
+    }
+    Ok(builder.build()?)
+}
+
+/// Gives the rows of a group that pass the clauses of `columns`, checked in
+/// their order, in the columns `wanted`, in batches of `rows`. `reader`
+/// makes a reader of some columns of the group for the rows left.
+pub fn read(
+    reader: impl Fn(&[usize], Option<RowSelection>) -> Result<ParquetRecordBatchReader>,
     columns: &[ClauseColumn],
     wanted: &[usize],
     rows: usize,
     give: &mut Give<'_>,
 ) -> Result<()> {
-    let reader = |leaves: &[usize], left: &Option<RowSelection>| -> Result<_> {
-        let builder =
-            ParquetRecordBatchReaderBuilder::new_with_metadata(input.clone(), view.clone());
-        let mask = ProjectionMask::leaves(builder.parquet_schema(), leaves.iter().copied());
-        let mut builder = builder
-            .with_row_groups(vec![group])
-            .with_projection(mask)
-            .with_batch_size(rows);
-        if let Some(left) = left {
-            builder = builder.with_row_selection(left.clone());
-        }
-        Ok::<ParquetRecordBatchReader, anyhow::Error>(builder.build()?)
-    };
-
     // The rows left, and the arrays of them of the columns read so far that
     // are wanted.
     let mut left: Option<RowSelection> = None;
@@ -51,7 +59,7 @@ pub fn read<R: ChunkReader + Clone + 'static>(
         let keep = wanted.contains(&column.leaf);
         let mut arrays = Vec::new();
         let mut passed = BooleanBufferBuilder::new(0);
-        for batch in reader(&[column.leaf], &left)? {
+        for batch in reader(&[column.leaf], left.clone())? {
             let array = batch?.column(0).clone();
             let of_batch = column.passed(array.as_ref())?;
             passed.append_buffer(&of_batch);
@@ -102,7 +110,7 @@ pub fn read<R: ChunkReader + Clone + 'static>(
         return Ok(());
     }
     let mut start = 0;
-    for batch in reader(&others, &left)? {
+    for batch in reader(&others, left)? {
         let batch = batch?;
         let cut = wanted.iter().map(|leaf| match of_kept(*leaf) {
             Some(array) => Ok(array.slice(start, batch.num_rows())),

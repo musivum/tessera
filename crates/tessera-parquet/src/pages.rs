@@ -9,9 +9,9 @@
 //! uncompressed when the chunk is compressed with Snappy, so that it
 //! hands the pages over as the file stores them. [`Snappy`] decompresses
 //! them by [`crate::snappy`], unless the file is opened for the crate to
-//! do it ([`crate::ParquetFile::decompressed_by_snap`]). To a read that skips rows, [`Skipped`] hands
-//! the pages of 32-bit integers the crate cannot skip values of laid out
-//! again by [`crate::delta`].
+//! do it ([`crate::ParquetFile::decompressed_by_snap`]). To a read that
+//! skips rows, [`Skipped`] hands the pages of 32-bit integers the crate
+//! cannot skip values of laid out again by [`crate::delta`].
 
 use std::sync::Arc;
 
@@ -41,32 +41,66 @@ pub(crate) fn rows(
     selection: RowSelection,
     batch: usize,
 ) -> Result<ParquetRecordBatchReader> {
-    let levels = parquet_to_arrow_field_levels(
-        view.parquet_schema(),
-        ProjectionMask::all(),
-        Some(view.schema().fields()),
-    )?;
-    // As the crate's builder does, so as not to allocate past the file.
-    let batch = batch.min(view.metadata().file_metadata().num_rows() as usize);
     // The crate's default policy reads a selection whose runs are short
     // on average by a mask, which decodes every row of a batch's span, a
     // long skip inside it too. A trailing skip, which the policy counts
     // when it chooses and the plan trims before it reads, makes it choose
     // selectors, which skip whole pages; a test sees it skip them.
     let mut runs: Vec<RowSelector> = selection.into();
+    let skips = runs.iter().any(|run| run.skip);
+    runs.push(RowSelector::skip(32 * (runs.len() + 1)));
+    let selection = Some(RowSelection::from(runs));
+    read(
+        file,
+        view,
+        group,
+        &ProjectionMask::all(),
+        selection,
+        skips,
+        batch,
+    )
+}
+
+/// A reader of the columns `columns` of group `group`, for the rows
+/// `selection` holds, every row where there is none, by runs or by a mask
+/// as the crate chooses.
+pub(crate) fn batches(
+    file: &SharedFile,
+    view: &ArrowReaderMetadata,
+    group: usize,
+    columns: &ProjectionMask,
+    selection: Option<RowSelection>,
+    batch: usize,
+) -> Result<ParquetRecordBatchReader> {
+    let skips = selection
+        .as_ref()
+        .is_some_and(|selection| selection.iter().any(|run| run.skip));
+    read(file, view, group, columns, selection, skips, batch)
+}
+
+fn read(
+    file: &SharedFile,
+    view: &ArrowReaderMetadata,
+    group: usize,
+    columns: &ProjectionMask,
+    selection: Option<RowSelection>,
+    skips: bool,
+    batch: usize,
+) -> Result<ParquetRecordBatchReader> {
+    let levels = parquet_to_arrow_field_levels(
+        view.parquet_schema(),
+        columns.clone(),
+        Some(view.schema().fields()),
+    )?;
+    // As the crate's builder does, so as not to allocate past the file.
+    let batch = batch.min(view.metadata().file_metadata().num_rows() as usize);
     let group = Group {
         file: file.clone(),
         metadata: Arc::clone(view.metadata()),
         group,
-        skips: runs.iter().any(|run| run.skip),
+        skips,
     };
-    runs.push(RowSelector::skip(32 * (runs.len() + 1)));
-    ParquetRecordBatchReader::try_new_with_row_groups(
-        &levels,
-        &group,
-        batch,
-        Some(RowSelection::from(runs)),
-    )
+    ParquetRecordBatchReader::try_new_with_row_groups(&levels, &group, batch, selection)
 }
 
 /// A reader of the pages of `chunk`, a chunk of a group of `rows` rows.

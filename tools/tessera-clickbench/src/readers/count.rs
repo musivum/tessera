@@ -23,6 +23,9 @@ const DEADLINE: Duration = Duration::from_secs(300);
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Side {
     Apache(Way),
+    /// The recipe over the pages Tessera's reader gives, decompressed by its
+    /// own decoder; of no side of the comparison.
+    Mixed(Way),
     /// Tessera's, decompressing by the crate `snap` or by its own decoder,
     /// with the clauses' columns in the order they are checked.
     Ours {
@@ -114,10 +117,10 @@ enum Reader {
 impl Files {
     pub fn open(path: &Path, sides: &[Side]) -> Result<Self> {
         let own = ParquetFile::open(path)?;
-        let apaches = sides.iter().any(|side| matches!(side, Side::Apache(_)));
+        let apaches = |side: &Side| matches!(side, Side::Apache(_) | Side::Mixed(_));
         Ok(Files {
             snap: own.decompressed_by_snap(),
-            views: if apaches {
+            views: if sides.iter().any(apaches) {
                 Some(Views::of(&own)?)
             } else {
                 None
@@ -132,9 +135,11 @@ impl Files {
                 let file = if *snap { &self.snap } else { &self.own };
                 Reader::Ours(Ours::new(file, query, wanted, order)?)
             }
-            Side::Apache(way) => {
+            Side::Apache(way) | Side::Mixed(way) => {
                 let views = self.views.as_ref().context("a side without its views")?;
-                Reader::Apache(Apache::new(&self.snap, views, query, wanted, way)?)
+                let mixed = matches!(side, Side::Mixed(_));
+                let file = if mixed { &self.own } else { &self.snap };
+                Reader::Apache(Apache::new(file, views, query, wanted, way, mixed)?)
             }
         })
     }
@@ -225,16 +230,19 @@ pub fn median(values: impl IntoIterator<Item = f64>) -> f64 {
 }
 
 /// The three sides of the count: Apache's reader, Tessera's with its own
-/// decoder, and Tessera's with `snap`.
+/// decoder, and Tessera's with `snap`; and the recipe over Tessera's pages,
+/// which the count does not take.
 pub const A: usize = 0;
 pub const B: usize = 1;
 pub const C: usize = 2;
-pub const LETTERS: [char; 3] = ['A', 'B', 'C'];
+pub const D: usize = 3;
+pub const LETTERS: [char; 4] = ['A', 'B', 'C', 'D'];
 
 impl Side {
     pub fn letter(&self) -> usize {
         match self {
             Side::Apache(_) => A,
+            Side::Mixed(_) => D,
             Side::Ours { snap: false, .. } => B,
             Side::Ours { snap: true, .. } => C,
         }

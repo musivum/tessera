@@ -84,8 +84,8 @@ struct ReadersArgs {
     step: ReadersStep,
 }
 
-/// The steps of the comparison, in their order; each of the last three
-/// takes the directory of the run before it.
+/// The steps of the comparison, in their order; each after the pilot takes
+/// the directory of a run before it.
 #[derive(Debug, Clone, Args)]
 #[group(required = true, multiple = false)]
 struct ReadersStep {
@@ -101,6 +101,11 @@ struct ReadersStep {
     /// three processes a query, and freeze the best way.
     #[arg(long, value_name = "PILOT")]
     finalists: Option<PathBuf>,
+    /// Count over the whole file, by what the pilot in this directory chose,
+    /// the recipe over the pages Tessera's reader decompresses, beside the
+    /// recipe and Tessera's reader with its own decoder.
+    #[arg(long, value_name = "PILOT")]
+    mixed: Option<PathBuf>,
     /// Count a round with the ways frozen in this directory: twelve
     /// processes a query, each in one of the six orders of the sides.
     #[arg(long, value_name = "FINALISTS")]
@@ -890,6 +895,8 @@ fn main() -> Result<()> {
                 readers::pilot(&root, &runs, file, &queries)?;
             } else if let Some(pilot) = &step.finalists {
                 readers::finalists(&root, &runs, file, &queries, pilot)?;
+            } else if let Some(pilot) = &step.mixed {
+                readers::mixed(&root, &runs, file, &queries, pilot)?;
             } else if let Some(frozen) = &step.count {
                 readers::count(&root, &runs, file, &queries, frozen)?;
             } else {

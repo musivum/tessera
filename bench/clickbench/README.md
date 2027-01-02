@@ -295,7 +295,8 @@ crate `snap`'s, in each order of the clauses' columns. The crate's side
 is checked in each way it can be set up: its plain reader, its push
 decoder without a cache and with one, and the short recipe of
 `tools/tessera-clickbench/src/readers/recipe.rs`, which reads each
-clause's column once by plain readers; with the clauses in each order,
+clause's column once by plain readers, over the crate's pages and over
+those of Tessera's reader; with the clauses in each order,
 before the read or after it; in batches of 1,024 and 8,192 rows; with
 strings through their dictionary or as views; and with the rows left as
 runs or as a mask. Nothing is counted, so the ways are checked in eight
@@ -308,6 +309,7 @@ directory of its own under `target/bench-runs/`, with what it printed in
 ```sh
 cargo clickbench readers --file hits.parquet --pilot
 cargo clickbench readers --file hits.parquet --finalists <the pilot>
+cargo clickbench readers --file hits.parquet --mixed <the pilot>
 cargo clickbench readers --file hits.parquet --count <the finalists>
 cargo clickbench readers --verdict <a round> <another round>
 ```
@@ -321,6 +323,12 @@ cargo clickbench readers --verdict <a round> <another round>
   best of the crate's side. It prints
   C/A of each query and the gate: with a geometric mean of 1 or more
   over Q22, Q23 and Q24 the full count is not worth a run.
+- `--mixed` counts what the decoder of Snappy gives the recipe. It
+  compares with the reference, and counts over the whole file in three
+  processes a query, Tessera's reader with its own decoder, B; the
+  recipe; and the recipe over the pages of Tessera's reader, D. It prints
+  the ratios of each query, their means, and the peak of memory of each
+  side alone.
 - `--count` is a round: twelve processes a query, two in each order of
   the three sides, and then each side alone for its peak of memory. A is
   the crate's reader, B Tessera's with its own decoder, and C Tessera's

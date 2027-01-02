@@ -68,7 +68,7 @@ pub fn sample(file: &ParquetFile) -> Result<Vec<usize>> {
 fn kind(side: &Side) -> usize {
     match side {
         Side::Ours { .. } => 0,
-        Side::Apache(way) => match way.kind {
+        Side::Apache(way) | Side::Mixed(way) => match way.kind {
             Kind::Plain | Kind::Whole => 1,
             Kind::Push | Kind::PushCached => 2,
             Kind::Recipe => 3,
@@ -138,6 +138,61 @@ pub fn choose(
     })
 }
 
+/// Counts the sides chosen for a query in three processes, each in another
+/// order, and gives the cycles of each process by the sides' places.
+pub fn in_turns(
+    path: &Path,
+    groups: &[usize],
+    chosen: &Chosen,
+    keep: &mut dyn FnMut(Process) -> Result<()>,
+) -> Result<Vec<Vec<f64>>> {
+    let count = chosen.sides.len();
+    let mut counted = Vec::new();
+    for turn in 0..PROCESSES {
+        let mut sides = chosen.sides.clone();
+        sides.rotate_left(turn % count);
+        let process = process(
+            path,
+            &Job {
+                query: chosen.query,
+                groups: groups.to_vec(),
+                sides,
+                passes: 1,
+            },
+        )?;
+        let cycles = process.readings.iter().map(|readings| readings[0].cycles);
+        let mut cycles: Vec<f64> = cycles.map(|cycles| cycles as f64).collect();
+        cycles.rotate_right(turn % count);
+        counted.push(cycles);
+        keep(process)?;
+    }
+    Ok(counted)
+}
+
+/// The sides of the count of the recipe over Tessera's pages, by what the
+/// pilot chose for a query: Tessera's reader with its own decoder, the
+/// recipe, and the recipe over Tessera's pages.
+pub fn mixed(finalists: &Chosen) -> Result<Chosen> {
+    let recipe = finalists.sides.iter().find_map(|side| match side {
+        Side::Apache(way) if way.kind == Kind::Recipe => Some(way.clone()),
+        _ => None,
+    });
+    let (Some(Side::Ours { order, .. }), Some(recipe)) = (finalists.sides.first(), recipe) else {
+        bail!("Q{}: finalists without a reader", finalists.query);
+    };
+    Ok(Chosen {
+        query: finalists.query,
+        sides: vec![
+            Side::Ours {
+                snap: false,
+                order: order.clone(),
+            },
+            Side::Apache(recipe.clone()),
+            Side::Mixed(recipe),
+        ],
+    })
+}
+
 /// Counts the finalists of a query over the whole file, each process in
 /// another order, and freezes Apache's best. Gives the three sides of the
 /// count, and the ratio C/A of each process.
@@ -150,27 +205,7 @@ pub fn freeze(
     let Some((Side::Ours { order, .. }, apaches)) = finalists.sides.split_first() else {
         bail!("Q{}: finalists without Tessera's reader", finalists.query);
     };
-    // The cycles of each process, by the finalists' places.
-    let mut counted = Vec::new();
-    for turn in 0..PROCESSES {
-        let mut sides = finalists.sides.clone();
-        let count = sides.len();
-        sides.rotate_left(turn % count);
-        let process = process(
-            path,
-            &Job {
-                query: finalists.query,
-                groups: groups.to_vec(),
-                sides,
-                passes: 1,
-            },
-        )?;
-        let cycles = process.readings.iter().map(|readings| readings[0].cycles);
-        let mut cycles: Vec<f64> = cycles.map(|cycles| cycles as f64).collect();
-        cycles.rotate_right(turn % count);
-        counted.push(cycles);
-        keep(process)?;
-    }
+    let counted = in_turns(path, groups, finalists, keep)?;
     let of = |place: usize| median(counted.iter().map(|cycles| cycles[place]));
     let best = (1..=apaches.len())
         .min_by(|a, b| of(*a).total_cmp(&of(*b)))
@@ -194,11 +229,17 @@ pub fn freeze(
 /// What the gate says of the ratios C/A of each query: whether the full
 /// count is worth a run. None where a query that decides is not counted.
 pub fn gate(ratios: &[(usize, Vec<f64>)]) -> Option<(f64, bool)> {
+    let mean = mean(ratios, &GAINS)?;
+    Some((mean, mean < 1.0))
+}
+
+/// The geometric mean over `queries` of the medians of their ratios; none
+/// where one of them is not counted.
+pub fn mean(ratios: &[(usize, Vec<f64>)], queries: &[usize]) -> Option<f64> {
     let mut product = 1.0;
-    for gain in GAINS {
-        let (_, ratios) = ratios.iter().find(|(query, _)| *query == gain)?;
+    for asked in queries {
+        let (_, ratios) = ratios.iter().find(|(query, _)| query == asked)?;
         product *= median(ratios.iter().copied());
     }
-    let mean = product.powf(1.0 / GAINS.len() as f64);
-    Some((mean, mean < 1.0))
+    Some(product.powf(1.0 / queries.len() as f64))
 }

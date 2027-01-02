@@ -892,3 +892,41 @@ fn the_last_page_of_a_file_reads_and_a_cut_file_is_an_error() {
         assert!(mine.is_err(), "cut at {cut}");
     }
 }
+
+#[test]
+fn the_crate_s_reader_reads_the_same_over_these_pages() {
+    let dir = tempfile::tempdir().unwrap();
+    for path in files(dir.path()) {
+        let file = ParquetFile::open(&path).unwrap();
+        let builder = || ParquetRecordBatchReaderBuilder::try_new(File::open(&path).unwrap());
+        let view = ArrowReaderMetadata::load(&File::open(&path).unwrap(), Default::default());
+        let view = view.unwrap();
+        let mask = ProjectionMask::leaves(view.parquet_schema(), [0, 1]);
+        let gap = vec![
+            RowSelector::select(10),
+            RowSelector::skip(1_500),
+            RowSelector::select(700),
+            RowSelector::skip(40),
+        ];
+        for selection in [None, Some(RowSelection::from(gap))] {
+            DECOMPRESSED.with(|n| n.set(0));
+            let mine = file.batches(&view, 1, &mask, selection.clone(), 256);
+            let mine: Vec<RecordBatch> = mine.unwrap().map(Result::unwrap).collect();
+            let snappy = view.metadata().row_group(1).column(0).compression();
+            assert_eq!(
+                DECOMPRESSED.with(Cell::get) > 0,
+                snappy == Compression::SNAPPY
+            );
+            let mut its = builder()
+                .unwrap()
+                .with_row_groups(vec![1])
+                .with_projection(mask.clone())
+                .with_batch_size(256);
+            if let Some(selection) = selection {
+                its = its.with_row_selection(selection);
+            }
+            let its: Vec<RecordBatch> = its.build().unwrap().map(Result::unwrap).collect();
+            assert_eq!(mine, its, "{}", path.display());
+        }
+    }
+}

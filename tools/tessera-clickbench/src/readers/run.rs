@@ -134,9 +134,16 @@ pub fn pilot(root: &Path, runs: &Path, file: &Path, queries: &[&Query]) -> Resul
     step.say(&text)
 }
 
+fn of_query(of_pilot: &[Chosen], number: usize) -> Result<&Chosen> {
+    of_pilot
+        .iter()
+        .find(|chosen| chosen.query == number)
+        .with_context(|| format!("Q{number} is not in the pilot"))
+}
+
 /// Compares the rows of the finalists of the pilot in the directory `pilot`
-/// with the reference's over the whole file, counts them there, freezes the way of Apache's reader for each query, and says
-/// what the gate says.
+/// with the reference's over the whole file, counts them there, freezes the
+/// way of Apache's reader for each query, and says what the gate says.
 pub fn finalists(
     root: &Path,
     runs: &Path,
@@ -151,10 +158,7 @@ pub fn finalists(
     let mut of_queries = Vec::new();
     for query in queries {
         let number = query.number;
-        let finalists = of_pilot
-            .iter()
-            .find(|chosen| chosen.query == number)
-            .with_context(|| format!("Q{number} is not in the pilot"))?;
+        let finalists = of_query(&of_pilot, number)?;
         // Tessera's reader with its own decoder is counted in the rounds.
         let mut checked = finalists.sides.clone();
         if let Some(Side::Ours { order, .. }) = finalists.sides.first() {
@@ -186,6 +190,71 @@ pub fn finalists(
                 "stopped at the pilot"
             }
         )?;
+    }
+    step.say(&text)
+}
+
+/// Counts over the whole file the recipe over Tessera's pages beside the
+/// recipe and Tessera's reader with its own decoder, as the pilot in the
+/// directory `pilot` chose them, and the peak of each side alone.
+pub fn mixed(
+    root: &Path,
+    runs: &Path,
+    file: &Path,
+    queries: &[&Query],
+    pilot: &Path,
+) -> Result<()> {
+    let of_pilot = load(pilot, "pilot")?.chosen;
+    let groups: Vec<usize> = (0..ParquetFile::open(file)?.groups()).collect();
+    let mut step = Step::start(root, runs, "mixed", file, groups.clone())?;
+    let mut text =
+        String::from("G cycles and the peak in MB of B, the recipe and D; then ratios of cycles\n");
+    // D over the recipe, D over B, and the recipe over B.
+    const RATIOS: [(&str, usize, usize); 3] =
+        [("D/recipe", 2, 1), ("D/B", 2, 0), ("recipe/B", 1, 0)];
+    let mut of_ratios = [const { Vec::new() }; RATIOS.len()];
+    for query in queries {
+        let number = query.number;
+        let chosen = choice::mixed(of_query(&of_pilot, number)?)?;
+        compare(file, &groups, query, &chosen.sides)?;
+        let cycles = choice::in_turns(file, &groups, &chosen, &mut |process| step.keep(process))?;
+        let mut peaks = Vec::new();
+        for side in &chosen.sides {
+            let job = Job {
+                query: number,
+                groups: groups.clone(),
+                sides: vec![side.clone()],
+                passes: 1,
+            };
+            let alone = process(file, &job)?;
+            peaks.push(alone.peak >> 20);
+            step.record.alone.push(alone);
+            step.save()?;
+        }
+        let of: Vec<f64> = (0..chosen.sides.len())
+            .map(|side| median(cycles.iter().map(|of| of[side])) / 1e9)
+            .collect();
+        write!(text, "Q{number:<3} {of:7.3?}  {peaks:4?}")?;
+        for ((name, side, over), of_ratio) in RATIOS.iter().zip(&mut of_ratios) {
+            let ratios: Vec<f64> = cycles.iter().map(|of| of[*side] / of[*over]).collect();
+            write!(
+                text,
+                "  {name} {:.3} of {ratios:.3?}",
+                median(ratios.iter().copied())
+            )?;
+            of_ratio.push((number, ratios));
+        }
+        text.push('\n');
+        step.record.chosen.push(chosen);
+        step.save()?;
+    }
+    let numbers: Vec<usize> = queries.iter().map(|query| query.number).collect();
+    for over in [&GAINS[..], &numbers] {
+        for ((name, ..), of_ratio) in RATIOS.iter().zip(&of_ratios) {
+            if let Some(mean) = choice::mean(of_ratio, over) {
+                writeln!(text, "the mean of {name} over {over:?}: {mean:.3}")?;
+            }
+        }
     }
     step.say(&text)
 }

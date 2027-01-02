@@ -183,7 +183,7 @@ fn the_sides_give_arrays_of_the_same_types() {
         let ours = ours::Ours::new(&file, query, &wanted, &order).unwrap();
         ours.read(&[group], &mut note).unwrap();
         for way in apache::ways(&columns) {
-            let apache = apache::Apache::new(&file, &views, query, &wanted, &way).unwrap();
+            let apache = apache::Apache::new(&file, &views, query, &wanted, &way, false).unwrap();
             apache.read(&[group], &mut note).unwrap();
         }
         of_sides.dedup();

@@ -253,6 +253,38 @@ second read; Q28's is about 1.5; B/A is 0.1 to 0.2 lower than C/A. So no
 "yes" is expected of today's reader: the pilot stops the count, or Q28
 alone makes it a "no".
 
+### The recipe over Tessera's pages
+
+The pilot stopped the count, and the maintainer decided that the layer
+of Tessera's reader above Apache's crate gives way to the recipe. One
+part is left to decide: the decoder of Snappy, which the pilot kept out
+on purpose. So a last count puts it under the recipe.
+
+Apache's builder makes a page's decoder from the chunk's compression and
+takes no other. The crate's lower entry,
+`ParquetRecordBatchReader::try_new_with_row_groups`, reads the pages a
+caller gives, and Tessera's reader uses it already. The recipe needs no
+filter of the builder's, so it reads through that entry as well.
+
+Three sides over the whole file, three processes a query, each in
+another order: B, Tessera's reader with its own decoder; the recipe; and
+D, the recipe over Tessera's pages with that decoder. The orders of the
+clauses and the recipe's settings are the pilot's. Each side then runs
+alone for its peak of memory.
+
+Written before the count:
+
+- **The decoder stays** where D takes at most 0.90 of the recipe's
+  cycles, the geometric mean over Q22, Q23 and Q24, and at most 1.02 in
+  each of the seven queries. Else it goes, and with it the pages that
+  Tessera's reader gives.
+- **The recipe is worth a proposal** where the one of the two that stays
+  takes no more cycles than B, by the mean over the seven, and at most
+  1.05 in each. Else the proposal names what a query loses.
+- Expected: D over the recipe 0.70 to 0.80 in the three queries and 0.97
+  to 1.00 in Q3 and Q8; D over B about 0.8 in Q22 and Q24, 0.6 in Q23
+  and 0.55 in Q8 and Q28.
+
 ### What the version changes in the writer
 
 The crate 60.3 writes the total order of IEEE 754 for a column of floats

@@ -18,7 +18,7 @@ mod run;
 mod usage;
 mod verdict;
 
-pub use run::{count, finalists, pilot, report, work};
+pub use run::{count, finalists, mixed, pilot, report, work};
 
 use std::collections::hash_map::DefaultHasher;
 use std::hash::Hasher;
@@ -281,7 +281,7 @@ struct Chosen {
 
 /// Every side of a query: Tessera's reader by both decoders in each order
 /// of the clauses, and Apache's in each of the ways crossed and in what the
-/// first of each kind varies.
+/// first of each kind varies; each of the recipe over Tessera's pages too.
 fn sides(query: &Query) -> Vec<Side> {
     let columns = ours::as_written(query);
     let mut sides = Vec::new();
@@ -301,6 +301,15 @@ fn sides(query: &Query) -> Vec<Side> {
         }
     }
     sides.extend(ways.into_iter().map(Side::Apache));
+    let mixed: Vec<Side> = sides
+        .iter()
+        .filter_map(|side| match side {
+            Side::Apache(way) if way.kind == apache::Kind::Recipe => Some(way.clone()),
+            _ => None,
+        })
+        .map(Side::Mixed)
+        .collect();
+    sides.extend(mixed);
     sides
 }
 

@@ -49,9 +49,14 @@ interface of PostgreSQL's core, so CI runs the suites on 19 and 18.
 - [x] 2.5 A run: the pilot, the finalists over the whole file, the ways
   frozen in the record, and the gate. Past the gate nothing runs until
   the maintainer has decided.
-- [ ] 2.6 A run: the full count, twice, and its record under
-  `docs/benchmarks/`.
-- [ ] 2.7 The close: the spec's change into `parquet-copy`, the answer
+- [x] 2.6 The recipe over the pages that Tessera's reader gives, as a
+  side of its own and a step of the command. The full count, this task
+  before, is not run: the pilot stopped it, and the maintainer decided.
+  Checks: the tests of the command, which compare the side with the
+  reference; a test that the entry reads what the crate's builder reads.
+- [ ] 2.7 A run: that step over the whole file, and its record beside
+  the pilot's.
+- [ ] 2.8 The close: the spec's change into `parquet-copy`, the answer
   into the roadmap's entry `parquet-reader-crate`, this change's own
   entry out of the roadmap, the findings under "Not placed", this folder
   deleted.

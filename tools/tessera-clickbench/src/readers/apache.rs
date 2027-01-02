@@ -160,6 +160,8 @@ impl ClauseColumn {
 pub struct Apache {
     file: ParquetFile,
     way: Way,
+    /// Whether the recipe reads the pages Tessera's reader gives.
+    own_pages: bool,
     /// The query's clauses as it writes them, for the groups left out.
     clauses: Vec<(MappedColumn, ClauseTest)>,
     /// The clauses by column, in the order of the way.
@@ -189,13 +191,15 @@ impl Views {
 
 impl Apache {
     /// A reader of `wanted` for the rows of `file`, whose views are `views`,
-    /// that pass the query's clauses.
+    /// that pass the query's clauses; if `own_pages`, which the recipe
+    /// alone heeds, over the pages Tessera's reader gives.
     pub fn new(
         file: &ParquetFile,
         views: &Views,
         query: &Query,
         wanted: &[String],
         way: &Way,
+        own_pages: bool,
     ) -> Result<Self> {
         let clauses = query
             .clauses
@@ -221,6 +225,7 @@ impl Apache {
         Ok(Apache {
             file: file.clone(),
             way: way.clone(),
+            own_pages,
             clauses,
             columns,
             wanted: wanted
@@ -254,9 +259,15 @@ impl Apache {
             match self.way.kind {
                 Kind::Push | Kind::PushCached => self.push(view, group, give)?,
                 Kind::Recipe => recipe::read(
-                    &self.file.chunks(),
-                    view,
-                    group,
+                    |leaves, left| {
+                        let rows = self.way.rows;
+                        if self.own_pages {
+                            let mask =
+                                ProjectionMask::leaves(view.parquet_schema(), leaves.to_vec());
+                            return Ok(self.file.batches(view, group, &mask, left, rows)?);
+                        }
+                        recipe::plain(self.file.chunks(), view, group, rows, leaves, left)
+                    },
                     &self.columns,
                     &self.wanted,
                     self.way.rows,
