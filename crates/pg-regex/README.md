@@ -141,7 +141,7 @@ let cases = Cases::new(&rows).ok_or("rows out of order")?;
 let options = test.case_insensitive(cases);
 let site = Regex::with_options(r"^HTTPS?://(WWW\.)?([^/]+)/", options)?;
 let found = site.find(b"http://Example.com/", &mut scratch, &mut budget)?;
-assert_eq!(found.get(0), Some(0..19));
+assert_eq!(found.and_then(|found| found.get(0)), Some(0..19));
 
 // `\s+` and `\d+` by the spaces and digits of `C`, which a caller reads
 // from its collation; a class not given, as `\w`'s `alnum`, is refused.
@@ -152,7 +152,7 @@ let classes = Classes::new()
     .ok_or("ranges out of order")?;
 let options = Options::new().classes(classes);
 let fields = Regex::with_options(r"^\s*(\d+)\s+(\d+)", options)?;
-let found = fields.find(b" 12\t345", &mut scratch, &mut budget)?;
+let found = fields.find(b" 12\t345", &mut scratch, &mut budget)?.ok_or("no match")?;
 assert_eq!((found.get(1), found.get(2)), (Some(1..3), Some(4..7)));
 assert!(Regex::with_options(r"\w+", options).is_err());
 

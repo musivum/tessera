@@ -23,12 +23,16 @@ pub pg_regex::RefusalKind::Form
 pub pg_regex::RefusalKind::Limit
 pub pg_regex::RefusalKind::MissingCases
 pub pg_regex::RefusalKind::MissingClass(pg_regex::Class)
+pub struct pg_regex::Answer(_)
+impl pg_regex::Answer
+pub const fn pg_regex::Answer::captures(&self) -> core::result::Result<core::option::Option<&pg_regex::Captures>, pg_regex::CallError>
+impl core::convert::From<core::option::Option<pg_regex::Captures>> for pg_regex::Answer
+pub fn pg_regex::Answer::from(found: core::option::Option<pg_regex::Captures>) -> pg_regex::Answer
+impl core::default::Default for pg_regex::Answer
+pub fn pg_regex::Answer::default() -> pg_regex::Answer
 pub struct pg_regex::Captures
 impl pg_regex::Captures
 pub fn pg_regex::Captures::get(&self, index: usize) -> core::option::Option<core::ops::range::Range<usize>>
-pub const fn pg_regex::Captures::matched(&self) -> core::result::Result<bool, pg_regex::CallError>
-impl core::default::Default for pg_regex::Captures
-pub fn pg_regex::Captures::default() -> pg_regex::Captures
 pub struct pg_regex::Cases<'a>
 impl pg_regex::Cases<'static>
 pub const fn pg_regex::Cases<'static>::c() -> pg_regex::Cases<'static>
@@ -60,9 +64,9 @@ impl core::fmt::Display for pg_regex::Refusal
 pub fn pg_regex::Refusal::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct pg_regex::Regex
 impl pg_regex::Regex
-pub fn pg_regex::Regex::find(&self, haystack: &[u8], scratch: &mut [u64], budget: &mut u64) -> core::result::Result<pg_regex::Captures, pg_regex::CallError>
-pub fn pg_regex::Regex::find_batch<'a>(&self, haystacks: &[&[u8]], scratch: &mut [u64], answers: &'a mut [pg_regex::Captures], budget: &mut u64) -> core::result::Result<&'a [pg_regex::Captures], pg_regex::CallError>
-pub fn pg_regex::Regex::find_batch_from<'a>(&self, haystacks: &[&[u8]], start: usize, scratch: &mut [u64], answers: &'a mut [pg_regex::Captures], budget: &mut u64) -> core::result::Result<&'a [pg_regex::Captures], pg_regex::CallError>
+pub fn pg_regex::Regex::find(&self, haystack: &[u8], scratch: &mut [u64], budget: &mut u64) -> core::result::Result<core::option::Option<pg_regex::Captures>, pg_regex::CallError>
+pub fn pg_regex::Regex::find_batch<'a>(&self, haystacks: &[&[u8]], scratch: &mut [u64], answers: &'a mut [pg_regex::Answer], budget: &mut u64) -> core::result::Result<&'a [pg_regex::Answer], pg_regex::CallError>
+pub fn pg_regex::Regex::find_batch_from<'a>(&self, haystacks: &[&[u8]], start: usize, scratch: &mut [u64], answers: &'a mut [pg_regex::Answer], budget: &mut u64) -> core::result::Result<&'a [pg_regex::Answer], pg_regex::CallError>
 pub fn pg_regex::Regex::groups(&self) -> usize
 pub fn pg_regex::Regex::matches<'a>(&'a self, haystack: &'a [u8], start: usize, scratch: &'a mut [u64], budget: &'a mut u64) -> pg_regex::Matches<'a>
 pub fn pg_regex::Regex::memory_usage(&self) -> usize
@@ -71,8 +75,8 @@ pub const fn pg_regex::Regex::scratch_words(longest: usize) -> usize
 pub fn pg_regex::Regex::with_options(pattern: &str, options: pg_regex::Options<'_>) -> core::result::Result<pg_regex::Regex, pg_regex::Refusal>
 pub struct pg_regex::Replacement
 impl pg_regex::Replacement
-pub fn pg_regex::Replacement::length(&self, haystacks: &[&[u8]], answers: &[pg_regex::Captures], budget: &mut u64) -> core::result::Result<(usize, usize), pg_regex::CallError>
+pub fn pg_regex::Replacement::length(&self, haystacks: &[&[u8]], answers: &[pg_regex::Answer], budget: &mut u64) -> core::result::Result<(usize, usize), pg_regex::CallError>
 pub fn pg_regex::Replacement::memory_usage(&self) -> usize
 pub fn pg_regex::Replacement::new(text: &str) -> pg_regex::Replacement
 pub fn pg_regex::Replacement::replace_every(&self, regex: &pg_regex::Regex, haystack: &[u8], start: usize, scratch: &mut [u64], budget: &mut u64, emit: impl core::ops::function::FnMut(&[u8])) -> core::result::Result<(), pg_regex::CallError>
-pub fn pg_regex::Replacement::write(&self, haystacks: &[&[u8]], answers: &[pg_regex::Captures], length: usize, buffer: &mut [u8], ends: &mut [usize], budget: &mut u64) -> core::result::Result<(), pg_regex::CallError>
+pub fn pg_regex::Replacement::write(&self, haystacks: &[&[u8]], answers: &[pg_regex::Answer], length: usize, buffer: &mut [u8], ends: &mut [usize], budget: &mut u64) -> core::result::Result<(), pg_regex::CallError>

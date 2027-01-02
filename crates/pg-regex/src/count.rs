@@ -121,7 +121,7 @@ pub fn every_replacement_bound(replacement: &Replacement, length: usize) -> u64 
 mod tests {
     use super::{Count, bound, counted, every_bound, every_replacement_bound, replacement_bound};
     use crate::properties::without_groups;
-    use crate::{CallError, Captures, Regex, Replacement};
+    use crate::{Answer, CallError, Regex, Replacement};
 
     /// The work of one call over `haystacks`, its scratch area left as
     /// full as it can be, held to the bound.
@@ -135,7 +135,7 @@ mod tests {
     fn bounded(regex: &Regex, pattern: &str, haystacks: &[&[u8]]) -> Count {
         let longest = haystacks.iter().map(|hay| hay.len()).max().unwrap_or(0);
         let mut scratch = vec![u64::MAX; Regex::scratch_words(longest)];
-        let mut answers = vec![crate::Captures::default(); haystacks.len()];
+        let mut answers = vec![Answer::default(); haystacks.len()];
         let mut budget = u64::MAX;
         let (done, count) =
             counted(|| regex.find_batch(haystacks, &mut scratch, &mut answers, &mut budget));
@@ -322,6 +322,7 @@ mod tests {
         let mut scratch = vec![0; Regex::scratch_words(hay.len())];
         let answer = regex
             .find(hay.as_bytes(), &mut scratch, &mut { u64::MAX })
+            .unwrap()
             .unwrap();
         assert_eq!((answer.get(0), answer.get(1)), (Some(0..1001), Some(0..0)));
     }
@@ -352,6 +353,7 @@ mod tests {
         let mut scratch = vec![0; Regex::scratch_words(hay.len())];
         let answer = regex
             .find(hay.as_bytes(), &mut scratch, &mut { u64::MAX })
+            .unwrap()
             .unwrap();
         assert_eq!((answer.get(0), answer.get(1)), (Some(0..126), Some(5..25)));
     }
@@ -400,6 +402,7 @@ mod tests {
         let mut scratch = vec![0; Regex::scratch_words(hay.len())];
         let answer = regex
             .find(hay.as_bytes(), &mut scratch, &mut { u64::MAX })
+            .unwrap()
             .unwrap();
         assert_eq!(
             (answer.get(1), answer.get(2)),
@@ -547,7 +550,7 @@ mod tests {
         let regex = Regex::new(pattern).expect("a pattern the crate takes");
         let longest = haystacks.iter().map(|hay| hay.len()).max().unwrap_or(0);
         let mut scratch = vec![0; Regex::scratch_words(longest)];
-        let mut answers = vec![Captures::default(); haystacks.len()];
+        let mut answers = vec![Answer::default(); haystacks.len()];
         regex
             .find_batch(haystacks, &mut scratch, &mut answers, &mut { u64::MAX })
             .expect("room enough");
@@ -634,7 +637,7 @@ mod tests {
         let regex = Regex::new(pattern).expect("a pattern the crate takes");
         let longest = haystacks.iter().map(|hay| hay.len()).max().unwrap_or(0);
         let mut scratch = vec![u64::MAX; Regex::scratch_words(longest)];
-        let mut answers = vec![Captures::default(); haystacks.len()];
+        let mut answers = vec![Answer::default(); haystacks.len()];
         let mut left = budget;
         let (done, count) =
             counted(|| regex.find_batch(haystacks, &mut scratch, &mut answers, &mut left));
@@ -724,10 +727,12 @@ mod tests {
     /// `budget`: the strings measured and the steps taken, which the
     /// budget is charged down to 0.
     fn sized(replacement: &str, budget: u64) -> (usize, u64) {
-        let answers = [Regex::new("^x")
-            .expect("a pattern of the forms")
-            .find(b"x", &mut [0], &mut { u64::MAX })
-            .expect("room enough")];
+        let answers = [Answer::from(
+            Regex::new("^x")
+                .expect("a pattern of the forms")
+                .find(b"x", &mut [0], &mut { u64::MAX })
+                .expect("room enough"),
+        )];
         let replacing = Replacement::new(replacement);
         let mut left = budget;
         let (done, count) = counted(|| replacing.length(&[b"x"], &answers, &mut left));
@@ -743,10 +748,12 @@ mod tests {
     /// length its sizing found, within `budget`: its result, the bytes
     /// written and the steps taken.
     fn write_within(replacement: &str, budget: u64) -> (Result<(), CallError>, Vec<u8>, u64) {
-        let answers = [Regex::new("^x")
-            .expect("a pattern of the forms")
-            .find(b"x", &mut [0], &mut { u64::MAX })
-            .expect("room enough")];
+        let answers = [Answer::from(
+            Regex::new("^x")
+                .expect("a pattern of the forms")
+                .find(b"x", &mut [0], &mut { u64::MAX })
+                .expect("room enough"),
+        )];
         let replacing = Replacement::new(replacement);
         let (length, _) = replacing
             .length(&[b"x"], &answers, &mut { u64::MAX })
@@ -808,7 +815,7 @@ mod tests {
         let regex = Regex::new(pattern).expect("a pattern the crate takes");
         let longest = haystacks.iter().map(|hay| hay.len()).max().unwrap_or(0);
         let mut scratch = vec![0; Regex::scratch_words(longest)];
-        let mut answers = vec![Captures::default(); haystacks.len()];
+        let mut answers = vec![Answer::default(); haystacks.len()];
         let before = crate::search::checks();
         let answered = regex
             .find_batch(haystacks, &mut scratch, &mut answers, &mut { budget })
@@ -865,7 +872,7 @@ mod tests {
         let regex = Regex::new(pattern).expect("a pattern the crate takes");
         let longest = haystacks.iter().map(|hay| hay.len()).max().unwrap_or(0);
         let mut scratch = vec![0; Regex::scratch_words(longest)];
-        let mut answers = vec![Captures::default(); haystacks.len()];
+        let mut answers = vec![Answer::default(); haystacks.len()];
         let mut left = budget;
         let before = crate::search::checks();
         let (done, count) = counted(|| {
@@ -998,7 +1005,7 @@ mod tests {
         let ascii = compiled(&[('0', '9'), ('A', 'Z'), ('a', 'z')]);
         let run = |haystacks: &[&[u8]], budget: u64| {
             let mut scratch = [0; Regex::scratch_words(64)];
-            let mut answers = [Captures::default(); 4];
+            let mut answers = [Answer::default(); 4];
             let mut left = budget;
             let checks = crate::search::checks();
             let (done, count) =
@@ -1007,7 +1014,7 @@ mod tests {
             assert_eq!(left, budget.saturating_sub(count.steps + count.words));
             let given_up = answered
                 .iter()
-                .filter(|answer| answer.matched().is_err())
+                .filter(|answer| answer.captures().is_err())
                 .count();
             let checked = crate::search::checks() - checks;
             (answered.len(), given_up, count.steps + count.words, checked)
@@ -1598,7 +1605,7 @@ mod tests {
                 let mut matches = regex.matches(hay, start, &mut scratch, &mut left);
                 loop {
                     match matches.next_match() {
-                        Ok(Some(answer)) => assert_eq!(answer.matched(), Ok(true), "{pattern:?}"),
+                        Ok(Some(_)) => {}
                         Ok(None) | Err(CallError::GaveUp) => break,
                         Err(error) => {
                             assert_eq!(error, CallError::BudgetSpent, "{pattern:?}");

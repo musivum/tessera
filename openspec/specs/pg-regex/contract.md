@@ -118,16 +118,16 @@ so that a fault of the tree or the division cannot hide in both.
 - **A bound of the work of a new kind of call, or of a string's.** The
   units of the budget of a call for each new walk or pass, checked
   before it or once where the budget covers the work, and a budget of a
-  string's own where its work can grow faster than its bytes, past
-  which a call gives the string up, as a matcher of back references
-  would: the search of the match, the interfaces of the walks and of
-  the division but not the rules by which they match, the replacement,
-  and the errors of a call; not the parser, the building of the
-  automata or the tree. `find_batch` and `find_batch_from` already say
-  which strings they gave up, by an answer given up that
-  `Captures::matched` gives as `CallError::GaveUp`, as the constraints
-  need; a string the first match gives up past its own budget takes
-  that answer, with no new item of the public API.
+  string's own where its work can grow faster than its bytes, past which
+  a call gives the string up, as a matcher of back references would: the
+  search of the match, the interfaces of the walks and of the division
+  but not the rules by which they match, the replacement, and the errors
+  of a call; not the parser, the building of the automata or the tree.
+  `find_batch` and `find_batch_from` already say which strings they gave
+  up, by an answer given up that `Answer::captures` gives as
+  `CallError::GaveUp`, as the constraints need; a string the first match
+  gives up past its own budget takes that answer, with no new item of
+  the public API.
 - **Quantifiers that prefer the shortest.** The tree's rule of mixed
   preferences, a division that gives the left part its shortest piece,
   the search of the match; not the automata or the replacement.

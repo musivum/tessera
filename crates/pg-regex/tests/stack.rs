@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use pg_regex::{Captures, Cases, Class, Classes, Options, RefusalKind, Regex, Replacement};
+use pg_regex::{Answer, Cases, Class, Classes, Options, RefusalKind, Regex, Replacement};
 
 /// The size of the thread a shape runs on. Where `cfg(debug_assertions)`
 /// is off, as in a release build, which optimizes the crate and its
@@ -215,13 +215,13 @@ fn compile_and_call(pattern: &str, options: Options<'_>, hay: Option<&str>) {
     let regex = compiled.unwrap_or_else(|refusal| panic!("{pattern:?}: {refusal}"));
     let hay = hay.as_bytes();
     let mut scratch = vec![0; Regex::scratch_words(hay.len())];
-    let mut answers = [Captures::default()];
+    let mut answers = [Answer::default()];
     let mut budget = u64::MAX;
     let answered = regex
         .find_batch(&[hay], &mut scratch, &mut answers, &mut budget)
         .expect("within the budget");
     assert!(
-        matches!(answered, [answer] if answer.matched() == Ok(true)),
+        matches!(answered, [answer] if matches!(answer.captures(), Ok(Some(_)))),
         "{pattern:?}"
     );
     regex

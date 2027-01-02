@@ -17,7 +17,7 @@ use crate::parse::{
 use crate::properties::{ascii, c_classes, given, rows, simple, turkish, without_groups};
 use crate::tree::{Tree, tree};
 use crate::{
-    CallError, Captures, Cases, Class, Classes, Options, Refusal, RefusalKind, Regex, Replacement,
+    Answer, CallError, Cases, Class, Classes, Options, Refusal, RefusalKind, Regex, Replacement,
 };
 
 #[path = "../tests/support/gate.rs"]
@@ -1026,15 +1026,14 @@ type Range = core::ops::Range<usize>;
 fn calls_over(regex: &Regex, haystacks: &[&str]) -> Calls {
     let bytes: Vec<&[u8]> = haystacks.iter().map(|hay| hay.as_bytes()).collect();
     let mut scratch = [0; Regex::scratch_words(64)];
-    let first = |answer: &Captures| {
-        answer
-            .matched()
-            .map(|matched| matched.then(|| answer.get(0).expect("a match")))
+    let first = |answer: &Answer| {
+        let found = answer.captures()?;
+        Ok(found.map(|found| found.get(0).expect("a match")))
     };
-    let mut answers = vec![Captures::default(); bytes.len()];
+    let mut answers = vec![Answer::default(); bytes.len()];
     let found = regex.find_batch(&bytes, &mut scratch, &mut answers, &mut { u64::MAX });
     assert_eq!(found.map(<[_]>::len), Ok(bytes.len()));
-    let mut from = vec![Captures::default(); bytes.len()];
+    let mut from = vec![Answer::default(); bytes.len()];
     let found = regex.find_batch_from(&bytes, 1, &mut scratch, &mut from, &mut { u64::MAX });
     assert_eq!(found.map(<[_]>::len), Ok(bytes.len()));
     let marked = Replacement::new(r"<\&>");
@@ -1061,13 +1060,120 @@ fn calls_over(regex: &Regex, haystacks: &[&str]) -> Calls {
                 .map(|()| String::from_utf8(out).expect("UTF-8"));
             (
                 first(answer),
-                alone.and_then(|alone| first(&alone)),
+                alone.and_then(|alone| first(&alone.into())),
                 first(from),
                 every,
                 replaced,
             )
         })
         .collect()
+}
+
+/// An answer is a match with its groups, no match, or the error of a
+/// string given up, by `\y(photo)\y` and an `alnum` given over ASCII
+/// alone: in one batch, each string alone, and from the first of every
+/// match. A batch stopped by every budget below its whole work gives the
+/// slots of the strings it answered, and the slot of the string it did
+/// not finish reads as the error whatever it held; those after it hold
+/// what they held, so that a slot made for the call reads as the error
+/// too. An empty match is a match.
+#[test]
+fn the_states_of_an_answer() {
+    let alnum = [('0', '9'), ('A', 'Z'), ('a', 'z')];
+    let classes = Classes::new()
+        .with_alnum_over_ascii(&alnum)
+        .expect("within ASCII");
+    let options = Options::new().classes(classes);
+    let regex = Regex::with_options(r"\y(photo)\y", options).expect("taken");
+    let read = |answer: &Answer| {
+        let found = answer.captures()?;
+        Ok(found.map(|found| [0, 1, 2].map(|index| found.get(index))))
+    };
+    let photo = |at: usize| Ok(Some([Some(at..at + 5), Some(at..at + 5), None]));
+    let strings = [
+        "a photo",
+        "photos",
+        "é photo",
+        "photo",
+        "中 photo",
+        "photo.",
+    ];
+    let strings = strings.map(str::as_bytes);
+    let given_up = || Err(CallError::GaveUp);
+    let expected = [
+        photo(2),
+        Ok(None),
+        given_up(),
+        photo(0),
+        given_up(),
+        photo(0),
+    ];
+    let mut scratch = [0; 1];
+    for (string, expected) in strings.iter().zip(&expected) {
+        let alone = regex.find(string, &mut scratch, &mut { u64::MAX });
+        assert_eq!(&alone.and_then(|found| read(&found.into())), expected);
+        let mut budget = u64::MAX;
+        let mut matches = regex.matches(string, 0, &mut scratch, &mut budget);
+        let first = matches.next_match();
+        assert_eq!(&first.and_then(|found| read(&found.into())), expected);
+    }
+    let fresh = Answer::default();
+    assert_eq!(read(&fresh), given_up());
+    let earlier = regex.find(b"the photo", &mut scratch, &mut { u64::MAX });
+    let earlier = Answer::from(earlier.expect("room enough"));
+    assert_eq!(read(&earlier), photo(4));
+    let mut left = u64::MAX;
+    let mut answers = [fresh; 6];
+    let found = regex.find_batch(&strings, &mut scratch, &mut answers, &mut left);
+    assert_eq!(found.map(<[_]>::len), Ok(6));
+    let work = u64::MAX - left;
+    // The steps of the first string, of the first two, and so on.
+    let steps = [1, 2, 3, 4, 5, 6].map(|count| {
+        let mut left = u64::MAX;
+        regex
+            .find_batch(&strings[..count], &mut scratch, &mut [fresh; 6], &mut left)
+            .expect("room enough");
+        u64::MAX - left
+    });
+    for budget in 0..=work {
+        for held in [fresh, earlier] {
+            let mut answers = [held; 8];
+            let answered = regex
+                .find_batch(&strings, &mut scratch, &mut answers, &mut { budget })
+                .expect("room enough");
+            let count = answered.len();
+            // Every string the budget covers, and none that began with
+            // nothing left of it.
+            let covered = steps.iter().filter(|&&steps| steps <= budget).count();
+            let before = [0].iter().chain(&steps[..5]);
+            let begun = before.filter(|&&steps| steps < budget).count();
+            assert!(
+                (covered..=begun).contains(&count),
+                "{count} within {budget} of {steps:?}"
+            );
+            assert!(
+                answered
+                    .iter()
+                    .map(read)
+                    .eq(expected[..count].iter().cloned())
+            );
+            let rest = if count < 6 {
+                assert_eq!(read(&answers[count]), given_up(), "within {budget}");
+                count + 1
+            } else {
+                count
+            };
+            assert!(answers[rest..].iter().all(|answer| *answer == held));
+        }
+    }
+    let empty = |pattern| {
+        let found = Regex::new(pattern)
+            .expect("taken")
+            .find(b"", &mut [0], &mut { u64::MAX });
+        found.map(|found| found.and_then(|found| found.get(0)))
+    };
+    assert_eq!(empty("x*"), Ok(Some(0..0)));
+    assert_eq!(empty("x"), Ok(None));
 }
 
 /// `\yphoto\y`, `\m[a-z]+\M` and `(^|/)\y[a-z]+`, with their groups and
@@ -1158,7 +1264,7 @@ fn strings_given_up_past_ascii() {
             // answers kept, packed, they write `C`'s strings.
             let bytes: Vec<&[u8]> = haystacks.iter().map(|hay| hay.as_bytes()).collect();
             let mut scratch = [0; Regex::scratch_words(64)];
-            let mut answers = vec![Captures::default(); bytes.len()];
+            let mut answers = vec![Answer::default(); bytes.len()];
             let mut left = u64::MAX;
             wide.find_batch(&bytes, &mut scratch, &mut answers, &mut left)
                 .expect("room enough");
@@ -1166,7 +1272,7 @@ fn strings_given_up_past_ascii() {
             // strings answered from the first, given up or not, as with no
             // bound, and all within the whole.
             let work = u64::MAX - left;
-            let mut within = vec![Captures::default(); bytes.len()];
+            let mut within = vec![Answer::default(); bytes.len()];
             for budget in 0..=work {
                 let answered = wide
                     .find_batch(&bytes, &mut scratch, &mut within, &mut { budget })
@@ -1187,10 +1293,10 @@ fn strings_given_up_past_ascii() {
                 u64::MAX
             });
             assert_eq!(write, Err(CallError::GaveUp), "{pattern:?}");
-            let (kept, answers): (Vec<&[u8]>, Vec<Captures>) = bytes
+            let (kept, answers): (Vec<&[u8]>, Vec<Answer>) = bytes
                 .iter()
                 .zip(&answers)
-                .filter(|(_, answer)| answer.matched().is_ok())
+                .filter(|(_, answer)| answer.captures().is_ok())
                 .unzip();
             let mut left = u64::MAX;
             let (length, sized) = marked
@@ -1221,7 +1327,7 @@ fn strings_given_up_past_ascii() {
                 })
                 .expect("a buffer of the length");
             // `C`'s answers of the strings kept, written the same way.
-            let mut by_c = vec![Captures::default(); kept.len()];
+            let mut by_c = vec![Answer::default(); kept.len()];
             ascii
                 .find_batch(&kept, &mut scratch, &mut by_c, &mut { u64::MAX })
                 .expect("room enough");
@@ -1730,8 +1836,7 @@ fn matching(pattern: &str, case: Mapping, among: &str) -> String {
                 regex
                     .find(c.to_string().as_bytes(), &mut scratch, &mut { u64::MAX })
                     .expect("room enough")
-                    .matched()
-                    == Ok(true)
+                    .is_some()
             })
             .collect::<String>()
     });
@@ -1836,7 +1941,7 @@ fn folded_by_the_rules_of_c() {
     let google = folded("google", ascii, false).unwrap();
     let mut scratch = [0; 1];
     let found = google.find(b"Search GoOgLe", &mut scratch, &mut { u64::MAX });
-    assert_eq!(found.unwrap().get(0), Some(7..13));
+    assert_eq!(found.unwrap().unwrap().get(0), Some(7..13));
 }
 
 /// By Unicode's simple mappings, as `pg_c_utf8` and ICU map case: a
@@ -1918,8 +2023,7 @@ fn a_complement_over_the_surrogates() {
                     regex
                         .find(c.to_string().as_bytes(), &mut [0; 1], &mut { u64::MAX })
                         .expect("room enough")
-                        .matched()
-                        == Ok(true)
+                        .is_some()
                 })
                 .collect();
             assert_eq!(matched, outside, "{pattern:?}");
@@ -2165,10 +2269,11 @@ fn found_in(
     Option<std::ops::Range<usize>>,
 ) {
     let mut scratch = vec![0; Regex::scratch_words(text.len())];
-    let answer = regex
+    let found = regex
         .find(text.as_bytes(), &mut scratch, &mut { u64::MAX })
         .expect("room enough");
-    (answer.get(0), answer.get(1))
+    let piece = |index| found.and_then(|found| found.get(index));
+    (piece(0), piece(1))
 }
 
 /// Ranges that end before they start, out of order or that overlap are

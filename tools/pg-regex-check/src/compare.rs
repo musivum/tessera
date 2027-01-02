@@ -63,7 +63,8 @@ use std::path::Path;
 
 use anyhow::{Result, bail};
 use pg_regex::{
-    CallError, Captures, Cases, Class, Classes, Options, Refusal, RefusalKind, Regex, Replacement,
+    Answer, CallError, Captures, Cases, Class, Classes, Options, Refusal, RefusalKind, Regex,
+    Replacement,
 };
 use postgres::Client;
 use tessera_pgtool::run::splitmix;
@@ -479,16 +480,13 @@ fn longer_code(pattern: &str) -> bool {
         .any(|rest| rest.starts_with(|c: char| c.is_ascii_hexdigit()))
 }
 
-/// An answer as `answers` writes one: `-` without a match, else the
-/// bounds of the match and of each group, `start,end` joined by `;`. An
-/// answer given up, which no caller reads further, is
-/// [`CallError::GaveUp`]'s text.
-fn written(captures: &Captures, groups: usize) -> String {
-    match captures.matched() {
-        Ok(true) => {}
-        Ok(false) => return "-".into(),
-        Err(error) => return error.to_string(),
-    }
+/// A string's match, or none, as `answers` writes it: `-` without a match,
+/// else the bounds of the match and of each group, `start,end` joined by
+/// `;`.
+fn written(found: Option<&Captures>, groups: usize) -> String {
+    let Some(captures) = found else {
+        return "-".into();
+    };
     let mut text = String::new();
     for group in 0..=groups {
         if group > 0 {
@@ -515,7 +513,7 @@ fn every_written(
     let mut found = Vec::new();
     loop {
         match matches.next_match() {
-            Ok(Some(captures)) => found.push(written(&captures, regex.groups())),
+            Ok(Some(captures)) => found.push(written(Some(&captures), regex.groups())),
             Ok(None) => return Ok((found, false)),
             Err(CallError::GaveUp) => return Ok((found, true)),
             Err(error) => return Err(error.into()),
@@ -581,17 +579,17 @@ fn compare_one(
     let haystacks: Vec<&[u8]> = strings.iter().map(|string| string.as_bytes()).collect();
     let longest = strings.iter().map(String::len).max().unwrap_or(0);
     let mut scratch = vec![0; Regex::scratch_words(longest)];
-    let mut found = vec![Captures::default(); strings.len()];
+    let mut found = vec![Answer::default(); strings.len()];
     // No bound of the crate's steps: a budget past any work.
     let mut budget = u64::MAX;
     regex.find_batch(&haystacks, &mut scratch, &mut found, &mut budget)?;
     for ((string, expected), found) in strings.iter().zip(&expected).zip(&found) {
         // A string given up is PostgreSQL's to answer, and counted.
-        if found.matched().is_err() {
+        let Ok(found) = found.captures() else {
             let what = format!("{pattern:?} on {string:?}{}", case(asked));
             report.given_up_past_ascii(past_ascii, string, what);
             continue;
-        }
+        };
         let found = written(found, regex.groups());
         if found != *expected {
             report.differences.push(format!(
@@ -605,14 +603,14 @@ fn compare_one(
     // more than its divided parts.
     match Regex::with_options(pattern, options.without_groups(true)) {
         Ok(test) => {
-            let mut matched = vec![Captures::default(); strings.len()];
+            let mut matched = vec![Answer::default(); strings.len()];
             test.find_batch(&haystacks, &mut scratch, &mut matched, &mut budget)?;
             for ((string, expected), matched) in strings.iter().zip(&expected).zip(&matched) {
-                if matched.matched().is_err() {
+                let Ok(matched) = matched.captures() else {
                     let what = format!("{pattern:?} on {string:?} without groups{}", case(asked));
                     report.given_up_past_ascii(past_ascii, string, what);
                     continue;
-                }
+                };
                 let expected = expected.split(';').next().unwrap_or_default();
                 let matched = written(matched, 0);
                 if matched != expected {
@@ -632,15 +630,15 @@ fn compare_one(
     // The answers kept and their strings, the answers given up and their
     // strings left out together, as a caller sizes and writes them; each
     // kept with the place of its string.
-    let kept: Vec<(usize, &[u8], Captures)> = haystacks
+    let kept: Vec<(usize, &[u8], Answer)> = haystacks
         .iter()
         .zip(&found)
         .enumerate()
-        .filter(|(_, (_, answer))| answer.matched().is_ok())
+        .filter(|(_, (_, answer))| answer.captures().is_ok())
         .map(|(at, (&hay, &answer))| (at, hay, answer))
         .collect();
     let kept_strings: Vec<&[u8]> = kept.iter().map(|&(_, hay, _)| hay).collect();
-    let kept_answers: Vec<Captures> = kept.iter().map(|&(_, _, answer)| answer).collect();
+    let kept_answers: Vec<Answer> = kept.iter().map(|&(_, _, answer)| answer).collect();
     for (index, replacement) in REPLACEMENTS.iter().enumerate() {
         let replacing = Replacement::new(replacement);
         let (length, _) = replacing.length(&kept_strings, &kept_answers, &mut budget)?;
@@ -1630,9 +1628,9 @@ mod tests {
         let regex = Regex::new("(a)(b)").unwrap();
         let mut scratch = vec![0; Regex::scratch_words(3)];
         let found = regex.find(b"xab", &mut scratch, &mut { u64::MAX }).unwrap();
-        assert_eq!(written(&found, 2), "1,3;1,2;2,3");
+        assert_eq!(written(found.as_ref(), 2), "1,3;1,2;2,3");
         let found = regex.find(b"x", &mut scratch, &mut { u64::MAX }).unwrap();
-        assert_eq!(written(&found, 2), "-");
+        assert_eq!(written(found.as_ref(), 2), "-");
     }
 
     /// The gate's word by the test's files of classes, on a few cheap

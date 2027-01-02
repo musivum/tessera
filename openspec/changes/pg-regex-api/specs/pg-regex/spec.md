@@ -98,7 +98,7 @@ threads at once.
   match is told from no match; the slots returned are as many as the
   strings finished; the slot of the string not finished, and each fresh
   slot after it, read as the error
-- **Verified by:** pending
+- **Verified by:** `crates/pg-regex/src/tests.rs::the_states_of_an_answer`
 
 ### Requirement: Errors, never panics
 No call SHALL panic, whatever its input. A refusal SHALL be a

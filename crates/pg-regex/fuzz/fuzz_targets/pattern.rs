@@ -53,7 +53,7 @@ use pg_regex::count::{
 };
 use pg_regex::model::{Model, folded};
 use pg_regex::{
-    CallError, Captures, Cases, Class, Classes, Options, Refusal, RefusalKind, Regex, Replacement,
+    Answer, CallError, Cases, Class, Classes, Options, Refusal, RefusalKind, Regex, Replacement,
 };
 
 /// The model is slow: it judges strings of up to this many characters,
@@ -82,12 +82,10 @@ fn take(data: &[u8]) -> (&[u8], &[u8]) {
 
 /// An answer as the model gives one: the match, then each group; none
 /// for an answer given up too, which the checks tell apart first.
-fn pieces(answer: &Captures, groups: usize) -> Option<Vec<Option<(usize, usize)>>> {
-    (answer.matched() == Ok(true)).then(|| {
-        (0..=groups)
-            .map(|index| answer.get(index).map(|range| (range.start, range.end)))
-            .collect()
-    })
+fn pieces(answer: &Answer, groups: usize) -> Option<Vec<Option<(usize, usize)>>> {
+    let found = answer.captures().ok().flatten()?;
+    let pieces = (0..=groups).map(|index| found.get(index).map(|range| (range.start, range.end)));
+    Some(pieces.collect())
 }
 
 /// The rows of the characters whose cases a caller gives for `pattern`,
@@ -360,7 +358,7 @@ fn check(
 ) {
     let longest = haystacks.iter().map(|hay| hay.len()).max().unwrap_or(0);
     let mut scratch = vec![u64::MAX; Regex::scratch_words(longest)];
-    let mut answers = vec![Captures::default(); haystacks.len()];
+    let mut answers = vec![Answer::default(); haystacks.len()];
     let mut budget = u64::MAX;
     let (done, work) =
         counted(|| regex.find_batch(haystacks, &mut scratch, &mut answers, &mut budget));
@@ -381,7 +379,7 @@ fn check(
     // its first sixteen strings: past them the batch could give up a
     // string that alone is answered with no match.
     for (hay, answer) in haystacks.iter().zip(&answers) {
-        if answer.matched().is_err() {
+        if answer.captures().is_err() {
             assert!(!hay.is_ascii(), "a string of ASCII given up");
             let alone = regex.find(hay, &mut vec![0; scratch.len()], &mut { u64::MAX });
             assert_eq!(alone, Err(CallError::GaveUp));
@@ -394,10 +392,10 @@ fn check(
             assert_eq!(written, Err(CallError::GaveUp));
         }
     }
-    let (kept, kept_answers): (Vec<&[u8]>, Vec<Captures>) = haystacks
+    let (kept, kept_answers): (Vec<&[u8]>, Vec<Answer>) = haystacks
         .iter()
         .zip(&answers)
-        .filter(|(_, answer)| answer.matched().is_ok())
+        .filter(|(_, answer)| answer.captures().is_ok())
         .unzip();
     let mut sizing = u64::MAX;
     let (length, measured) = replacing
@@ -436,14 +434,16 @@ fn check(
         let replaced = &buffer[start..end];
         let text = std::str::from_utf8(hay).ok();
         alone.fill(0);
-        assert_eq!(regex.find(hay, &mut alone, &mut { u64::MAX }), Ok(*answer));
-        assert!(answer.get(regex.groups() + 1).is_none());
-        if let Some(whole) = answer.get(0) {
+        let found = regex.find(hay, &mut alone, &mut { u64::MAX });
+        assert_eq!(found.map(Answer::from), Ok(*answer));
+        if let Ok(Some(found)) = found {
+            assert!(found.get(regex.groups() + 1).is_none());
+            let whole = found.get(0).expect("the piece of a match");
             assert!(whole.start <= whole.end && whole.end <= hay.len());
             // Every group of a pattern the crate takes takes part in a
             // match; over UTF-8 each bound lies between characters.
             for group in 0..=regex.groups() {
-                let piece = answer.get(group).expect("a piece of each group");
+                let piece = found.get(group).expect("a piece of each group");
                 assert!(whole.start <= piece.start && piece.start <= piece.end);
                 assert!(piece.end <= whole.end);
                 if let Some(text) = text {
@@ -487,8 +487,7 @@ fn check(
         let first = regex
             .matches(hay, 0, &mut scratch, &mut budget)
             .next_match();
-        let matched = answer.matched().map(|matched| matched.then_some(*answer));
-        assert_eq!(first, matched);
+        assert_eq!(first, answer.captures().map(|found| found.copied()));
         let start = drawn_start(drawn, index, hay);
         every(regex, model, pattern, &replacing, replacement, hay, start);
     }
@@ -525,14 +524,15 @@ fn every(
     assert!(matches!(error, None | Some(CallError::GaveUp)), "{error:?}");
     // The first match alone from the start, by a batch of the string: the
     // first of every match, which is never given up.
-    let mut first = [Captures::default()];
+    let mut first = [Answer::default()];
     let mut room = vec![u64::MAX; Regex::scratch_words(hay.len())];
     let (done, alone) =
         counted(|| regex.find_batch_from(&[hay], start, &mut room, &mut first, &mut { u64::MAX }));
     assert_eq!(done.map(<[_]>::len), Ok(1));
     // A string given up before its first walk: by both, with no match.
-    match first[0].matched() {
-        Ok(matched) => assert_eq!(matched.then_some(first[0]), found.first().copied()),
+    match first[0].captures() {
+        Ok(Some(first)) => assert_eq!(Some(first), found.first()),
+        Ok(None) => assert_eq!((found.len(), error), (0, None)),
         Err(given_up) => assert_eq!((found.len(), error), (0, Some(given_up))),
     }
     let most = bound(regex, &[hay]);
@@ -574,7 +574,7 @@ fn every(
         };
         let found: Vec<_> = found
             .iter()
-            .filter_map(|captures| pieces(captures, regex.groups()))
+            .filter_map(|&captures| pieces(&Some(captures).into(), regex.groups()))
             .collect();
         let given = found.len().min(expected.len());
         match error {
@@ -628,12 +628,13 @@ fn every(
         for captures in &found {
             let whole = captures.get(0).expect("a match");
             rebuilt.extend_from_slice(&hay[at..whole.start]);
+            let answer = [Answer::from(Some(*captures))];
             let (one, _) = replacing
-                .length(&[hay], &[*captures], &mut { u64::MAX })
+                .length(&[hay], &answer, &mut { u64::MAX })
                 .expect("a slot");
             let mut alone = vec![0; one];
             replacing
-                .write(&[hay], &[*captures], one, &mut alone, &mut [0], &mut {
+                .write(&[hay], &answer, one, &mut alone, &mut [0], &mut {
                     u64::MAX
                 })
                 .expect("a buffer of the length");

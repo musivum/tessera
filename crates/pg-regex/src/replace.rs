@@ -3,7 +3,7 @@
 //! replaced.
 
 use crate::Regex;
-use crate::search::{CallError, Captures, charge, charge_steps, check};
+use crate::search::{Answer, CallError, Captures, charge, charge_steps, check};
 
 /// A part of a replacement: bytes of its text, or the piece of a group,
 /// 0 for the whole match.
@@ -77,12 +77,12 @@ fn push_text(parts: &mut Vec<Part>, start: usize, end: usize) {
 /// # Examples
 ///
 /// ```
-/// use pg_regex::{Captures, Regex, Replacement};
+/// use pg_regex::{Answer, Regex, Replacement};
 ///
 /// let domain = Regex::new(r"^https?://(?:www\.)?([^/]+)/.*$")?;
 /// let addresses: [&[u8]; 2] = [b"http://www.example.com/a", b"ftp://x/"];
 /// let mut scratch = vec![0; Regex::scratch_words(24)];
-/// let mut answers = [Captures::default(); 2];
+/// let mut answers = [Answer::default(); 2];
 /// let mut budget = u64::MAX;
 /// domain.find_batch(&addresses, &mut scratch, &mut answers, &mut budget)?;
 ///
@@ -185,9 +185,9 @@ impl Replacement {
     }
 
     /// Gives `emit` the pieces of the string `regexp_replace` returns for
-    /// `hay` and its answer, in order: the string itself without a match;
+    /// `hay` and its match, in order: the string itself without a match;
     /// else the bytes before the match, the replacement, the bytes after.
-    /// An answer that is not one of `hay`'s, its bounds past the string,
+    /// A match that is not one of `hay`'s, its bounds past the string,
     /// gives the string itself, and a group's piece past it nothing.
     /// The first error of the budget or of `emit` ends the string. The
     /// string's step, each part's and each piece that is not empty are
@@ -198,15 +198,16 @@ impl Replacement {
     fn pieces<const CHECKED: bool>(
         &self,
         hay: &[u8],
-        answer: &Captures,
+        found: Option<&Captures>,
         budget: &mut u64,
         mut emit: impl FnMut(&[u8]) -> Result<(), CallError>,
     ) -> Result<(), CallError> {
-        let whole = answer
-            .get(0)
-            .filter(|range| range.end <= hay.len() && range.start <= range.end);
+        let found = found.and_then(|found| {
+            let whole = found.get(0)?;
+            (whole.end <= hay.len() && whole.start <= whole.end).then_some((found, whole))
+        });
         step::<CHECKED>(budget)?;
-        let Some(whole) = whole else {
+        let Some((found, whole)) = found else {
             return piece::<CHECKED>(hay, budget, &mut emit);
         };
         piece::<CHECKED>(&hay[..whole.start], budget, &mut emit)?;
@@ -219,7 +220,7 @@ impl Replacement {
                     piece::<CHECKED>(&self.text[start..end], budget, &mut emit)?;
                 }
                 Part::Group(group) => {
-                    if let Some(bytes) = answer.get(group).and_then(|range| hay.get(range)) {
+                    if let Some(bytes) = found.get(group).and_then(|range| hay.get(range)) {
                         piece::<CHECKED>(bytes, budget, &mut emit)?;
                     }
                 }
@@ -290,12 +291,13 @@ impl Replacement {
     /// [`CallError::TooFewSlots`] when `answers` has fewer slots than
     /// `haystacks` has strings, and [`CallError::GaveUp`] at an answer of a
     /// string given up (see "The strings given up" at
-    /// [`Regex::find_batch`](crate::Regex::find_batch)), which is no answer
-    /// to size: a caller sizes the answers of the strings it keeps.
+    /// [`Regex::find_batch`](crate::Regex::find_batch)), or at a slot no
+    /// call answered, which is no answer to size: a caller sizes the
+    /// answers of the strings it keeps.
     pub fn length(
         &self,
         haystacks: &[&[u8]],
-        answers: &[Captures],
+        answers: &[Answer],
         budget: &mut u64,
     ) -> Result<(usize, usize), CallError> {
         if answers.len() < haystacks.len() {
@@ -304,7 +306,7 @@ impl Replacement {
         let mut length: usize = 0;
         for (count, (hay, answer)) in haystacks.iter().zip(answers).enumerate() {
             // An answer given up is no answer of the crate to size.
-            answer.matched()?;
+            let found = answer.captures()?;
             let mut one: u64 = 0;
             let mut add = |piece: &[u8]| {
                 one = one.saturating_add(piece.len() as u64);
@@ -315,9 +317,9 @@ impl Replacement {
             // spent: none is checked, and the steps are charged together.
             if self.most_steps(hay.len()) <= u128::from(*budget) {
                 let mut steps = 0;
-                self.pieces::<false>(hay, answer, &mut steps, &mut add)?;
+                self.pieces::<false>(hay, found, &mut steps, &mut add)?;
                 charge_steps(budget, steps);
-            } else if self.pieces::<true>(hay, answer, budget, &mut add).is_err() {
+            } else if self.pieces::<true>(hay, found, budget, &mut add).is_err() {
                 return Ok((length, count));
             }
             length = length.saturating_add(usize::try_from(one).unwrap_or(usize::MAX));
@@ -374,7 +376,7 @@ impl Replacement {
     pub fn write(
         &self,
         haystacks: &[&[u8]],
-        answers: &[Captures],
+        answers: &[Answer],
         length: usize,
         buffer: &mut [u8],
         ends: &mut [usize],
@@ -421,7 +423,7 @@ impl Replacement {
     fn copies<const CHECKED: bool>(
         &self,
         haystacks: &[&[u8]],
-        answers: &[Captures],
+        answers: &[Answer],
         buffer: &mut [u8],
         ends: &mut [usize],
         budget: &mut u64,
@@ -429,7 +431,7 @@ impl Replacement {
         let mut written = 0;
         for ((hay, answer), end) in haystacks.iter().zip(answers).zip(ends) {
             // An answer given up is no answer of the crate to write.
-            answer.matched()?;
+            let found = answer.captures()?;
             let copy = |piece: &[u8]| {
                 // Within the buffer, as `written` is: no sum overflows.
                 let place = buffer
@@ -439,7 +441,7 @@ impl Replacement {
                 written += piece.len();
                 Ok(())
             };
-            self.pieces::<CHECKED>(hay, answer, budget, copy)?;
+            self.pieces::<CHECKED>(hay, found, budget, copy)?;
             *end = written;
         }
         Ok(())
@@ -586,10 +588,10 @@ impl Replacement {
             .saturating_add(parts);
         let mut matches = regex.matches(haystack, start, scratch, budget);
         let mut copied = 0;
-        while let Some(answer) = matches.next_match()? {
+        while let Some(found) = matches.next_match()? {
             // No check of the call's budget: giving up does no step.
             replacing = replacing.checked_sub(each).ok_or(CallError::GaveUp)?;
-            let Some(whole) = answer.get(0) else {
+            let Some(whole) = found.get(0) else {
                 break;
             };
             let budget = &mut *matches.budget;
@@ -608,7 +610,7 @@ impl Replacement {
                         piece::<true>(&self.text[start..end], budget, &mut emit)?;
                     }
                     Part::Group(group) => {
-                        if let Some(bytes) = answer.get(group).and_then(|range| haystack.get(range))
+                        if let Some(bytes) = found.get(group).and_then(|range| haystack.get(range))
                         {
                             piece::<true>(bytes, budget, &mut emit)?;
                         }
@@ -662,7 +664,7 @@ fn piece<const CHECKED: bool>(
 #[cfg(test)]
 mod tests {
     use super::Replacement;
-    use crate::{CallError, Captures, Regex};
+    use crate::{Answer, CallError, Regex};
 
     /// A replacement's memory is that of its text and its parts, exactly.
     #[test]
@@ -681,7 +683,7 @@ mod tests {
         let regex = Regex::new(pattern).expect("a pattern the crate takes");
         let longest = haystacks.iter().map(|hay| hay.len()).max().unwrap_or(0);
         let mut scratch = vec![0; Regex::scratch_words(longest)];
-        let mut answers = vec![Captures::default(); haystacks.len()];
+        let mut answers = vec![Answer::default(); haystacks.len()];
         regex
             .find_batch(haystacks, &mut scratch, &mut answers, &mut { u64::MAX })
             .expect("room enough");
@@ -759,7 +761,7 @@ mod tests {
         let regex = Regex::new("(b)").expect("a pattern of the forms");
         let haystacks: [&[u8]; 2] = [b"ab", b"c"];
         let mut scratch = [0; 2];
-        let mut answers = [Captures::default(); 3];
+        let mut answers = [Answer::default(); 3];
         regex
             .find_batch(&haystacks, &mut scratch, &mut answers, &mut { u64::MAX })
             .expect("room enough");
@@ -784,7 +786,7 @@ mod tests {
         let regex = Regex::new("(a+)(b)").expect("a pattern of the forms");
         let long: &[u8] = b"xxxxaaaab";
         let mut scratch = vec![0; Regex::scratch_words(long.len())];
-        let mut answers = [Captures::default()];
+        let mut answers = [Answer::default()];
         regex
             .find_batch(&[long], &mut scratch, &mut answers, &mut { u64::MAX })
             .expect("room enough");
@@ -836,7 +838,7 @@ mod tests {
     fn a_covered_write_past_its_buffer() {
         let regex = Regex::new("^x").expect("a pattern of the forms");
         let haystacks: [&[u8]; 1] = [b"x"];
-        let mut answers = [Captures::default()];
+        let mut answers = [Answer::default()];
         regex
             .find_batch(&haystacks, &mut [0], &mut answers, &mut { u64::MAX })
             .expect("room enough");
@@ -887,7 +889,7 @@ mod tests {
         (u64, u64),
     ); 2] {
         let regex = Regex::new("^x").expect("a pattern of the forms");
-        let mut answers = vec![Captures::default(); haystacks.len()];
+        let mut answers = vec![Answer::default(); haystacks.len()];
         regex
             .find_batch(haystacks, &mut [0], &mut answers, &mut { u64::MAX })
             .expect("room enough");
@@ -974,7 +976,7 @@ mod tests {
         let regex = Regex::new("(a)").expect("a pattern of the forms");
         let haystacks: [&[u8]; 2] = [b"a", b"ba"];
         let mut scratch = [0; 1];
-        let mut answers = [Captures::default(); 2];
+        let mut answers = [Answer::default(); 2];
         regex
             .find_batch(&haystacks, &mut scratch, &mut answers, &mut { u64::MAX })
             .expect("room enough");
@@ -1028,7 +1030,7 @@ mod tests {
     fn a_length_not_its_sizings() {
         let regex = Regex::new("^x").expect("a pattern of the forms");
         let haystacks: [&[u8]; 1] = [b"x"];
-        let mut answers = [Captures::default()];
+        let mut answers = [Answer::default()];
         regex
             .find_batch(&haystacks, &mut [0], &mut answers, &mut { u64::MAX })
             .expect("room enough");

@@ -46,7 +46,7 @@ use std::mem::{MaybeUninit, offset_of};
 use std::{ptr, slice, str};
 
 use anyhow::{Context, Result, bail, ensure};
-use pg_regex::{CallError, Captures, Cases, Class, Classes, Options, Regex, Replacement};
+use pg_regex::{Answer, CallError, Captures, Cases, Class, Classes, Options, Regex, Replacement};
 use tessera_core::{check_rows, ones};
 use tessera_kernels::text::{Strings, Text};
 
@@ -391,7 +391,7 @@ pub struct TessRegex {
     replacement: Replacement,
     /// The answers of a word's rows, on the heap: some 34 KB, which the
     /// building of the value would otherwise hold in its stack frame.
-    answers: Box<[Captures]>,
+    answers: Box<[Answer]>,
 }
 
 impl TessRegex {
@@ -407,7 +407,7 @@ impl TessRegex {
         Some(Box::new(TessRegex {
             regex: Regex::with_options(pattern, options).ok()?,
             replacement: Replacement::new(replacement),
-            answers: vec![Captures::default(); WORD].into_boxed_slice(),
+            answers: vec![Answer::default(); WORD].into_boxed_slice(),
         }))
     }
 
@@ -478,10 +478,10 @@ struct Outcomes {
 /// The rows of the answers given up among `answers`, of the strings at
 /// the lowest rows of `rows`, an answer a string in the order of their
 /// rows. Made only where a sizing failed at an answer given up.
-fn given_rows(rows: u64, answers: &[Captures]) -> u64 {
+fn given_rows(rows: u64, answers: &[Answer]) -> u64 {
     let mut given = 0;
     for (bit, answer) in ones(rows).zip(answers) {
-        if answer.matched().is_err() {
+        if answer.captures().is_err() {
             given |= 1 << bit;
         }
     }
@@ -565,7 +565,7 @@ fn outcomes<S: Copy, A: Copy, E>(
 fn sizing(
     rows: u64,
     strings: &mut [&[u8]],
-    answers: &mut [Captures],
+    answers: &mut [Answer],
     answered: usize,
     replacement: &Replacement,
     budget: &mut u64,
@@ -687,16 +687,16 @@ fn nth(
     n: usize,
     scratch: &mut [u64],
     budget: &mut u64,
-) -> Result<(Captures, usize), CallError> {
+) -> Result<(Answer, usize), CallError> {
     let mut matches = compiled.regex.matches(haystack, start, scratch, budget);
-    let mut answer = None;
+    let mut found = None;
     for _ in 0..n {
-        answer = matches.next_match()?;
-        if answer.is_none() {
+        found = matches.next_match()?;
+        if found.is_none() {
             break;
         }
     }
-    let answer = answer.unwrap_or_default();
+    let answer = Answer::from(found);
     match compiled
         .replacement
         .length(&[haystack], &[answer], budget)?
@@ -824,7 +824,7 @@ fn find_from(
     for (index, (bit, &haystack)) in ones(in_place).zip(&*strings).enumerate() {
         let found = if n == 0 {
             every(compiled, haystack, start, scratch, &mut budget)
-                .map(|bytes| (Captures::default(), bytes))
+                .map(|bytes| (Answer::from(None), bytes))
         } else {
             nth(compiled, haystack, start, n, scratch, &mut budget)
         };
@@ -911,9 +911,9 @@ fn write_from(
 
 /// The answers of the strings in place of the selected rows of word
 /// `word`, found within `budget` steps into the compiled value's room:
-/// each answer not given up goes to `each`, with its row, as a bit, and
-/// whether it matched, in the one pass over the answers that also finds
-/// the rows given up; then the word's [`Outcomes`] ([`outcomes`]), every
+/// each answer not given up goes to `each`, its row, as a bit, and its
+/// match, if any, in the one pass over the answers that also finds the
+/// rows given up; then the word's [`Outcomes`] ([`outcomes`]), every
 /// string answered finished, and the rows whose string is not in place.
 fn search(
     compiled: &mut TessRegex,
@@ -922,7 +922,7 @@ fn search(
     selected: u64,
     scratch: &mut [u64],
     mut budget: u64,
-    mut each: impl FnMut(u64, &Captures, bool),
+    mut each: impl FnMut(u64, Option<&Captures>),
 ) -> Result<(Outcomes, u64)> {
     let mut strings: [&[u8]; WORD] = [&[]; WORD];
     let (present, other, count) = gather(source, word, selected, &mut strings);
@@ -937,8 +937,8 @@ fn search(
         // The row of the answer's string, the lowest of those left.
         let row = left.isolate_lowest_one();
         left &= left.wrapping_sub(1);
-        match answer.matched() {
-            Ok(found) => each(row, answer, found),
+        match answer.captures() {
+            Ok(found) => each(row, found),
             Err(_) => given |= row,
         }
     }
@@ -971,8 +971,8 @@ fn filter(
         selected,
         scratch,
         budget,
-        |row, _, found| {
-            if found {
+        |row, found| {
+            if found.is_some() {
                 matched |= row;
             }
         },
@@ -1013,10 +1013,10 @@ fn matches(
         selected,
         scratch,
         budget,
-        |row, answer, found| {
-            if found {
+        |row, found| {
+            if let Some(found) = found {
                 let bit = row.trailing_zeros() as usize;
-                write_bounds(answer, groups, count, bit, bounds);
+                write_bounds(found, groups, count, bit, bounds);
                 matched |= row;
             }
         },
@@ -1029,14 +1029,14 @@ fn matches(
 /// the match for a pattern without groups, else group `k + 1`, and a piece
 /// without bounds, a group that takes no part, gets `usize::MAX` twice.
 fn write_bounds(
-    answer: &Captures,
+    found: &Captures,
     groups: usize,
     pieces: usize,
     place: usize,
     bounds: &mut [MaybeUninit<usize>],
 ) {
     for piece in 0..pieces {
-        let (start, end) = answer
+        let (start, end) = found
             .get(piece + usize::from(groups > 0))
             .map_or((usize::MAX, usize::MAX), |range| (range.start, range.end));
         let slot = 2 * (pieces * place + piece);
@@ -1695,7 +1695,7 @@ pub unsafe extern "C" fn tess_text_regexp_match(
 mod tests {
     use std::mem::{MaybeUninit, offset_of};
 
-    use pg_regex::{Captures, Regex};
+    use pg_regex::Regex;
 
     use super::{
         Outcomes, REGEX_CASE_INSENSITIVE, REGEX_CASES_MAX, REGEX_CLASS_ROWS_MAX, REGEX_CLASSES,
@@ -1833,12 +1833,17 @@ mod tests {
     /// the slots of the pieces of other rows are left alone.
     #[test]
     fn a_piece_without_bounds_is_marked() {
-        let mut scratch = [0; Regex::scratch_words(8)];
-        let regex = Regex::new("(b)(c)").unwrap();
-        let answer = regex.find(b"abc", &mut scratch, &mut { u64::MAX }).unwrap();
+        let found = |pattern, string: &[u8]| {
+            let found = Regex::new(pattern)
+                .unwrap()
+                .find(string, &mut [0], &mut { u64::MAX });
+            found.unwrap().unwrap()
+        };
+        let whole = found("b+", b"abbc");
         let mut bounds = [MaybeUninit::new(7); 8];
-        write_bounds(&answer, 2, 2, 1, &mut bounds);
-        write_bounds(&Captures::default(), 2, 2, 0, &mut bounds[..4]);
+        write_bounds(&found("(b)(c)", b"abc"), 2, 2, 1, &mut bounds);
+        // A match without groups, read as one of a pattern of two.
+        write_bounds(&whole, 2, 2, 0, &mut bounds[..4]);
         // SAFETY: every slot is initialized.
         let bounds = bounds.map(|slot| unsafe { slot.assume_init() });
         assert_eq!(
@@ -1846,10 +1851,6 @@ mod tests {
             [usize::MAX, usize::MAX, usize::MAX, usize::MAX, 1, 2, 2, 3]
         );
         let mut bounds = [MaybeUninit::new(7); 4];
-        let whole = Regex::new("b+")
-            .unwrap()
-            .find(b"abbc", &mut scratch, &mut { u64::MAX })
-            .unwrap();
         write_bounds(&whole, 0, 1, 1, &mut bounds);
         // SAFETY: every slot is initialized.
         assert_eq!(

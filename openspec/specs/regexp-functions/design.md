@@ -278,7 +278,7 @@ class `alnum` its caller gives, whole or over ASCII alone
 on bytes: for a pattern whose bounds read an `alnum` that holds or may
 hold characters past ASCII, it gives up a string with a byte past ASCII
 where its search would walk it, and its first match says so, as
-`Captures::matched` gives `CallError::GaveUp` there.
+`Answer::captures` gives `CallError::GaveUp` there.
 
 ## The problem
 
@@ -1359,9 +1359,9 @@ Refused:
 ## The crate's answer for a filter
 
 A filter asks only whether a string holds a match. Its call uses the
-crate's `Regex::find_batch` over the word, on a pattern compiled
-without its groups, and reads whether each answer matched
-(`Captures::matched`).
+crate's `Regex::find_batch` over the word, on a pattern compiled without
+its groups, and reads whether each answer holds a match
+(`Answer::captures`).
 
 Over a string without a match, the find does what a call that answers
 only "matches" would do: the checks of the literals and the walks that
@@ -2696,7 +2696,7 @@ of collations; and the classes of a collation by the characters its
 caller gives, `Class`, `Classes` and `Options::classes`, which any
 caller that wants PostgreSQL's answers for `\w` under a collation needs,
 for the same reason. For the constraints it changed one item and gained
-one: the first match's answer may be given up, which `Captures::matched`
+one: the first match's answer may be given up, which `Answer::captures`
 gives as `CallError::GaveUp`, as any caller of a bound under a collation
 whose words go past ASCII meets; and `Classes::with_alnum_over_ascii`, a
 class given over ASCII alone, for a caller that knows `alnum` only

@@ -37,7 +37,7 @@ use arrow_array::Array;
 use arrow_array::cast::AsArray;
 use parquet::arrow::ProjectionMask;
 use parquet::arrow::arrow_reader::{ArrowReaderOptions, ParquetRecordBatchReaderBuilder};
-use pg_regex::{CallError, Captures, Cases, Classes, Options, Regex, Replacement};
+use pg_regex::{Answer, CallError, Cases, Classes, Options, Regex, Replacement};
 use pmu::{Counters, Reading};
 
 /// The patterns counted by default: Q29's; its start alone; a class
@@ -236,15 +236,15 @@ fn split<'a>(
 ) -> Result<(Part<'a>, Part<'a>, Part<'a>)> {
     let longest = haystacks.iter().map(|hay| hay.len()).max().unwrap_or(0);
     let mut scratch = vec![0; Regex::scratch_words(longest)];
-    let mut answers = [Captures::default(); BATCH];
+    let mut answers = [Answer::default(); BATCH];
     let (mut matching, mut others, mut given_up) = (Vec::new(), Vec::new(), Vec::new());
     for chunk in haystacks.chunks(BATCH) {
         let answers = &mut answers[..chunk.len()];
         regex.find_batch(chunk, &mut scratch, answers, &mut { u64::MAX })?;
         for (&hay, answer) in chunk.iter().zip(answers.iter()) {
-            match answer.matched() {
-                Ok(true) => matching.push(hay),
-                Ok(false) => others.push(hay),
+            match answer.captures() {
+                Ok(Some(_)) => matching.push(hay),
+                Ok(None) => others.push(hay),
                 Err(_) => given_up.push(hay),
             }
         }
@@ -262,7 +262,7 @@ fn median(mut values: Vec<u64>) -> u64 {
 /// The memory of the calls, made once for every batch.
 struct Room {
     scratch: Vec<u64>,
-    answers: [Captures; BATCH],
+    answers: [Answer; BATCH],
     buffer: Vec<u8>,
     ends: [usize; BATCH],
 }
@@ -274,7 +274,7 @@ impl Room {
         let longest = haystacks.iter().map(|hay| hay.len()).max().unwrap_or(0);
         Room {
             scratch: vec![0; Regex::scratch_words(longest)],
-            answers: [Captures::default(); BATCH],
+            answers: [Answer::default(); BATCH],
             buffer: Vec::new(),
             ends: [0; BATCH],
         }
@@ -562,12 +562,12 @@ fn calls(
 /// and the place of each string kept.
 fn packed(
     strings: &mut [&[u8]],
-    answers: &mut [Captures],
+    answers: &mut [Answer],
     answered: usize,
 ) -> (usize, usize, [usize; BATCH]) {
     let (mut kept, mut places) = (0, [0; BATCH]);
     for index in 0..answered {
-        if answers[index].matched().is_ok() {
+        if answers[index].captures().is_ok() {
             strings[kept] = strings[index];
             answers[kept] = answers[index];
             places[kept] = index;
@@ -1564,7 +1564,7 @@ mod tests {
         assert_eq!(replaced.words, 0);
 
         let mut scratch = vec![0; Regex::scratch_words(24)];
-        let mut answers = [Captures::default(); 3];
+        let mut answers = [Answer::default(); 3];
         let (done, one) =
             counted(|| regex.find_batch(&values, &mut scratch, &mut answers, &mut { u64::MAX }));
         done.unwrap();
@@ -1651,14 +1651,14 @@ mod tests {
             assert_eq!(tally, took(1, 0, 0), "{pattern:?}");
             assert_eq!(meter.replaced, Count::default(), "{pattern:?}");
             let mut scratch = vec![0; Regex::scratch_words(64)];
-            let mut answers = [Captures::default(); 4];
+            let mut answers = [Answer::default(); 4];
             let (done, count) = counted(|| {
                 regex.find_batch(&haystacks, &mut scratch, &mut answers, &mut { u64::MAX })
             });
             assert_eq!(done.unwrap().len(), 4);
             assert_eq!(meter.found, count, "{pattern:?}");
             assert!(count.steps > 0);
-            matched.push(answers.map(|answer| answer.matched() == Ok(true)));
+            matched.push(answers.map(|answer| matches!(answer.captures(), Ok(Some(_)))));
             let all = count.steps + count.words;
             let mut room = Room::new(&haystacks);
             let mut by = |budget| calls(&mut Plain, &form, &haystacks, &mut room, budget).unwrap();
@@ -1695,7 +1695,7 @@ mod tests {
         let strings: [&[u8]; 5] = [b"http://www.example.com/a"; 5];
         let mut room = Room::new(&strings);
         let mut left = u64::MAX;
-        let mut answers = [Captures::default(); 1];
+        let mut answers = [Answer::default(); 1];
         let one = &strings[..1];
         regex
             .find_batch(one, &mut room.scratch, &mut answers, &mut left)
@@ -1733,13 +1733,13 @@ mod tests {
         let work: Vec<(u64, Option<u64>)> = strings
             .iter()
             .map(|&string| {
-                let mut answer = [Captures::default()];
+                let mut answer = [Answer::default()];
                 let mut left = u64::MAX;
                 regex
                     .find_batch_from(&[string], start, &mut room.scratch, &mut answer, &mut left)
                     .unwrap();
                 let search = u64::MAX - left;
-                let size = answer[0].matched().is_ok().then(|| {
+                let size = answer[0].captures().is_ok().then(|| {
                     let mut left = u64::MAX;
                     replacing.length(&[string], &answer, &mut left).unwrap();
                     u64::MAX - left
@@ -1792,7 +1792,7 @@ mod tests {
         let strings: [&[u8]; 5] = [b"http://www.example.com/a"; 5];
         let mut room = Room::new(&strings);
         let mut left = u64::MAX;
-        let mut answers = [Captures::default(); 1];
+        let mut answers = [Answer::default(); 1];
         let one = &strings[..1];
         regex
             .find_batch_from(one, 8, &mut room.scratch, &mut answers, &mut left)
@@ -1969,7 +1969,7 @@ mod tests {
         for filter in [false, true] {
             let word = regex(r"\w", by_classes(filter, Some(given)).options(r"\w")).unwrap();
             let found = word.find("é".as_bytes(), &mut scratch, &mut { u64::MAX });
-            assert_eq!(found.unwrap().get(0), Some(0..2), "{filter}");
+            assert_eq!(found.unwrap().unwrap().get(0), Some(0..2), "{filter}");
             assert!(regex(r"\w", by_classes(filter, None).options(r"\w")).is_err());
         }
     }
@@ -2008,7 +2008,7 @@ mod tests {
             let found = regex(photo, alone.options(photo))
                 .unwrap()
                 .find(hay, &mut scratch, &mut { u64::MAX });
-            assert_eq!(found.unwrap().get(0), Some(3..8), "{filter}");
+            assert_eq!(found.unwrap().unwrap().get(0), Some(3..8), "{filter}");
             let found = regex(photo, calls.options(photo))
                 .unwrap()
                 .find(hay, &mut scratch, &mut { u64::MAX });
@@ -2017,7 +2017,7 @@ mod tests {
             let found = regex(words, calls.options(words))
                 .unwrap()
                 .find(hay, &mut scratch, &mut { u64::MAX });
-            assert_eq!(found.unwrap().get(0), Some(3..8), "{filter}");
+            assert_eq!(found.unwrap().unwrap().get(0), Some(3..8), "{filter}");
             assert_eq!(
                 calls.reading(),
                 ", by the classes of pg_c_utf8, alnum over ASCII alone where a pattern's bounds alone read it"
