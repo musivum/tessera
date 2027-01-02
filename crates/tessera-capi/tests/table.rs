@@ -40,7 +40,7 @@ use tessera_core::{ColumnView, RowMask, RowMaskView};
 use tessera_kernels::column_keys::KeyColumns;
 use tessera_kernels::hash::{self, NullKeys};
 use tessera_kernels::int32;
-use tessera_kernels::phases::{Action, PROBE, Participant};
+use tessera_kernels::phases::{Action, Participant, ROUND_PROBE};
 use tessera_kernels::table::{
     CHUNK_HEADER, MAX_CHUNK_LEN, MAX_PAYLOAD_COLUMNS, Matches, OwnedTable, RECORD_NEXT_OFFSET,
     TableConfig, UNIT_BITS, VERSION_OFFSET, index_size, payload_null_words,
@@ -4760,8 +4760,13 @@ fn a_step_refuses_a_phase_or_a_state_it_does_not_know() {
         };
         let mut participant = Participant::new();
         assert_eq!(round(&raw mut participant, 0).1, Action::Attach as u32);
-        let (code, _, sqlstate) = round(&raw mut participant, 5);
-        assert_eq!((code, sqlstate.as_str()), (Code::InvalidArgument, "XX000"));
+        let before = participant;
+        let (code, action, sqlstate) = round(&raw mut participant, 5);
+        assert_eq!(
+            (code, action, sqlstate.as_str()),
+            (Code::InvalidArgument, u32::MAX, "XX000")
+        );
+        assert_eq!(participant, before);
 
         // The participant's three words with a state no step makes.
         let mut unknown = [0_u32, 99, 0];
@@ -4770,6 +4775,7 @@ fn a_step_refuses_a_phase_or_a_state_it_does_not_know() {
             (code, action, sqlstate.as_str()),
             (Code::InvalidArgument, u32::MAX, "XX000")
         );
+        assert_eq!(unknown, [0, 99, 0]);
     }
 }
 
@@ -4779,14 +4785,9 @@ fn a_step_refuses_a_phase_or_a_state_it_does_not_know() {
 #[test]
 fn a_participant_marks_its_stop_only_while_it_probes() {
     let mut status = Status::new();
-    let mut counters = [0_u64; 4];
     let mut participant = Participant::new();
     // SAFETY: local words and a participant this test alone uses.
     unsafe {
-        assert_eq!(
-            tess_build_counters_init(counters.as_mut_ptr(), &raw mut status),
-            Code::Ok
-        );
         let stop_and_read = |participant: &Participant| -> bool {
             let (mut word, mut any, mut status) = (0_u64, false, Status::new());
             let code = tess_build_stop(participant, &raw mut word, &raw mut status);
@@ -4796,22 +4797,16 @@ fn a_participant_marks_its_stop_only_while_it_probes() {
             assert_eq!(word != 0, any);
             any
         };
-        let mut step = |participant: &mut Participant, reply: u32| -> u32 {
+        let step = |participant: &mut Participant, reply: u32| -> u32 {
             let mut action = u32::MAX;
             let mut status = Status::new();
-            let code = tess_build_step(
-                participant,
-                counters.as_mut_ptr(),
-                reply,
-                &raw mut action,
-                &raw mut status,
-            );
+            let code = tess_round_step(participant, reply, &raw mut action, &raw mut status);
             assert_eq!(code, Code::Ok, "{}", status.message());
             action
         };
         assert!(!stop_and_read(&participant), "before it attached");
         assert_eq!(step(&mut participant, 0), Action::Attach as u32);
-        assert_eq!(step(&mut participant, PROBE), Action::Probe as u32);
+        assert_eq!(step(&mut participant, ROUND_PROBE), Action::Probe as u32);
         assert!(stop_and_read(&participant), "while it probes");
         assert_eq!(step(&mut participant, 0), Action::ArriveAndDetach as u32);
         assert_eq!(step(&mut participant, 1), Action::Free as u32);

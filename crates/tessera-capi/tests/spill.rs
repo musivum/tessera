@@ -22,6 +22,9 @@ use tessera_kernels::table::{
 };
 use tessera_kernels::varlena;
 
+#[path = "support/spilling.rs"]
+mod spilling;
+
 /// The rule of a split through its entry point: past two thirds of what
 /// the limit leaves, with bits left and fewer than nine tenths of the
 /// level's rows; weights below zero refused.
@@ -176,6 +179,50 @@ fn the_spill_entry_points_choose_by_the_weights() {
     }
 }
 
+/// Bytes count against the budget in a process's own words as in shared
+/// ones, those of no partition and those of each: a total equal to the
+/// budget is not over, and a byte more is.
+#[test]
+fn bytes_pass_the_budget_in_own_and_shared_words() {
+    let whole = [(-1, 100, false), (-1, 1, true), (-1, -101, false)];
+    let split = [(0, 30, false), (1, 70, false), (2, 1, true)];
+    for shared in [false, true] {
+        let mut status = Status::new();
+        let mut nwords = 0;
+        // SAFETY: local buffers of the declared sizes throughout this test.
+        unsafe {
+            let code = tess_table_spill_words(4, &raw mut nwords, &raw mut status);
+            assert_eq!(code, Code::Ok, "{}", status.message());
+            let mut words = vec![0_u64; nwords];
+            let code =
+                tess_table_spill_init(words.as_mut_ptr(), nwords, shared, 100, &raw mut status);
+            assert_eq!(code, Code::Ok, "{}", status.message());
+            for (splits, added) in [(false, whole), (true, split)] {
+                if splits {
+                    spilling::split(&mut words, 4);
+                }
+                for (partition, bytes, past) in added {
+                    let mut over = !past;
+                    let code = tess_table_spill_add_bytes(
+                        words.as_mut_ptr(),
+                        nwords,
+                        shared,
+                        bytes,
+                        partition,
+                        &raw mut over,
+                        &raw mut status,
+                    );
+                    assert_eq!(
+                        (code, over),
+                        (Code::Ok, past),
+                        "{shared}: {bytes} of {partition}"
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// Spill words that are null or not aligned to 8 are refused at the C
 /// boundary, shared or a process's own, before any word is read; words
 /// of another count than the partitions take are refused too, before a
@@ -202,8 +249,8 @@ fn the_spill_words_refuse_null_and_misaligned_words() {
             // not read.
             let code = unsafe { tess_table_spill_init(base, count, shared, 100, &raw mut status) };
             assert_eq!(
-                code,
-                Code::InvalidArgument,
+                (code, status.sqlstate().as_str()),
+                (Code::InvalidArgument, "XX000"),
                 "shared {shared}, {count} words"
             );
         }
@@ -215,36 +262,40 @@ fn the_spill_words_refuse_null_and_misaligned_words() {
     }
 }
 
-/// The partitions in force, the starts of the rounds, the files and the
-/// partitions taken once each, and the partitions sent to disk, through
-/// their entry points over shared words.
+/// What a machine did to a table that several processes share, read
+/// through the entry points: the partitions in force, the ones sent to
+/// disk and their count; then the starts of the rounds, and the files and
+/// the partitions taken once each.
 #[test]
-fn the_rounds_take_each_file_and_partition_once() {
-    let weights = SpillWeights {
-        start: 1.0,
-        target: 1.0,
-        spilled: 0.0,
-        reserve: 0,
-        resident: 0.0,
-        per_check: 1,
-    };
+fn the_words_show_what_a_machine_decided() {
     let mut status = Status::new();
     let mut nwords = 0;
-    let mut in_force = 0;
     let mut count = 7_u32;
     let mut evictions = 7_u64;
     // SAFETY: local buffers of the declared sizes throughout this test.
     unsafe {
-        let code = tess_table_spill_words(4, &raw mut nwords, &raw mut status);
+        // Room for more partitions than the table splits into.
+        let code = tess_table_spill_words(16, &raw mut nwords, &raw mut status);
         assert_eq!(code, Code::Ok, "{}", status.message());
         let mut words = vec![0_u64; nwords];
-        let at = words.as_mut_ptr();
+        let mut at = words.as_mut_ptr();
         let code = tess_table_spill_init(at, nwords, true, 100, &raw mut status);
         assert_eq!(code, Code::Ok, "{}", status.message());
         let code = tess_table_spill_partitions(at, nwords, &raw mut count, &raw mut status);
         assert_eq!((code, count), (Code::Ok, 0), "whole");
-        let code = tess_table_spill_split(at, nwords, true, 4, &raw mut in_force, &raw mut status);
-        assert_eq!(code, Code::Ok, "{}", status.message());
+        // A table still whole has no partition to ask for.
+        let (mut on_disk, mut alone) = (true, true);
+        let code = tess_table_spill_flags(
+            at,
+            nwords,
+            0,
+            &raw mut on_disk,
+            &raw mut alone,
+            &raw mut status,
+        );
+        assert_eq!(code, Code::InvalidArgument);
+        spilling::split(&mut words, 4);
+        at = words.as_mut_ptr();
         let code = tess_table_spill_partitions(at, nwords, &raw mut count, &raw mut status);
         assert_eq!((code, count), (Code::Ok, 4), "split");
         let starts: Vec<u32> = (0..5)
@@ -256,6 +307,37 @@ fn the_rounds_take_each_file_and_partition_once() {
             })
             .collect();
         assert_eq!(starts, [0, 1, 2, 3, 0]);
+        let alone = |partition| {
+            let mut status = Status::new();
+            let mut taken = false;
+            let code =
+                tess_table_spill_take_alone(at, nwords, partition, &raw mut taken, &raw mut status);
+            (code, taken)
+        };
+        assert_eq!(alone(3), (Code::Ok, true));
+        assert_eq!(alone(3), (Code::Ok, false), "taken once");
+        assert_eq!(alone(4).0, Code::InvalidArgument);
+        let code = tess_table_spill_evictions(at, nwords, &raw mut evictions, &raw mut status);
+        assert_eq!((code, evictions), (Code::Ok, 0));
+        spilling::send(&mut words, 4, 2);
+        at = words.as_mut_ptr();
+        let code = tess_table_spill_evictions(at, nwords, &raw mut evictions, &raw mut status);
+        assert_eq!((code, evictions), (Code::Ok, 1));
+        let flags = [2, 1, 9].map(|partition| {
+            let mut status = Status::new();
+            let (mut on_disk, mut alone) = (false, false);
+            let code = tess_table_spill_flags(
+                at,
+                nwords,
+                partition,
+                &raw mut on_disk,
+                &raw mut alone,
+                &raw mut status,
+            );
+            (code, on_disk)
+        });
+        let past = (Code::InvalidArgument, false);
+        assert_eq!(flags, [(Code::Ok, true), (Code::Ok, false), past]);
         let take = |partition, outer| {
             let mut status = Status::new();
             let mut file = 9;
@@ -269,45 +351,12 @@ fn the_rounds_take_each_file_and_partition_once() {
             );
             (code, file)
         };
-        assert_eq!(take(1, false), (Code::Ok, 0));
-        assert_eq!(take(1, false), (Code::Ok, 1));
-        assert_eq!(take(1, true), (Code::Ok, 0), "the outer files apart");
+        assert_eq!(take(2, false), (Code::Ok, 0));
+        assert_eq!(take(2, false), (Code::Ok, 1));
+        assert_eq!(take(2, true), (Code::Ok, 0), "the outer files apart");
+        assert_eq!(take(2, true), (Code::Ok, 1));
         assert_eq!(take(4, true), (Code::Ok, 0), "the resident rows");
         assert_eq!(take(5, true).0, Code::InvalidArgument);
-        let alone = |partition| {
-            let mut status = Status::new();
-            let mut taken = false;
-            let code =
-                tess_table_spill_take_alone(at, nwords, partition, &raw mut taken, &raw mut status);
-            (code, taken)
-        };
-        assert_eq!(alone(3), (Code::Ok, true));
-        assert_eq!(alone(3), (Code::Ok, false), "taken once");
-        assert_eq!(alone(4).0, Code::InvalidArgument);
-        let code = tess_table_spill_evictions(at, nwords, &raw mut evictions, &raw mut status);
-        assert_eq!((code, evictions), (Code::Ok, 0));
-        let mut over = false;
-        let code =
-            tess_table_spill_add_bytes(at, nwords, true, 120, 2, &raw mut over, &raw mut status);
-        assert_eq!((code, over), (Code::Ok, true), "{}", status.message());
-        let mut partition = -1;
-        let code = tess_table_spill_evict(
-            at,
-            nwords,
-            true,
-            &raw const weights,
-            0,
-            0,
-            std::ptr::null(),
-            0,
-            0,
-            0,
-            &raw mut partition,
-            &raw mut status,
-        );
-        assert_eq!((code, partition), (Code::Ok, 2), "{}", status.message());
-        let code = tess_table_spill_evictions(at, nwords, &raw mut evictions, &raw mut status);
-        assert_eq!((code, evictions), (Code::Ok, 1));
         drop(words);
     }
 }
@@ -401,7 +450,6 @@ fn a_chunk_of_records_packs_and_unpacks_through_c() {
 fn the_flags_check_both_outputs_first() {
     let mut status = Status::new();
     let mut nwords = 0;
-    let mut in_force = 0;
     let mut on_disk = true;
     // SAFETY: local buffers of the declared sizes throughout this test.
     unsafe {
@@ -411,8 +459,8 @@ fn the_flags_check_both_outputs_first() {
         let at = words.as_mut_ptr();
         let code = tess_table_spill_init(at, nwords, true, 100, &raw mut status);
         assert_eq!(code, Code::Ok, "{}", status.message());
-        let code = tess_table_spill_split(at, nwords, true, 4, &raw mut in_force, &raw mut status);
-        assert_eq!(code, Code::Ok, "{}", status.message());
+        spilling::split(&mut words, 4);
+        let at = words.as_mut_ptr();
         let code = tess_table_spill_flags(
             at,
             nwords,
@@ -432,18 +480,18 @@ fn the_flags_check_both_outputs_first() {
 fn the_records_refuse_a_partition_past_the_split() {
     let mut status = Status::new();
     let mut nwords = 0;
-    let mut in_force = 0;
     let mut records = 0;
     // SAFETY: local buffers of the declared sizes throughout this test.
     unsafe {
-        let code = tess_table_spill_words(4, &raw mut nwords, &raw mut status);
+        // Room for more partitions than the table splits into.
+        let code = tess_table_spill_words(16, &raw mut nwords, &raw mut status);
         assert_eq!(code, Code::Ok, "{}", status.message());
         let mut words = vec![0_u64; nwords];
         let at = words.as_mut_ptr();
         let code = tess_table_spill_init(at, nwords, true, 100, &raw mut status);
         assert_eq!(code, Code::Ok, "{}", status.message());
-        let code = tess_table_spill_split(at, nwords, true, 4, &raw mut in_force, &raw mut status);
-        assert_eq!(code, Code::Ok, "{}", status.message());
+        spilling::split(&mut words, 4);
+        let at = words.as_mut_ptr();
         let code = tess_table_spill_records(at, nwords, 3, 7, &raw mut records, &raw mut status);
         assert_eq!((code, records), (Code::Ok, 7), "{}", status.message());
         let code =
@@ -1499,7 +1547,7 @@ fn a_set_writes_through_its_entry_points() {
             word(trailer + 16),
             word(trailer + 24)
         ],
-        [0x5445_5353_5452_4149, bytes, 3, 77]
+        [relspill::set::TRAILER_MAGIC, bytes, 3, 77]
     );
     for (partition, list) in set.lists.iter().enumerate() {
         assert_eq!(word(bytes as usize + 8 * partition), list.count);
@@ -2187,7 +2235,8 @@ fn the_spill_words_and_plans_write_places_that_hold_nothing_yet() {
             Code::Ok
         );
         let mut words = vec![0_u64; nwords.assume_init()];
-        let (w, n) = (words.as_mut_ptr(), words.len());
+        let n = words.len();
+        let w = words.as_mut_ptr();
         assert_eq!(
             tess_table_spill_init(w, n, true, 1000, &raw mut status),
             Code::Ok
@@ -2198,49 +2247,19 @@ fn the_spill_words_and_plans_write_places_that_hold_nothing_yet() {
             Code::Ok
         );
         assert!(!over.assume_init());
-        let mut in_force = MaybeUninit::<u32>::uninit();
         assert_eq!(
-            tess_table_spill_split(w, n, true, 4, in_force.as_mut_ptr(), &raw mut status),
+            tess_table_spill_add_bytes(w, n, true, -10, -1, over.as_mut_ptr(), &raw mut status),
             Code::Ok
         );
-        assert_eq!(in_force.assume_init(), 4);
+        spilling::split(&mut words, 4);
+        spilling::send(&mut words, 4, 2);
+        let w = words.as_mut_ptr();
         let mut partitions = MaybeUninit::<u32>::uninit();
         assert_eq!(
             tess_table_spill_partitions(w, n, partitions.as_mut_ptr(), &raw mut status),
             Code::Ok
         );
         assert_eq!(partitions.assume_init(), 4);
-        let mut chosen = MaybeUninit::<i32>::uninit();
-        let weights = SpillWeights {
-            start: 0.0,
-            target: 0.0,
-            spilled: 1.0,
-            reserve: 0,
-            resident: 0.0,
-            per_check: 0,
-        };
-        assert_eq!(
-            tess_table_spill_add_bytes(w, n, true, 5, 2, over.as_mut_ptr(), &raw mut status),
-            Code::Ok
-        );
-        assert_eq!(
-            tess_table_spill_evict(
-                w,
-                n,
-                true,
-                &raw const weights,
-                0,
-                0,
-                std::ptr::null(),
-                0,
-                0,
-                0,
-                chosen.as_mut_ptr(),
-                &raw mut status,
-            ),
-            Code::Ok
-        );
-        assert_eq!(chosen.assume_init(), 2);
         let mut evictions = MaybeUninit::<u64>::uninit();
         assert_eq!(
             tess_table_spill_evictions(w, n, evictions.as_mut_ptr(), &raw mut status),
