@@ -9,8 +9,8 @@
 //! uncompressed when the chunk is compressed with Snappy, so that it
 //! hands the pages over as the file stores them. [`Snappy`] decompresses
 //! them by [`crate::snappy`]. To a read that skips rows, [`Skipped`] hands
-//! the pages of integers the crate cannot skip values of laid out again
-//! by [`crate::delta`].
+//! the pages of 32-bit integers the crate cannot skip values of laid out
+//! again by [`crate::delta`].
 
 use std::sync::Arc;
 
@@ -114,12 +114,11 @@ impl RowGroups for Group {
             return Err(ParquetError::General(format!("no column {i} in the group")));
         };
         let mut pages = open(&self.file, chunk, self.num_rows())?;
-        if self.skips {
+        if self.skips && chunk.column_type() == Physical::INT32 {
             pages = Box::new(Skipped {
                 pages,
                 rows: self.num_rows(),
                 nullable: chunk.column_descr().max_def_level() > 0,
-                narrow: chunk.column_type() == Physical::INT32,
             });
         }
         Ok(Box::new(Once(Some(pages))))
@@ -147,9 +146,9 @@ impl Iterator for Once {
 
 impl PageIterator for Once {}
 
-/// The pages of a chunk of a flat column, decompressed, for a read that
-/// skips rows: a page of integers the crate cannot skip values of is laid
-/// out again, and any other handed on as it is.
+/// The pages of a chunk of a flat 32-bit column, decompressed, for a read
+/// that skips rows: a page the crate cannot skip values of is laid out
+/// again, and any other handed on as it is.
 struct Skipped {
     pages: Box<dyn PageReader>,
     /// The rows of the group, the most values a page holds, whatever count
@@ -157,8 +156,6 @@ struct Skipped {
     rows: usize,
     /// Whether the pages hold levels before their values.
     nullable: bool,
-    /// Whether the values are of 32 bits.
-    narrow: bool,
 }
 
 impl Skipped {
@@ -197,7 +194,7 @@ impl Skipped {
             _ => return,
         };
         let most = self.rows.min(most as usize);
-        if let Some(laid) = delta::skippable(buf, levels, most, self.narrow) {
+        if let Some(laid) = delta::skippable(buf, levels, most) {
             #[cfg(test)]
             tests::LAID_OUT.with(|n| n.set(n.get() + 1));
             *buf = Bytes::from(laid);

@@ -286,7 +286,6 @@ fn laid_out(page: Page, rows: usize, nullable: bool) -> Page {
         pages: Box::new(One(Some(page))),
         rows,
         nullable,
-        narrow: false,
     };
     pages.next().unwrap().unwrap()
 }
@@ -296,8 +295,10 @@ fn laid_out(page: Page, rows: usize, nullable: bool) -> Page {
 /// found is left to the crate.
 #[test]
 fn a_page_keeps_its_levels() {
-    let values: Vec<i64> = (0..600).map(|i| i * i).collect();
-    let stream = stream(&values, false, 1, 256);
+    let values: Vec<i64> = (0..600i64)
+        .map(|i| i64::from((i * 70_000_000) as i32))
+        .collect();
+    let stream = stream(&values, true, 1, 256);
     let page = |levels: &[u8], def_level_encoding| Page::DataPage {
         buf: Bytes::from([levels, &stream].concat()),
         num_values: 600,
@@ -307,7 +308,7 @@ fn a_page_keeps_its_levels() {
         statistics: None,
     };
     let laid = |levels: &[u8], rows| {
-        let values = delta::skippable(&stream, 0, rows, false).unwrap();
+        let values = delta::skippable(&stream, 0, rows).unwrap();
         Bytes::from([levels, &values].concat())
     };
     let levels = [3, 0, 0, 0, 7, 8, 9];
@@ -350,16 +351,30 @@ fn a_page_keeps_its_levels() {
     assert_eq!(laid_out(second, 600, true).buffer(), &laid(&levels, 600));
 }
 
-/// Runs over `NULL`s and the ends of miniblocks of 256 deltas give the
-/// rows written, by the levels of either version's pages.
+/// Runs over `NULL`s and the ends of miniblocks of 256 deltas, some of
+/// them laid out again, give the rows written, by the levels of either
+/// version's pages.
 #[test]
 fn rows_with_nulls_are_skipped_in_large_miniblocks() {
+    let mut kept = 0i64;
     let rows: Vec<Option<i64>> = (0..4_096)
-        .map(|i| (i % 7 != 0 && i / 100 % 5 != 0).then_some(i * i * 1_000_003))
+        .map(|i| {
+            (i % 7 != 0 && i / 100 % 5 != 0).then(|| {
+                kept += 1;
+                // One step over the first block, which the crate refuses
+                // to skip.
+                let value = if kept < 2_100 {
+                    kept * 70_000_000
+                } else {
+                    i * i * 1_000_003
+                };
+                i64::from(value as i32)
+            })
+        })
         .collect();
     let values: Vec<i64> = rows.iter().flatten().copied().collect();
     assert!(values.len() > 2_048);
-    let stream = stream(&values, false, 8, 256);
+    let stream = stream(&values, true, 8, 256);
     // One run of 512 groups of eight levels, each a bit.
     let mut levels = vec![0x81, 0x08];
     levels.extend(rows.chunks(8).map(|eight| {
@@ -392,9 +407,8 @@ fn rows_with_nulls_are_skipped_in_large_miniblocks() {
             pages: Box::new(One(Some(page))),
             rows: 4_096,
             nullable: true,
-            narrow: false,
         };
-        let mut reader = column::<parquet::data_type::Int64Type>(Box::new(pages), true);
+        let mut reader = column::<parquet::data_type::Int32Type>(Box::new(pages), true);
         let mut row = 0;
         for (skip, take) in [(3, 90), (170, 1), (500, 700), (1, 1_100), (1_400, 131)] {
             row += reader.skip_records(skip).unwrap();
@@ -405,12 +419,13 @@ fn rows_with_nulls_are_skipped_in_large_miniblocks() {
             let mut values = values.into_iter();
             let read: Vec<Option<i64>> = levels
                 .iter()
-                .map(|&level| (level == 1).then(|| values.next().unwrap()))
+                .map(|&level| (level == 1).then(|| i64::from(values.next().unwrap())))
                 .collect();
             assert_eq!(read, rows[row..row + take], "{skip} skipped, {take} read");
             row += take;
         }
         assert_eq!(row, rows.len());
+        assert_eq!(LAID_OUT.with(|n| n.replace(0)), 1);
     }
 }
 

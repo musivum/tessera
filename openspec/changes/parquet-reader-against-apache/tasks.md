@@ -22,7 +22,7 @@ interface of PostgreSQL's core, so CI runs the suites on 19 and 18.
   written in parallel joined through the crate's builder, the bound on a
   file's groups kept by the writer, and the new order of floats in the
   spec. Checks: `make rust-check`, Suites, Specs.
-- [ ] 1.2 The layout of pages of integers kept for the one case that the
+- [x] 1.2 The layout of pages of integers kept for the one case that the
   crate still refuses to skip: it skips miniblocks of any size now.
   Checks: the tests of `delta` and `pages`, which see what the crate
   refuses; Specs.

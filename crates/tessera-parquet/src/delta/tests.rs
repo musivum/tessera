@@ -240,11 +240,10 @@ proptest! {
     ) {
         let count = values.len().saturating_sub(cut);
         let written = encoded(&values, narrow, miniblocks, size, padded);
-        let laid = skippable(&written, 0, count, narrow);
+        // The crate skips every stream of 64 bits as it is.
+        let laid = narrow.then(|| skippable(&written, 0, count)).flatten();
         if let Some(laid) = &laid {
             prop_assert!(laid.len() <= written.len() + 40 + 30 * count.div_ceil(BLOCK));
-        } else {
-            prop_assert!(matches!(size, 32 | 64));
         }
         let (rows, failed) = read_as(narrow, laid.unwrap_or(written), count, &runs);
         prop_assert!(!failed);
@@ -282,7 +281,8 @@ proptest! {
         let count = values.len();
         let one_by_one = vec![(0, 1); count];
         let (whole, _) = read_as(narrow, damaged.clone(), count, &one_by_one);
-        let laid = skippable(&damaged, 0, count, narrow).unwrap_or(damaged);
+        let laid = narrow.then(|| skippable(&damaged, 0, count)).flatten();
+        let laid = laid.unwrap_or(damaged);
         let (rows, _) = read_as(narrow, laid, count, &runs);
         for (row, value) in rows {
             prop_assert_eq!(whole.get(row), Some(&(row, value)));
@@ -290,40 +290,37 @@ proptest! {
     }
 }
 
-/// The streams the crate skips are handed over as they are: those of its
-/// own miniblocks, a 32-bit column's too where a large least delta has no
-/// miniblock of width 0 that holds deltas.
+/// The streams the crate skips are handed over as they are, where a large
+/// least delta has no miniblock of width 0 that holds deltas too, and of
+/// one step, one laid out is one the crate refuses.
 #[test]
 fn a_stream_the_crate_skips_is_left() {
     let rough: Vec<i64> = (0..300).map(|i| i * i * 40_503 % (1 << 31)).collect();
-    for size in [32, 64] {
-        for narrow in [false, true] {
-            assert_eq!(
-                skippable(&stream(&rough, narrow, 4, size), 0, 300, narrow),
-                None
-            );
-        }
+    for size in [32, 64, 256] {
+        assert_eq!(skippable(&stream(&rough, true, 4, size), 0, 300), None);
     }
     // One step, of which a miniblock's sum reaches 2^31 or not, or passes
-    // -2^31 or not.
-    for (size, step) in [(32, 1i64 << 26), (64, 1 << 25)] {
-        for (step, narrow, left) in [
-            (step - 1, true, true),
-            (step, true, false),
-            (-step, true, true),
-            (-step - 1, true, false),
-            (step, false, true),
+    // -2^31 or not: the crate skips a whole miniblock or refuses it.
+    for (size, step) in [(32, 1i64 << 26), (64, 1 << 25), (256, 1 << 23)] {
+        for (step, left) in [
+            (step - 1, true),
+            (step, false),
+            (-step, true),
+            (-step - 1, false),
         ] {
             let values: Vec<i64> = (0..300).map(|i| i64::from((i * step) as i32)).collect();
-            let laid = skippable(&stream(&values, narrow, 4, size), 0, 300, narrow);
-            assert_eq!(laid.is_none(), left, "{size} of {step}, narrow: {narrow}");
+            let written = stream(&values, true, 4, size);
+            let laid = skippable(&written, 0, 300);
+            assert_eq!(laid.is_none(), left, "{size} of {step}");
+            let (_, refused) = read::<Int32Type>(written, 300, &[(size + 1, 1)]);
+            assert_eq!(refused, !left, "{size} of {step}");
         }
     }
     // Miniblocks without deltas, whose widths a writer may leave 0.
     let mut few = stream(&[0, 70_000_000, 140_000_001], true, 4, 32);
     let widths = few.iter().position(|&byte| byte == 0xff).unwrap();
     few[widths..widths + 3].fill(0);
-    assert_eq!(skippable(&few, 0, 3, true), None);
+    assert_eq!(skippable(&few, 0, 3), None);
 }
 
 /// Headers the crate refuses are left for it to refuse, and one of a
@@ -346,23 +343,55 @@ fn a_header_is_read_or_left() {
         [128, 8, 1],
         [usize::MAX - 127, 1, 1],
     ] {
-        assert_eq!(skippable(&head(counts), 0, 1, false), None, "{counts:?}");
+        assert_eq!(skippable(&head(counts), 0, 1), None, "{counts:?}");
     }
-    assert_eq!(skippable(&[], 0, 1, false), None);
-    assert_eq!(skippable(&[0x80; 12], 0, 1, false), None);
-    // One value and no block, its varint kept as it is.
-    let one = skippable(&head([128, 1, 1]), 0, 1, false).unwrap();
-    assert_eq!(one, head([128, 2, 1]));
+    assert_eq!(skippable(&[], 0, 1), None);
+    assert_eq!(skippable(&[0x80; 12], 0, 1), None);
+    // One value and no block: nothing to refuse.
+    assert_eq!(skippable(&head([128, 1, 1]), 0, 1), None);
     // Two values, 7 and 9, in a block of 2^62 deltas of width 0.
     let mut large = head([1 << 62, 1, 2]);
     large.extend([4, 0]);
-    let laid = skippable(&large, 0, 2, false).unwrap();
-    assert_eq!(read::<Int64Type>(laid, 2, &[(1, 1)]), (vec![(1, 9)], false));
+    let laid = skippable(&large, 0, 2).unwrap();
+    assert_eq!(read::<Int32Type>(laid, 2, &[(1, 1)]), (vec![(1, 9)], false));
     // As many blocks as the page's values need, however many the stream
-    // says it holds and has.
+    // says it holds and has. The step, 2^24, passes 32 bits over the 128
+    // deltas of a miniblock and not over 64.
     let mut many = head([128, 1, 1 << 62]);
-    many.extend([4, 0].repeat(1_000));
+    many.extend([0x80, 0x80, 0x80, 0x10, 0].repeat(1_000));
     let mut few = head([128, 2, 130]);
-    few.extend([4, 0, 0].repeat(2));
-    assert_eq!(skippable(&many, 0, 130, false), Some(few));
+    few.extend([0x80, 0x80, 0x80, 0x10, 0, 0].repeat(2));
+    assert_eq!(skippable(&many, 0, 130), Some(few));
+}
+
+/// A number of 64 bits is read, and one of more is left for the crate to
+/// refuse, in the header and in a block after one laid out.
+#[test]
+fn a_number_past_64_bits_is_refused() {
+    let most = [&[0x80; 9][..], &[1]].concat();
+    assert_eq!(varint(&mut &most[..]), Some((i64::MIN, &most[..])));
+    // 300 values of a step the crate refuses to skip, in two blocks.
+    let values: Vec<i64> = (0..300).map(|i: i32| i64::from(i << 26)).collect();
+    let written = stream(&values, true, 4, 64);
+    // The count of the values and the second block's least delta, each
+    // written in ten bytes.
+    for short in [&[0xac, 0x02][..], &[0x80, 0x80, 0x80, 0x40]] {
+        let at = written.windows(short.len()).rposition(|w| w == short);
+        let at = at.unwrap();
+        for (tenth, refused) in [(0, false), (2, true)] {
+            let mut long = short.to_vec();
+            long[short.len() - 1] |= 0x80;
+            long.resize(9, 0x80);
+            long.push(tenth);
+            let mut page = written.clone();
+            page.splice(at..at + short.len(), long);
+            let laid = skippable(&page, 0, 300);
+            assert_eq!(laid.is_none(), refused && at < 8, "{tenth} at {at}");
+            let laid = laid.unwrap_or_else(|| page.clone());
+            let (_, error) = read::<Int32Type>(laid, 300, &[(299, 1)]);
+            assert_eq!(error, refused, "{tenth} at {at}");
+            let (_, error) = read::<Int32Type>(page, 300, &[(0, 300)]);
+            assert_eq!(error, refused, "{tenth} at {at}, no row skipped");
+        }
+    }
 }
