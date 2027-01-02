@@ -167,13 +167,36 @@ pub struct Apache {
     /// The wanted columns' places among the file's.
     wanted: Vec<usize>,
     /// What the reader takes of the footer, for each group.
-    views: Vec<ArrowReaderMetadata>,
+    views: Arc<[ArrowReaderMetadata]>,
+}
+
+/// What the crate's reader takes of a file's footer for each group: with
+/// strings as views, and through the dictionary where there is one. Made
+/// once for every way.
+pub struct Views {
+    plain: Arc<[ArrowReaderMetadata]>,
+    dictionary: Arc<[ArrowReaderMetadata]>,
+}
+
+impl Views {
+    pub fn of(file: &ParquetFile) -> Result<Self> {
+        Ok(Views {
+            plain: views(file, false)?.into(),
+            dictionary: views(file, true)?.into(),
+        })
+    }
 }
 
 impl Apache {
-    /// A reader of `wanted` for the rows of `file` that pass the query's
-    /// clauses.
-    pub fn new(file: &ParquetFile, query: &Query, wanted: &[String], way: &Way) -> Result<Self> {
+    /// A reader of `wanted` for the rows of `file`, whose views are `views`,
+    /// that pass the query's clauses.
+    pub fn new(
+        file: &ParquetFile,
+        views: &Views,
+        query: &Query,
+        wanted: &[String],
+        way: &Way,
+    ) -> Result<Self> {
         let clauses = query
             .clauses
             .iter()
@@ -204,7 +227,11 @@ impl Apache {
                 .iter()
                 .map(|name| Ok(ours::mapped(file, name)?.leaf()))
                 .collect::<Result<_>>()?,
-            views: views(file, way.dictionary)?,
+            views: if way.dictionary {
+                views.dictionary.clone()
+            } else {
+                views.plain.clone()
+            },
         })
     }
 

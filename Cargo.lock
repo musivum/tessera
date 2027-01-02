@@ -1566,6 +1566,7 @@ dependencies = [
  "clap",
  "console",
  "datum-arrow",
+ "libc",
  "parquet",
  "pmu",
  "postgres",

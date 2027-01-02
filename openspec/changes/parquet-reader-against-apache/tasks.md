@@ -43,7 +43,7 @@ interface of PostgreSQL's core, so CI runs the suites on 19 and 18.
   reference and their comparison over the seven queries.
 - [x] 2.3 The ways of Apache's crate, the short recipe among them, each
   checked against the reference.
-- [ ] 2.4 The count: a process a query, the six orders of the sides, the
+- [x] 2.4 The count: a process a query, the six orders of the sides, the
   ratio, its interval, and the verdict by the mark of the design. Tests
   of the verdict on made readings.
 - [ ] 2.5 A run: the pilot, the finalists over the whole file, the ways

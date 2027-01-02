@@ -1,7 +1,7 @@
 //! `cargo clickbench`: ClickBench's 43 queries over its Parquet files,
 //! read in place, with Tessera on, Tessera off and pg_duckdb, on a
 //! PostgreSQL cluster of the tool's own. See `bench/clickbench/README.md`.
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 
 mod check;
 mod cluster;
@@ -75,15 +75,42 @@ enum Command {
 #[derive(Debug, Clone, Args)]
 struct ReadersArgs {
     /// The Parquet file.
-    #[arg(long, value_name = "PATH")]
-    file: PathBuf,
+    #[arg(long, value_name = "PATH", required_unless_present = "verdict")]
+    file: Option<PathBuf>,
     /// The queries compared, as 22 or 22-24,28; by default every one.
     #[arg(long, default_value = "all", value_parser = Selection::parse)]
     queries: Selection,
-    /// Compare the rows each side gives with those of a reference that
-    /// reads every column whole.
-    #[arg(long, required = true)]
+    #[command(flatten)]
+    step: ReadersStep,
+}
+
+/// The steps of the comparison, in their order; each of the last three
+/// takes the directory of the run before it.
+#[derive(Debug, Clone, Args)]
+#[group(required = true, multiple = false)]
+struct ReadersStep {
+    /// Compare the rows each side gives of 24 groups of the file with those
+    /// of a reference that reads every column whole.
+    #[arg(long)]
     check: bool,
+    /// On 24 groups of the file, choose for each query the order of the
+    /// clauses and the best way of each kind of the crate's reader.
+    #[arg(long)]
+    pilot: bool,
+    /// Count what the pilot in this directory chose over the whole file,
+    /// three processes a query, and freeze the best way.
+    #[arg(long, value_name = "PILOT")]
+    finalists: Option<PathBuf>,
+    /// Count a round with the ways frozen in this directory: twelve
+    /// processes a query, each in one of the six orders of the sides.
+    #[arg(long, value_name = "FINALISTS")]
+    count: Option<PathBuf>,
+    /// Print the rounds in these directories, and of two the verdict.
+    #[arg(long, value_name = "ROUND", num_args = 1..=2)]
+    verdict: Vec<PathBuf>,
+    /// Do the job of one process, read from the standard input.
+    #[arg(long, hide = true)]
+    one: bool,
 }
 
 #[derive(Debug, Clone, Args)]
@@ -850,7 +877,24 @@ fn main() -> Result<()> {
             print!("{}", decoders::table(&columns, &rows));
         }
         Command::Readers(args) => {
-            readers::check(&args.file, &readers::chosen(&args.queries)?)?;
+            let Some(file) = &args.file else {
+                return readers::report(&args.step.verdict);
+            };
+            let queries = readers::chosen(&args.queries)?;
+            let (root, runs, step) = (root(), runs_dir(), args.step);
+            if step.one {
+                readers::work(file)?;
+            } else if step.check {
+                readers::check(file, &queries)?;
+            } else if step.pilot {
+                readers::pilot(&root, &runs, file, &queries)?;
+            } else if let Some(pilot) = &step.finalists {
+                readers::finalists(&root, &runs, file, &queries, pilot)?;
+            } else if let Some(frozen) = &step.count {
+                readers::count(&root, &runs, file, &queries, frozen)?;
+            } else {
+                readers::report(&step.verdict)?;
+            }
         }
         Command::Stop(args) => {
             if let Some(port) = args.attach {

@@ -166,6 +166,7 @@ fn the_sides_give_arrays_of_the_same_types() {
     let file = ParquetFile::open(&hits(&dir)).unwrap();
     let query = &QUERIES[3];
     let (wanted, columns) = (query.wanted(&file), ours::as_written(query));
+    let views = apache::Views::of(&file).unwrap();
     let mut types = Vec::new();
     for group in 0..3 {
         let mut of_sides = Vec::new();
@@ -182,7 +183,7 @@ fn the_sides_give_arrays_of_the_same_types() {
         let ours = ours::Ours::new(&file, query, &wanted, &order).unwrap();
         ours.read(&[group], &mut note).unwrap();
         for way in apache::ways(&columns) {
-            let apache = apache::Apache::new(&file, query, &wanted, &way).unwrap();
+            let apache = apache::Apache::new(&file, &views, query, &wanted, &way).unwrap();
             apache.read(&[group], &mut note).unwrap();
         }
         of_sides.dedup();
@@ -269,4 +270,100 @@ fn a_digest_tells_a_row_a_null_and_a_place_apart() {
     ] {
         assert!(other.same(&one, &names).is_err());
     }
+}
+
+/// A process that counted each side at these cycles.
+fn counted(sides: Vec<count::Side>, cycles: &[u64]) -> count::Process {
+    let reading = |cycles: &u64| count::Reading {
+        cycles: *cycles,
+        instructions: 1,
+        seconds: 1.0,
+        kernel: 0.0,
+        disk: 0,
+        rows: 1,
+        batches: 1,
+    };
+    count::Process {
+        query: 22,
+        readings: cycles.iter().map(|cycles| vec![reading(cycles)]).collect(),
+        sides,
+        peak: 0,
+    }
+}
+
+#[test]
+fn the_ratio_of_a_process_is_of_its_sides_whatever_their_order() {
+    let way = count::Side::Apache(apache::ways(&["URL"]).remove(0));
+    let ours = |snap| count::Side::Ours {
+        snap,
+        order: vec!["URL".into()],
+    };
+    let sides = [way, ours(false), ours(true)];
+    let cycles = [100, 50, 80];
+    let processes: Vec<count::Process> = verdict::ORDERS
+        .iter()
+        .chain(&verdict::ORDERS)
+        .map(|order| {
+            let cycles: Vec<u64> = order.iter().map(|side| cycles[*side]).collect();
+            counted(
+                order.iter().map(|side| sides[*side].clone()).collect(),
+                &cycles,
+            )
+        })
+        .collect();
+    let value = |over| {
+        let of = |reading: &count::Reading| reading.cycles as f64;
+        let ratios = verdict::ratios(&processes, over, count::A, of).unwrap();
+        verdict::judge(&ratios).unwrap().queries[0].1.value
+    };
+    assert_eq!((value(count::C), value(count::B)), (0.8, 0.5));
+}
+
+#[test]
+fn the_sample_of_a_small_file_is_the_whole_of_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = ParquetFile::open(&hits(&dir)).unwrap();
+    assert_eq!(pilot::sample(&file).unwrap(), [0, 1, 2]);
+}
+
+#[test]
+fn the_gate_takes_the_mean_over_the_queries_that_decide() {
+    let of = |ratios: [f64; 3]| {
+        let queries = verdict::GAINS.iter().zip(ratios);
+        pilot::gate(
+            &queries
+                .map(|(q, r)| (*q, vec![r - 0.1, r, r + 0.5]))
+                .collect::<Vec<_>>(),
+        )
+    };
+    assert!(of([1.2, 0.9, 0.9]).is_some_and(|(_, passed)| passed));
+    assert!(of([1.2, 1.0, 0.9]).is_some_and(|(_, passed)| !passed));
+    assert_eq!(pilot::gate(&[(22, vec![0.5])]), None);
+}
+
+#[test]
+fn a_job_counts_each_side_as_often_as_asked() {
+    // Linux, and a virtual machine, count no cycles of a process.
+    if usage::usage().is_err() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = hits(&dir);
+    let order = vec!["URL".to_string(), "SearchPhrase".into()];
+    let ours = count::Side::Ours { snap: true, order };
+    let way = count::Side::Apache(apache::ways(&["URL", "SearchPhrase"]).remove(0));
+    let job = count::Job {
+        query: 22,
+        groups: vec![0, 1, 2],
+        sides: vec![ours, way],
+        passes: 2,
+    };
+    let process = count::work(&path, job).unwrap();
+    assert_eq!(process.readings.len(), 2);
+    for reading in process.readings.iter().flatten() {
+        assert_eq!(reading.rows, 2_308);
+        assert!(reading.cycles > 0 && reading.instructions > 0);
+    }
+    assert!(process.readings.iter().all(|readings| readings.len() == 2));
+    assert!(process.peak > 0);
 }

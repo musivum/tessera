@@ -4,14 +4,21 @@
 //! PostgreSQL. A side gets the file open and its footer parsed, and gives
 //! Arrow arrays of the rows that pass.
 //!
-//! `--check` compares the rows of each side with those of a reference,
-//! which reads every column whole, skips nothing and tests the clauses by
-//! code of its own.
+//! Before any count the rows of each side are compared with those of a
+//! reference, which reads every column whole, skips nothing and tests the
+//! clauses by code of its own.
 
 mod apache;
+mod count;
 mod ours;
+mod pilot;
 mod recipe;
 mod reference;
+mod run;
+mod usage;
+mod verdict;
+
+pub use run::{count, finalists, pilot, report, work};
 
 use std::collections::hash_map::DefaultHasher;
 use std::hash::Hasher;
@@ -22,8 +29,10 @@ use std::time::Instant;
 use anyhow::{Context, Result, anyhow, ensure};
 use arrow_array::cast::AsArray;
 use arrow_array::{Array, ArrayRef};
+use serde::{Deserialize, Serialize};
 use tessera_parquet::ParquetFile;
 
+use self::count::{Files, Side};
 use crate::queries::Selection;
 use crate::table::Values;
 
@@ -252,94 +261,93 @@ pub fn chosen(selection: &Selection) -> Result<Vec<&'static Query>> {
     if asked.len() == crate::queries::COUNT {
         return Ok(QUERIES.iter().collect());
     }
-    asked
-        .iter()
-        .map(|number| {
-            QUERIES
-                .iter()
-                .find(|q| q.number == *number)
-                .with_context(|| format!("Q{number} is not among the queries compared"))
-        })
-        .collect()
+    asked.iter().map(|number| query(*number)).collect()
 }
 
-/// Compares the rows each side gives of the file at `path`, in each of the
-/// ways it can be set up, with the reference's: for the columns the query
-/// wants, as they are counted, and with [`ROW`] beside them, which tells
-/// the rows apart.
+/// The query `number` of those compared.
+fn query(number: usize) -> Result<&'static Query> {
+    QUERIES
+        .iter()
+        .find(|query| query.number == number)
+        .with_context(|| format!("Q{number} is not among the queries compared"))
+}
+
+/// The sides chosen for a query.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Chosen {
+    query: usize,
+    sides: Vec<Side>,
+}
+
+/// Every side of a query: Tessera's reader by both decoders in each order
+/// of the clauses, and Apache's in each of the ways crossed and in what the
+/// first of each kind varies.
+fn sides(query: &Query) -> Vec<Side> {
+    let columns = ours::as_written(query);
+    let mut sides = Vec::new();
+    for order in ours::orders(&columns) {
+        let order: Vec<String> = order.iter().map(|c| (*c).to_string()).collect();
+        sides.extend([false, true].map(|snap| Side::Ours {
+            snap,
+            order: order.clone(),
+        }));
+    }
+    let ways = apache::ways(&columns);
+    let mut kinds = Vec::new();
+    for way in &ways {
+        if !kinds.contains(&way.kind) {
+            kinds.push(way.kind);
+            sides.extend(way.variants().into_iter().map(Side::Apache));
+        }
+    }
+    sides.extend(ways.into_iter().map(Side::Apache));
+    sides
+}
+
+/// Compares the rows every side gives of the sample of groups of the file
+/// at `path`, the whole of a small one, with the reference's.
 pub fn check(path: &Path, queries: &[&Query]) -> Result<()> {
-    let file = ParquetFile::open(path)?;
-    let groups: Vec<usize> = (0..file.groups()).collect();
+    let groups = pilot::sample(&ParquetFile::open(path)?)?;
+    println!("the groups {groups:?}");
     for query in queries {
-        let start = Instant::now();
-        let mut wanted = query.wanted(&file);
-        let counted = wanted.len();
-        if !wanted.iter().any(|name| name == ROW) {
-            wanted.push(ROW.into());
-        }
-        let reference = reference::read(path, &groups, query, &wanted)?;
-        println!(
-            "Q{:<3} {:>10} rows by the reference, {:.1} s",
-            query.number,
-            reference.rows,
-            start.elapsed().as_secs_f64()
-        );
-        let same = |side: &dyn std::fmt::Debug, read: &Side<'_>| -> Result<()> {
-            for names in [&wanted[..counted], &wanted] {
-                let mut digest = Digest::new(names.len());
-                read(names, &mut |batch| digest.add(batch, None))
-                    .and_then(|()| digest.same(&reference, names))
-                    .with_context(|| format!("Q{}, {side:?}", query.number))?;
-            }
-            Ok(())
-        };
-        let columns = ours::as_written(query);
-        let by_snap = file.decompressed_by_snap();
-
-        let start = Instant::now();
-        let mut sides = Vec::new();
-        for order in ours::orders(&columns) {
-            let order: Vec<String> = order.iter().map(|c| (*c).to_string()).collect();
-            sides.push(("ours, its own decoder", &file, order.clone()));
-            sides.push(("ours, snap", &by_snap, order));
-        }
-        in_threads(&sides, |(side, file, order)| {
-            same(&(side, order), &|names, give| {
-                ours::Ours::new(file, query, names, order)?.read(&groups, give)?;
-                Ok(())
-            })
-        })?;
-        println!(
-            "     ours, {} orders by 2 decoders: the same, {:.1} s",
-            sides.len() / 2,
-            start.elapsed().as_secs_f64()
-        );
-
-        let start = Instant::now();
-        let mut ways = apache::ways(&columns);
-        let mut kinds = Vec::new();
-        for at in 0..ways.len() {
-            if !kinds.contains(&ways[at].kind) {
-                kinds.push(ways[at].kind);
-                ways.extend(ways[at].variants());
-            }
-        }
-        in_threads(&ways, |way| {
-            same(way, &|names, give| {
-                apache::Apache::new(&by_snap, query, names, way)?.read(&groups, give)
-            })
-        })?;
-        println!(
-            "     Apache's, {} ways: the same, {:.1} s",
-            ways.len(),
-            start.elapsed().as_secs_f64()
-        );
+        compare(path, &groups, query, &sides(query))?;
     }
     Ok(())
 }
 
-/// A side, asked for columns by their names.
-type Side<'a> = dyn Fn(&[String], &mut Give<'_>) -> Result<()> + 'a;
+/// Compares the rows `sides` give of `groups` with the reference's: for the
+/// columns the query wants, as they are counted, and with [`ROW`] beside
+/// them, which tells the rows apart.
+fn compare(path: &Path, groups: &[usize], query: &Query, sides: &[Side]) -> Result<()> {
+    let start = Instant::now();
+    let files = Files::open(path, sides)?;
+    let mut wanted = query.wanted(&files.own);
+    let counted = wanted.len();
+    if !wanted.iter().any(|name| name == ROW) {
+        wanted.push(ROW.into());
+    }
+    let reference = reference::read(path, groups, query, &wanted)?;
+    in_threads(sides, |side| {
+        for names in [&wanted[..counted], &wanted] {
+            let mut digest = Digest::new(names.len());
+            files
+                .read(side, query, names, groups, &mut |batch| {
+                    digest.add(batch, None)
+                })
+                .and_then(|()| digest.same(&reference, names))
+                .with_context(|| format!("Q{}, {side:?}", query.number))?;
+        }
+        Ok(())
+    })?;
+    println!(
+        "Q{:<3} {:>10} rows, the same by {} sides, {:.1} s",
+        query.number,
+        reference.rows,
+        sides.len(),
+        start.elapsed().as_secs_f64()
+    );
+    Ok(())
+}
 
 /// Checks each of `sides`, a few at a time: nothing is counted here.
 fn in_threads<T: Sync>(sides: &[T], check: impl Fn(&T) -> Result<()> + Sync) -> Result<()> {

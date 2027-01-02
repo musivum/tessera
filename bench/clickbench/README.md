@@ -70,9 +70,9 @@ are installed.
 - `cargo clickbench decoders --file <file>`: the reader's decoder of
   Snappy against the crate `snap`'s on the file's compressed pages
   (see "Decoders"); no cluster.
-- `cargo clickbench readers --check --file <file>`: the reader against
-  the reader of Arrow arrays of the crate `parquet` (see "Readers"); no
-  cluster.
+- `cargo clickbench readers --file <file>`: the reader against the
+  reader of Arrow arrays of the crate `parquet`, their rows and their
+  cycles (see "Readers"); no cluster.
 
 `check` and `run` stop the server at the end if they started it, and
 leave it running if it ran before or with `--keep-running`. Both take
@@ -279,8 +279,9 @@ first.
 `cargo clickbench readers` takes the clauses and the columns of seven
 of the queries, Q3, Q8, Q22, Q23, Q24, Q28 and Q39, and has the rows
 that pass read as Arrow arrays, with no PostgreSQL and no cluster.
-`--check` compares them with a reference, which reads every column
-whole, leaves no group out and tests the clauses a row at a time:
+`--check` compares them, on 24 groups of the file, with a reference,
+which reads every column whole, leaves no group out and tests the
+clauses a row at a time:
 
 ```sh
 cargo clickbench readers --check --file /data/clickbench/hits.parquet
@@ -299,6 +300,43 @@ before the read or after it; in batches of 1,024 and 8,192 rows; with
 strings through their dictionary or as views; and with the rows left as
 runs or as a mask. Nothing is counted, so the ways are checked in eight
 threads. `--queries` names some of the seven.
+
+The count goes by steps. Each keeps every reading in `readers.json` of a
+directory of its own under `target/bench-runs/`, with what it printed in
+`readers.txt`, and takes the directory of the step before it:
+
+```sh
+cargo clickbench readers --file hits.parquet --pilot
+cargo clickbench readers --file hits.parquet --finalists <the pilot>
+cargo clickbench readers --file hits.parquet --count <the finalists>
+cargo clickbench readers --verdict <a round> <another round>
+```
+
+- `--pilot` takes 24 groups of the file. It chooses for each query the
+  order of the clauses for Tessera's reader, and the best way of each
+  kind of the crate's side: the plain reader, the push decoder and the
+  recipe.
+- `--finalists` compares those four with the reference over the whole
+  file, counts them there in three processes a query, and freezes the
+  best of the crate's side. It prints
+  C/A of each query and the gate: with a geometric mean of 1 or more
+  over Q22, Q23 and Q24 the full count is not worth a run.
+- `--count` is a round: twelve processes a query, two in each order of
+  the three sides, and then each side alone for its peak of memory. A is
+  the crate's reader, B Tessera's with its own decoder, and C Tessera's
+  with `snap`. C/A is judged, as only the reader differs in it.
+- `--verdict` prints one round or two, and of two the verdict: "yes"
+  where the upper end of C/A is at most 0.90 for the mean over Q22, Q23
+  and Q24 and at most 1.05 for each query, in both rounds; "no" where
+  the lower end is above one of them in both; else undecided. Where Q3,
+  which has no clause, is more than 3 per cent from 1, nothing is judged.
+
+A process reads its query once by each side to warm up, then once by
+each in turn. The measure is the cycles of the process, in the program
+and in the kernel, which macOS gives without root; other systems are
+refused. The intervals come of 10,000 draws of a round's processes with
+repetition, from the 251st to the 9,750th. The machine has to be idle,
+as for every count.
 
 ## A run's directory
 
