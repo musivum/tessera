@@ -128,6 +128,13 @@ so that a fault of the tree or the division cannot hide in both.
   `CallError::GaveUp`, as the constraints need; a string the first match
   gives up past its own budget takes that answer, with no new item of
   the public API.
+- **How a caller reads an answer or a refusal, or gives the facts of a
+  collation.** The public API and its snapshot, the types of the answer
+  and of the errors, the kind the parser gives where it refuses, the
+  tables of facts the crate holds itself, and each caller with the tool
+  and the fuzz target; not the forms, the automata, the tree, or the
+  rules of the match and of the division. The loops over strings write
+  the answers in place, so their machine code is compared and counted.
 - **Quantifiers that prefer the shortest.** The tree's rule of mixed
   preferences, a division that gives the left part its shortest piece,
   the search of the match; not the automata or the replacement.
