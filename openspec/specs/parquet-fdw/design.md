@@ -560,22 +560,22 @@ after short runs, and fails if a release of the crate changes it.
                  reader                   marked uncompressed
 ```
 
-A page of integers in the encoding `DELTA_BINARY_PACKED` may be laid out
-again on its way. The encoding keeps the difference of each value from
-the one before it, a delta, in blocks cut into miniblocks; a miniblock
-keeps its deltas, less the block's least one, in one width of bits. The
-crate reads every such page, but it refuses to skip values of two kinds:
-those of miniblocks of other than 32 or 64 deltas, where DuckDB writes
-256, and, in a 32-bit column, those of a miniblock of width 0, whose
-values grow by one step, where the step times the count skipped passes
-32 bits. To a read that skips rows, the module
+A page of 32-bit integers in the encoding `DELTA_BINARY_PACKED` may be
+laid out again on its way. The encoding keeps the difference of each
+value from the one before it, a delta, in blocks cut into miniblocks; a
+miniblock keeps its deltas, less the block's least one, in one width of
+bits. The crate reads every such page, but in a 32-bit column it refuses
+to skip values of a miniblock of width 0, whose values grow by one step,
+where the step times the count skipped passes 32 bits. To a read that
+skips rows, the module
 [`delta`](../../../crates/tessera-parquet/src/delta.rs) gives such a
-page in miniblocks of 64 deltas, or of 32. The bits of 256 deltas are
-those of four times 64 at the same width, so they are copied, and only
-the headers, of the page's values and of their blocks, are written; a
-miniblock of width 0 with too large a step gets the width 1 and bits of
-zeros. A page whose `NULL`s are marked in `BIT_PACKED`, an encoding
-older than this one and given up since, is left as it is.
+page in miniblocks of 64 deltas, or of 32, with the width 1 and bits of
+zeros for a miniblock the crate refuses. The page's other miniblocks may
+hold more deltas, 256 where DuckDB writes them. Their bits are those of
+four times 64 at the same width, so they are copied, and only the
+headers, of the page's values and of their blocks, are written. A page
+whose `NULL`s are marked in `BIT_PACKED`, an encoding older than this
+one and given up since, is left as it is.
 
 ```text
   as the file holds it   | least | width | 256 deltas' bits           |
@@ -587,9 +587,9 @@ A page holds no more values than its group has rows, so the reader
 writes no more, whatever count a damaged page gives: a stream of 23
 bytes can claim two thousand million values. The page grows by a few
 bytes and less than two bits for each of these rows. Every other page,
-and every page of a read that skips no row, goes to the crate as it is.
-A page cut short is given up to its cut, so that the crate finds the
-error where it is.
+of a 64-bit column too, and every page of a read that skips no row, goes
+to the crate as it is. A page cut short is given up to its cut, so that
+the crate finds the error where it is.
 
 The decoder, the module
 [`snappy`](../../../crates/tessera-parquet/src/snappy.rs), ports the
@@ -1248,8 +1248,8 @@ was refused, as a surface for a need of the tests alone.
   alone
 - `crates/tessera-parquet/src/pages.rs`: the reader's row groups and
   page reader over the crate's lower entry
-- `crates/tessera-parquet/src/delta.rs`: pages of integers laid out so
-  that the crate skips their values
+- `crates/tessera-parquet/src/delta.rs`: pages of 32-bit integers laid
+  out so that the crate skips their values
 - `crates/tessera-parquet/src/snappy.rs`: the decoder of Snappy, and
   `crates/tessera-parquet/LICENSE-snappy`, the notice of the code it
   ports
