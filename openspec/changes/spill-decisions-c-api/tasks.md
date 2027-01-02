@@ -18,7 +18,7 @@ The checks a task names:
 
 ## 2. The change
 
-- [ ] 2.1 The tests split a table and send a partition by a second
+- [x] 2.1 The tests split a table and send a partition by a second
       machine, with the six calls still there; the `init` of each
       machine is given a weight below zero and one that is not finite,
       and a build an attach past its last phase; the test of a set's

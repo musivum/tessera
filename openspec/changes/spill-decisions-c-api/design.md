@@ -148,7 +148,7 @@ partition. Today a test makes the split and the sending by hand.
 It will run a second machine over the same words, as another process
 does. To split, the machine attaches, is told of a batch past the
 budget, answers that the table splits, is given the count of partitions,
-and is told that its host took the new level. To send a partition, its
+and is told that its host took its level of them. To send a partition, its
 weights start at 0, so that any byte in memory passes them. The test
 counts one byte on the partition it names, tells the machine of a batch,
 gets the action that sends that partition, takes the byte away and says
@@ -166,9 +166,11 @@ What the tests that go or change showed, and where it is shown then:
 - A weight below zero or not finite is refused: the `init` of each
   machine, in the tests of its entry points here, which get both cases.
 - The participants start at different partitions, and one partition is
-  taken whole once: the same spec's "Taken once", and here the walk of
+  taken whole once: the same spec's "Taken once". Both are the machine's
+  work, and no call of Tessera shows them any more.
+- The order of a build's steps for one participant, and the flag of a
+  partition taken whole:
   `a_participant_alone_builds_a_table_that_splits_by_the_entry_points`.
-- The order of a build's steps for one participant: that test too.
 - An attach past the last phase of a build is refused:
   `the_shared_build_entry_points_refuse_what_is_no_step`, which gets the
   case.

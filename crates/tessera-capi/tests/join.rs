@@ -107,10 +107,16 @@ impl Level {
     }
 }
 
+/// Make a machine; a refusal is `XX000` and leaves its words as they were.
 fn init(machine: &mut Machine, params: &JoinParams) -> Code {
+    let before = *machine;
     let mut status = Status::new();
     // SAFETY: a local machine, parameters and status.
-    unsafe { tess_join_init(machine.as_mut_ptr().cast(), params, &raw mut status) }
+    let code = unsafe { tess_join_init(machine.as_mut_ptr().cast(), params, &raw mut status) };
+    if code != Code::Ok {
+        assert_eq!((*machine, status.sqlstate().as_str()), (before, "XX000"));
+    }
+    code
 }
 
 /// A step: its code and its action.
@@ -654,6 +660,26 @@ fn the_join_entry_points_refuse_what_is_no_step() {
     let mut bad = params(1 << 20);
     bad.limit = 0;
     assert_eq!(init(&mut machine, &bad), Code::InvalidArgument);
+    for weight in [-1.0, f64::NAN, f64::INFINITY] {
+        let set: [fn(&mut JoinParams, f64); 7] = [
+            |params, weight| params.start = weight,
+            |params, weight| params.target = weight,
+            |params, weight| params.spilled = weight,
+            |params, weight| params.resident = weight,
+            |params, weight| params.tail = weight,
+            |params, weight| params.split_room = weight,
+            |params, weight| params.split_key = weight,
+        ];
+        for (field, set) in set.iter().enumerate() {
+            let mut bad = params(1 << 20);
+            set(&mut bad, weight);
+            assert_eq!(
+                init(&mut machine, &bad),
+                Code::InvalidArgument,
+                "{weight} at {field}"
+            );
+        }
+    }
     assert_eq!(init(&mut machine, &params(1 << 20)), Code::Ok);
     let before = machine;
     for event in [

@@ -147,10 +147,16 @@ fn on(kind: u32, partition: u32) -> GroupAction {
     }
 }
 
+/// Make a machine; a refusal is `XX000` and leaves its words as they were.
 fn init(machine: &mut Machine, params: &GroupParams) -> Code {
+    let before = *machine;
     let mut status = Status::new();
     // SAFETY: a local machine, parameters and status.
-    unsafe { tess_group_init(machine.as_mut_ptr().cast(), params, &raw mut status) }
+    let code = unsafe { tess_group_init(machine.as_mut_ptr().cast(), params, &raw mut status) };
+    if code != Code::Ok {
+        assert_eq!((*machine, status.sqlstate().as_str()), (before, "XX000"));
+    }
+    code
 }
 
 #[test]
@@ -360,6 +366,23 @@ fn the_group_entry_points_refuse_what_is_no_step() {
         ..params(1 << 20)
     };
     assert_eq!(init(&mut machine, &bad), Code::InvalidArgument);
+    for weight in [-1.0, f64::NAN, f64::INFINITY] {
+        let set: [fn(&mut GroupParams, f64); 4] = [
+            |params, weight| params.start = weight,
+            |params, weight| params.target = weight,
+            |params, weight| params.spilled = weight,
+            |params, weight| params.split_room = weight,
+        ];
+        for (field, set) in set.iter().enumerate() {
+            let mut bad = params(1 << 20);
+            set(&mut bad, weight);
+            assert_eq!(
+                init(&mut machine, &bad),
+                Code::InvalidArgument,
+                "{weight} at {field}"
+            );
+        }
+    }
     assert_eq!(init(&mut machine, &params(1 << 20)), Code::Ok);
     let before = machine;
     for event in [

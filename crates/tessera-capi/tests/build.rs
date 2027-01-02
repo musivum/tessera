@@ -20,11 +20,14 @@ use tessera_capi::c::{
     SHARED_PARAMS_PER_CHECK_OFFSET, SHARED_PARAMS_SIZE, SHARED_PLANNED, SHARED_PROBE, SHARED_REST,
     SHARED_ROUND, SHARED_SEND, SHARED_SENT, SHARED_SIZE, SHARED_SPLIT, SHARED_SWITCH, SHARED_VISIT,
     SHARED_VISITED, SHARED_WALKED, SHARED_WEIGH, SHARED_WEIGHED, SHARED_WRITE, SharedBuildAction,
-    SharedBuildEvent, SharedBuildHost, SharedBuildParams, SpillWeights, Status,
-    tess_shared_build_init, tess_shared_build_layout, tess_shared_build_step,
-    tess_shared_build_stop, tess_table_spill_add_bytes, tess_table_spill_evict,
-    tess_table_spill_init, tess_table_spill_split, tess_table_spill_words,
+    SharedBuildEvent, SharedBuildHost, SharedBuildParams, Status, tess_shared_build_init,
+    tess_shared_build_layout, tess_shared_build_step, tess_shared_build_stop,
+    tess_table_spill_add_bytes, tess_table_spill_flags, tess_table_spill_init,
+    tess_table_spill_words,
 };
+
+#[path = "support/spilling.rs"]
+mod spilling;
 
 /// The words of a machine.
 type Machine = [u64; 14];
@@ -73,23 +76,6 @@ impl Shared {
         shared
     }
 
-    fn split(&mut self, partitions: u32) {
-        let mut status = Status::new();
-        let mut in_force = 0;
-        // SAFETY: as in `new`.
-        let code = unsafe {
-            tess_table_spill_split(
-                self.spill.as_mut_ptr(),
-                self.spill.len(),
-                true,
-                partitions,
-                &raw mut in_force,
-                &raw mut status,
-            )
-        };
-        assert_eq!((code, in_force), (Code::Ok, partitions));
-    }
-
     fn add(&mut self, partition: i32, bytes: i64) {
         let mut status = Status::new();
         let mut over = false;
@@ -108,38 +94,24 @@ impl Shared {
         assert_eq!(code, Code::Ok, "{}", status.message());
     }
 
-    /// Another participant sends `partition` to disk.
-    fn send(&mut self, partition: i32) {
-        self.add(partition, 1);
-        let weights = SpillWeights {
-            start: 0.0,
-            target: 0.0,
-            spilled: 1.0,
-            reserve: 0,
-            resident: 0.0,
-            per_check: 0,
-        };
+    /// Whether `partition` is on disk, and whether one participant took it
+    /// whole.
+    fn flags(&mut self, partition: u32) -> (bool, bool) {
         let mut status = Status::new();
-        let mut chosen = -1;
+        let (mut on_disk, mut alone) = (false, false);
         // SAFETY: as in `new`.
         let code = unsafe {
-            tess_table_spill_evict(
+            tess_table_spill_flags(
                 self.spill.as_mut_ptr(),
                 self.spill.len(),
-                true,
-                &raw const weights,
-                0,
-                0,
-                std::ptr::null(),
-                0,
-                0,
-                0,
-                &raw mut chosen,
+                partition,
+                &raw mut on_disk,
+                &raw mut alone,
                 &raw mut status,
             )
         };
-        assert_eq!((code, chosen), (Code::Ok, partition));
-        self.add(partition, -1);
+        assert_eq!(code, Code::Ok, "{}", status.message());
+        (on_disk, alone)
     }
 
     fn host(&mut self, resident: &[u8]) -> SharedBuildHost {
@@ -153,10 +125,17 @@ impl Shared {
     }
 }
 
+/// Make a machine; a refusal is `XX000` and leaves its words as they were.
 fn init(machine: &mut Machine, params: &SharedBuildParams) -> Code {
+    let before = *machine;
     let mut status = Status::new();
     // SAFETY: a local machine, parameters and status.
-    unsafe { tess_shared_build_init(machine.as_mut_ptr().cast(), params, &raw mut status) }
+    let code =
+        unsafe { tess_shared_build_init(machine.as_mut_ptr().cast(), params, &raw mut status) };
+    if code != Code::Ok {
+        assert_eq!((*machine, status.sqlstate().as_str()), (before, "XX000"));
+    }
+    code
 }
 
 fn step(
@@ -165,7 +144,8 @@ fn step(
     event: SharedBuildEvent,
 ) -> (Code, SharedBuildAction) {
     let mut status = Status::new();
-    let mut action = SharedBuildAction::default();
+    // No action's kind, which the step must write over.
+    let mut action = action(u32::MAX, 0);
     // SAFETY: a local machine, host regions, event, action and status.
     let code = unsafe {
         tess_shared_build_step(
@@ -176,6 +156,9 @@ fn step(
             &raw mut status,
         )
     };
+    if code != Code::Ok {
+        assert_eq!(status.sqlstate(), "XX000", "{event:?}");
+    }
     (code, action)
 }
 
@@ -225,8 +208,8 @@ fn a_participant_alone_builds_a_table_that_splits_by_the_entry_points() {
     );
     // The table splits; another participant sends partition 1, and this
     // one's batch writes it, then sends 3, the largest past the budget.
-    shared.split(4);
-    shared.send(1);
+    spilling::split(&mut shared.spill, 4);
+    spilling::send(&mut shared.spill, 4, 1);
     shared.add(3, 1500);
     let resident = [1, 1, 1, 1];
     let host = shared.host(&resident);
@@ -239,6 +222,7 @@ fn a_participant_alone_builds_a_table_that_splits_by_the_entry_points() {
         step(&mut machine, &host, done),
         (Code::Ok, action(SHARED_DEMOTE, 1))
     );
+    let host = shared.host(&[1, 0, 1, 1]);
     assert_eq!(
         step(&mut machine, &host, done),
         (Code::Ok, action(SHARED_SEND, 3))
@@ -290,6 +274,53 @@ fn a_participant_alone_builds_a_table_that_splits_by_the_entry_points() {
             "{event:?}"
         );
     }
+    let flags = [0, 1, 2, 3].map(|partition| shared.flags(partition));
+    let kept = (false, false);
+    assert_eq!(flags, [kept, (true, false), kept, (true, true)]);
+}
+
+/// The flag of a partition sent: 1 lets the check send the next one while
+/// the table is past its budget, the same again when its bytes are still
+/// the most, as another participant holds them; and 0 ends it there.
+#[test]
+fn a_sending_that_freed_nothing_ends_the_check() {
+    let mut shared = Shared::new(3, 1000);
+    spilling::split(&mut shared.spill, 4);
+    for (partition, bytes) in [(1, 1500), (2, 1100), (3, 1300)] {
+        shared.add(partition, bytes);
+    }
+    let mut machine = Machine::default();
+    assert_eq!(init(&mut machine, &params()), Code::Ok);
+    let none = shared.host(&[]);
+    for (event, action) in [
+        (event(SHARED_DONE, 0), action(SHARED_ATTACH, 0)),
+        (event(SHARED_ATTACHED, 0), action(SHARED_BUILD, 0)),
+        (event(SHARED_BATCH, 1), action(SHARED_SWITCH, 4)),
+    ] {
+        assert_eq!(step(&mut machine, &none, event), (Code::Ok, action));
+    }
+    let host = shared.host(&[1, 1, 1, 1]);
+    assert_eq!(
+        step(&mut machine, &host, event(SHARED_DONE, 0)),
+        (Code::Ok, action(SHARED_SEND, 1))
+    );
+    shared.add(1, -1500);
+    let host = shared.host(&[1, 0, 1, 1]);
+    assert_eq!(
+        step(&mut machine, &host, event(SHARED_SENT, 1)),
+        (Code::Ok, action(SHARED_SEND, 3))
+    );
+    let host = shared.host(&[1, 0, 1, 0]);
+    assert_eq!(
+        step(&mut machine, &host, event(SHARED_SENT, 1)),
+        (Code::Ok, action(SHARED_SEND, 3)),
+        "the bytes of partition 3 are another participant's"
+    );
+    assert_eq!(
+        step(&mut machine, &host, event(SHARED_SENT, 0)),
+        (Code::Ok, action(SHARED_NOTHING, 0)),
+        "the table is still past its budget"
+    );
 }
 
 #[test]
@@ -391,6 +422,24 @@ fn the_shared_build_entry_points_refuse_what_is_no_step() {
         ..params()
     };
     assert_eq!(init(&mut machine, &bad), Code::InvalidArgument);
+    for weight in [-1.0, f64::NAN, f64::INFINITY] {
+        for bad in [
+            SharedBuildParams {
+                start: weight,
+                ..params()
+            },
+            SharedBuildParams {
+                target: weight,
+                ..params()
+            },
+            SharedBuildParams {
+                spilled: weight,
+                ..params()
+            },
+        ] {
+            assert_eq!(init(&mut machine, &bad), Code::InvalidArgument, "{weight}");
+        }
+    }
     assert_eq!(init(&mut machine, &params()), Code::Ok);
     let made = machine;
     let host = shared.host(&[]);
@@ -423,6 +472,18 @@ fn the_shared_build_entry_points_refuse_what_is_no_step() {
         Code::InvalidArgument
     );
     assert_eq!(machine, made);
+    // The barrier's attach gives no phase past the last, 6.
+    assert_eq!(
+        step(&mut machine, &host, event(SHARED_DONE, 0)),
+        (Code::Ok, action(SHARED_ATTACH, 0))
+    );
+    let attaching = machine;
+    let past = SharedBuildEvent {
+        value: 7,
+        ..event(SHARED_ATTACHED, 0)
+    };
+    assert_eq!(step(&mut machine, &host, past).0, Code::InvalidArgument);
+    assert_eq!(machine, attaching);
     let mut garbage = [u64::MAX; 14];
     assert_eq!(
         step(&mut garbage, &host, event(SHARED_DONE, 0)).0,
@@ -515,8 +576,8 @@ fn the_shared_build_entry_points_write_places_that_hold_nothing_yet() {
 fn the_build_counters_write_places_that_hold_nothing_yet() {
     use relspill::phases::Participant;
     use tessera_capi::c::{
-        tess_build_counters_init, tess_build_report, tess_build_step, tess_build_stopped,
-        tess_build_take_chunk, tess_build_totals,
+        tess_build_counters_init, tess_build_report, tess_build_stopped, tess_build_take_chunk,
+        tess_build_totals, tess_round_step,
     };
 
     let mut counters = [0_u64; 4];
@@ -567,9 +628,8 @@ fn the_build_counters_write_places_that_hold_nothing_yet() {
         let mut participant = Participant::new();
         let mut action = MaybeUninit::<u32>::uninit();
         assert_eq!(
-            tess_build_step(
+            tess_round_step(
                 &raw mut participant,
-                counters.as_mut_ptr(),
                 0,
                 action.as_mut_ptr(),
                 &raw mut status
